@@ -404,7 +404,7 @@ jobs:
 
       - name: Generate the tested image SBOM
         if: env.DEEP_CI == 'true'
-        uses: anchore/sbom-action@v0.24.3
+        uses: anchore/sbom-action@v0.24.4
         with:
           image: ${{ steps.local-image.outputs.name }}
           format: cyclonedx-json
