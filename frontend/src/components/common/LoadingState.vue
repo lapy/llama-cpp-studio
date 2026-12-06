@@ -8,6 +8,7 @@
     <ProgressSpinner
       :class="small ? 'page-loading__spinner page-loading__spinner--sm' : 'page-loading__spinner'"
       :strokeWidth="small ? '4' : undefined"
+      :aria-label="message"
     />
     <span class="page-loading__text">{{ message }}</span>
   </div>

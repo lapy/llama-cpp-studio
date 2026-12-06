@@ -960,6 +960,7 @@ import {
   FALLBACK_ENGINE_OPTIONS,
   SGLANG_RUNTIME_OPTIONS,
   VENV_ENGINE_IDS,
+  defaultEngineForModelFormat,
 } from '@/engines/registry'
 
 const audioEngineId = AUDIO_ENGINE_IDS[0] || ''
@@ -1156,7 +1157,7 @@ const curatedPackageKinds = ['prepared_bundle', 'builtin']
 const inferredEnginesByFormat = ENGINE_IDS_BY_FALLBACK_FORMAT
 
 function inferredEnginesForModel(options, fmt, packageKind) {
-  if (curatedPackageKinds.includes(packageKind)) return ['audio_cpp']
+  if (curatedPackageKinds.includes(packageKind)) return [...AUDIO_ENGINE_IDS]
   const fromDescriptors = options
     .filter((option) => {
       const formats = option.descriptor?.artifact_formats
@@ -2242,7 +2243,7 @@ function scheduleAudioRegistryRefresh() {
 function buildWorkingConfigFromApi(cfg) {
   const engines =
     cfg.engines && typeof cfg.engines === 'object' ? JSON.parse(JSON.stringify(cfg.engines)) : {}
-  const engine = cfg.engine ?? 'llama_cpp'
+  const engine = cfg.engine ?? defaultEngineForModelFormat('gguf')
   const sec = engines[engine] || {}
   return {
     engine,
@@ -2628,11 +2629,9 @@ async function loadAll() {
 
     const cfgResp = await axios.get(modelApiUrl('/config'))
     const cfg = cfgResp.data
-    let engine = cfg.engine ?? found.engine ?? 'llama_cpp'
-    // R91: the venv-engine family comes from the descriptors, not a literal list
-    // (audio.cpp is cmake, so it stays excluded exactly as before).
+    let engine = cfg.engine ?? found.engine ?? defaultEngineForModelFormat(found.format)
     if (found.format !== 'safetensors' && VENV_ENGINE_IDS.includes(engine)) {
-      engine = 'llama_cpp'
+      engine = defaultEngineForModelFormat(found.format)
     }
 
     const merged = buildWorkingConfigFromApi({ ...cfg, engine })

@@ -103,7 +103,7 @@ def test_default_shadow_registry_untouched_by_reference_directory():
         "1cat_vllm": {"release", "source", "sync", "remove", "remove_version"},
         # The venv engines' fifth recipe "remove_version" is the DELETE
         # route's pinned flow (guarded tree + registered-aware forget),
-        # executed by routes/llama_versions.py itself. Every engine now
+        # executed by backend/engines/llama_cpp/build_service.py itself. Every engine now
         # carries a remove_version recipe — the DELETE route has no
         # engine-ID branches left.
         # Unsloth llama.cpp installs prebuilt archives only; its release is

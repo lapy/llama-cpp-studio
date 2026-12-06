@@ -47,19 +47,17 @@ def _audio_model(model_id, family, task, **audio_config):
 
 
 @pytest.mark.parametrize(
-    ("family", "task", "defaults_key", "endpoint"),
+    ("family", "task"),
     [
-        ("omnivoice", "tts", "speech_defaults", "/v1/audio/speech"),
-        ("nemotron_asr", "asr", "transcription_defaults", "/v1/audio/transcriptions"),
-        ("ace_step", "gen", "task_defaults", "/audioapi/v1/tasks/run"),
-        ("seed_vc", "vc", "task_defaults", "/audioapi/v1/tasks/run"),
-        ("silero_vad", "vad", "task_defaults", "/audioapi/v1/tasks/run"),
-        ("qwen3_forced_aligner", "align", "task_defaults", "/v1/audio/alignments"),
+        ("omnivoice", "tts"),
+        ("nemotron_asr", "asr"),
+        ("ace_step", "gen"),
+        ("seed_vc", "vc"),
+        ("silero_vad", "vad"),
+        ("qwen3_forced_aligner", "align"),
     ],
 )
-def test_param_registry_includes_task_profile_metadata(
-    monkeypatch, family, task, defaults_key, endpoint
-):
+def test_param_registry_includes_task_profile_metadata(monkeypatch, family, task):
     model = _audio_model(f"audio-{family}", family, task)
     store = _Store(model)
 
@@ -78,12 +76,14 @@ def test_param_registry_includes_task_profile_metadata(
     payload = _build_param_registry_payload(store, "audio_cpp", model_id=model["id"])
 
     assert payload["task_profile"]["label"]
-    assert payload["request_defaults_key"] == defaults_key
-    assert payload["api_endpoint"] == endpoint
+    # OpenAPI-capable audio.cpp executes every task through the generic route,
+    # so the request surface and defaults bucket are task-independent.
+    assert payload["request_defaults_key"] == "task_defaults"
+    assert payload["api_endpoint"] == "/v1/tasks/run"
     assert payload["request_field_groups"] == []
     assert payload["api_example_hint"]
     assert "instructions_policy" in payload
-    assert payload["supports_voice_presets"] is (defaults_key == "speech_defaults")
+    assert payload["supports_voice_presets"] is False
 
 
 def test_param_registry_overlays_packaged_voice_id_options(tmp_path, monkeypatch):
@@ -247,9 +247,9 @@ def test_param_registry_includes_generic_profile_for_unknown_family(monkeypatch)
     payload = _build_param_registry_payload(store, "audio_cpp", model_id=model["id"])
 
     assert payload["task_profile"].get("generic") is True
-    assert payload["api_endpoint"] == "/v1/audio/speech"
-    assert payload["request_defaults_key"] == "speech_defaults"
-    assert payload["supports_voice_presets"] is True
+    assert payload["api_endpoint"] == "/v1/tasks/run"
+    assert payload["request_defaults_key"] == "task_defaults"
+    assert payload["supports_voice_presets"] is False
     assert payload["instructions_policy"]
     assert "tts_profile" not in payload
     assert "asr_profile" not in payload
@@ -281,7 +281,7 @@ def test_param_registry_draft_family_task_overrides_saved_config(monkeypatch):
     assert payload["policy_family"] == "ace_step"
     assert payload["policy_task"] == "gen"
     assert payload["request_defaults_key"] == "task_defaults"
-    assert payload["api_endpoint"] == "/audioapi/v1/tasks/run"
+    assert payload["api_endpoint"] == "/v1/tasks/run"
     assert payload["supports_voice_presets"] is False
 
 
@@ -312,9 +312,9 @@ def test_param_registry_uses_selected_task_for_multi_task_routing(monkeypatch):
 
     payload = _build_param_registry_payload(store, "audio_cpp", model_id=model["id"])
 
-    assert payload["api_endpoint"] == "/v1/audio/speech"
-    assert payload["request_defaults_key"] == "speech_defaults"
-    assert payload["supports_voice_presets"] is True
+    assert payload["api_endpoint"] == "/v1/tasks/run"
+    assert payload["request_defaults_key"] == "task_defaults"
+    assert payload["supports_voice_presets"] is False
 
 
 def test_param_registry_inspected_conversion_uses_tasks_run(monkeypatch):
@@ -337,6 +337,6 @@ def test_param_registry_inspected_conversion_uses_tasks_run(monkeypatch):
 
     payload = _build_param_registry_payload(store, "audio_cpp", model_id=model["id"])
 
-    assert payload["api_endpoint"] == "/audioapi/v1/tasks/run"
+    assert payload["api_endpoint"] == "/v1/tasks/run"
     assert payload["request_defaults_key"] == "task_defaults"
     assert payload["supports_voice_presets"] is False

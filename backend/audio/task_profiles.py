@@ -1,21 +1,17 @@
 """Unified facade for audio.cpp task family profiles and request defaults.
 
-Endpoints and defaults keys resolve through the integration contract
-(:mod:`backend.engines.audio_cpp.integration`); this module only presents them.
+Endpoints and defaults keys resolve through the per-model request policy
+(:mod:`backend.audio.request_policy`) when engine metadata is supplied; without
+it, the generic task transport (:data:`TASKS_RUN_ALIAS` / ``task_defaults``) is
+the only surface Studio can execute. Operation semantics themselves come from
+the version's v1 OpenAPI descriptor; there is no internal operation table.
 """
 
 from __future__ import annotations
 
 from typing import Any, Dict, List, Optional, Sequence
 
-from backend.engines.audio_cpp.integration import (
-    TASKS_RUN_ALIAS,
-    operation_for_native_path,
-    resolve_operation,
-)
-from backend.engines.audio_cpp.integration.contract_registry import (
-    defaults_key_for,
-)
+from backend.engines.audio_cpp.integration.constants import TASKS_RUN_ALIAS
 from backend.audio.request_policy import build_request_policy
 
 
@@ -167,8 +163,10 @@ def _with_speech_streaming_groups(
     task: Optional[str],
     contract: Optional[Dict[str, Any]],
 ) -> List[Dict[str, Any]]:
-    """Append the PCM streaming group for speech-route families with a streaming mode."""
-    if defaults_key_for(resolve_operation(task=task or "")) != "speech_defaults":
+    """Append the PCM streaming group for speech-task families with a streaming mode."""
+    from backend.audio.families.tts import is_tts_task
+
+    if not is_tts_task(task):
         return groups
     from backend.engines.audio_cpp.spec_fields import (
         family_advertises_streaming,
@@ -340,6 +338,13 @@ def request_defaults_key_for(
     model_profile: Optional[dict] = None,
     active_version: Optional[dict] = None,
 ) -> str:
+    """Request-defaults bucket for a task.
+
+    Engine-observed metadata (inspection/profile/active version) resolves the
+    key through the composed per-model policy; otherwise the generic
+    ``task_defaults`` bucket applies, matching the v1 descriptor's only
+    ``defaults_keys`` entry.
+    """
     if inspection is not None or model_profile is not None or active_version is not None:
         policy = build_request_policy(
             task=task,
@@ -350,7 +355,7 @@ def request_defaults_key_for(
             active_version=active_version,
         )
         return str(policy.get("request_defaults_key") or "task_defaults")
-    return defaults_key_for(resolve_operation(task=task or ""))
+    return "task_defaults"
 
 
 def api_endpoint_for(
@@ -362,6 +367,12 @@ def api_endpoint_for(
     model_profile: Optional[dict] = None,
     active_version: Optional[dict] = None,
 ) -> str:
+    """Studio-facing endpoint for a task.
+
+    Engine-observed metadata resolves the endpoint through the composed
+    per-model policy; without metadata every task uses the generic Studio task
+    proxy alias, the only request surface the v1 contract executes.
+    """
     if inspection is not None or model_profile is not None or active_version is not None:
         policy = build_request_policy(
             task=task,
@@ -372,32 +383,7 @@ def api_endpoint_for(
             active_version=active_version,
         )
         return str(policy.get("api_endpoint") or TASKS_RUN_ALIAS)
-    return resolve_operation(task=task or "").studio_path
-
-
-def _endpoint_hint(endpoint: str) -> str:
-    op = operation_for_native_path(endpoint)
-    if op is None:
-        return f"Audio request via {endpoint}."
-    hint_by_id = {
-        "speech": "OpenAI-compatible speech synthesis request.",
-        "transcriptions": (
-            "JSON uses a server-local audio path. Multipart upload with a file field is also supported."
-        ),
-        "transcriptions_details": (
-            "JSON uses a server-local audio path. Multipart upload with a file field is also supported."
-        ),
-        "alignments": (
-            "Multipart alignment: file + text (+ optional language). "
-            f"Server-local paths can still use Studio proxy {TASKS_RUN_ALIAS}."
-        ),
-    }
-    if op.id in hint_by_id:
-        return hint_by_id[op.id]
-    return (
-        f"Generic task request via Studio proxy {TASKS_RUN_ALIAS} "
-        f"(rewritten upstream to audio.cpp {op.native_path})."
-    )
+    return TASKS_RUN_ALIAS
 
 
 def api_example_hint_for(
@@ -409,15 +395,11 @@ def api_example_hint_for(
     model_profile: Optional[dict] = None,
     active_version: Optional[dict] = None,
 ) -> str:
-    endpoint = api_endpoint_for(
-        task,
-        family,
-        inspection=inspection,
-        help_option_keys=help_option_keys,
-        model_profile=model_profile,
-        active_version=active_version,
+    """Generic transport hint for a task profile (operation semantics are v1)."""
+    return (
+        f"Generic task request via Studio proxy {TASKS_RUN_ALIAS}; "
+        "the version's v1 OpenAPI descriptor defines the operation."
     )
-    return _endpoint_hint(endpoint)
 
 
 def supports_voice_presets_for(

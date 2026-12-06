@@ -8,7 +8,7 @@ import {
 } from '../engines/registry.js'
 
 const MANAGER_CANCEL_ENDPOINTS = {
-  cuda: '/api/llama-versions/cuda/cancel',
+  cuda: '/api/cuda/cancel',
   // Native engines resolve through the engine registry (generic
   // /api/engines/{engine_id}/cancel router; byte-equivalence pinned by
   // backend/tests/test_native_engine_lifecycle.py). Covers the
@@ -26,8 +26,9 @@ const MANAGER_CANCEL_ENDPOINTS = {
 
 const TYPE_CANCEL_ENDPOINTS = {
   // Legacy fallback for build tasks without engine metadata (pre-registry
-  // task shapes); tasks that carry engine ids resolve above.
-  build: '/api/llama-versions/build-cancel',
+  // task shapes); tasks that carry engine ids resolve above. Native builds
+  // share the llama.cpp build host, so this is its generic cancel route.
+  build: '/api/engines/llama_cpp/cancel',
   download: '/api/models/downloads/cancel',
 }
 

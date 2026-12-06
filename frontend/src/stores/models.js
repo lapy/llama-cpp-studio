@@ -1,6 +1,7 @@
 import { defineStore } from 'pinia'
 import { ref, computed } from 'vue'
 import axios from 'axios'
+import { audioExtensionPath } from '@/engines/registry.js'
 import { useEnginesStore } from '@/stores/engines'
 
 function notifyRuntimeChanged() {
@@ -363,18 +364,18 @@ export const useModelStore = defineStore('models', () => {
   }
 
   async function listCommunityVoices() {
-    const { data } = await axios.get('/api/audio-cpp/community-voices')
+    const { data } = await axios.get(audioExtensionPath('communityVoices'))
     return data
   }
 
   async function installCommunityVoices() {
-    const { data } = await axios.post('/api/audio-cpp/community-voices/install')
+    const { data } = await axios.post(`${audioExtensionPath('communityVoices')}/install`)
     notifyRuntimeChanged()
     return data
   }
 
   async function removeCommunityVoices() {
-    const { data } = await axios.delete('/api/audio-cpp/community-voices')
+    const { data } = await axios.delete(audioExtensionPath('communityVoices'))
     notifyRuntimeChanged()
     return data
   }

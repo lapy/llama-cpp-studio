@@ -9,7 +9,7 @@
 /** Engine id shared by the audio fixture rows and the descriptor payload. */
 export const AUDIO_ENGINE_ID = 'audio_cpp'
 /** Management-origin contract route the Audio workspace fetches. */
-export const AUDIO_CONTRACT_PATH = '/api/audio-cpp/contract'
+export const AUDIO_CONTRACT_PATH = '/api/engines/audio_cpp/audio/contract'
 
 /** One proxy request row as rendered by the Requests tab and its details dialog. */
 export function proxyRequestRows({ now = Date.now() / 1000 } = {}) {
@@ -127,9 +127,88 @@ export function engineDescriptors() {
         id: AUDIO_ENGINE_ID,
         label: 'audio.cpp',
         enabled: true,
+        ui_kind: 'audio',
+        install_kind: 'cmake',
+        repository_source: 'audio.cpp',
+        tasks: ['audio'],
+        artifact_formats: ['audio'],
         runnable: true,
         active_version: 'v0.9.5',
         installed_versions: 1,
+        generic_lifecycle: true,
+        build_options: true,
+        version_actions: ['activate', 'delete', 'sync', 'retry', 'build-config'],
+        generic_verbs: [
+          'check-updates',
+          'status',
+          'build-settings',
+          'build-options',
+          'install',
+          'install-source',
+          'cancel',
+        ],
+      },
+      {
+        // Migrated engine: rendered by the generic card/dialog from this
+        // descriptor alone (no local card in EnginesView).
+        id: 'lmdeploy',
+        label: 'LMDeploy',
+        enabled: true,
+        ui_kind: 'venv',
+        install_kind: 'python_venv',
+        repository_source: 'LMDeploy',
+        artifact_formats: ['safetensors'],
+        tasks: ['text-generation'],
+        runnable: false,
+        active_version: null,
+        installed_versions: 0,
+        generic_lifecycle: true,
+        generic_verbs: [
+          'check-updates',
+          'status',
+          'build-settings',
+          'install',
+          'install-source',
+          'remove',
+          'cancel',
+          'logs',
+        ],
+      },
+      {
+        // Release-only migrated engine: the panel must offer install/update
+        // but no status probe, settings, source build, or engine remove.
+        id: 'unsloth_llama',
+        label: 'Unsloth llama.cpp',
+        enabled: true,
+        ui_kind: 'native',
+        install_kind: 'prebuilt',
+        repository_source: 'Unsloth llama.cpp',
+        artifact_formats: ['gguf'],
+        tasks: ['text-generation'],
+        runnable: false,
+        active_version: null,
+        installed_versions: 0,
+        generic_lifecycle: true,
+        generic_verbs: ['check-updates', 'install', 'cancel'],
+      },
+      {
+        // Native CMake engine: the generic panel must render build/verify
+        // actions and the native copy, not the venv release/install copy.
+        id: 'llama_cpp',
+        label: 'llama.cpp',
+        enabled: true,
+        ui_kind: 'native',
+        install_kind: 'cmake',
+        repository_source: 'llama.cpp',
+        artifact_formats: ['gguf'],
+        tasks: ['text-generation'],
+        runnable: false,
+        active_version: null,
+        installed_versions: 0,
+        generic_lifecycle: true,
+        build_options: true,
+        version_actions: ['activate', 'delete', 'sync', 'retry', 'verify', 'build-config'],
+        generic_verbs: ['check-updates', 'build-settings', 'install', 'install-source', 'cancel'],
       },
     ],
   }
@@ -182,51 +261,61 @@ export function paramRegistry(sections = []) {
 }
 
 /**
- * `/api/audio-cpp/contract` composed descriptor.
+ * `/api/engines/audio_cpp/audio/contract` composed descriptor.
  *
- * The speech fixture routes `tts` through the speech operation, so the Audio
- * workspace renders its real Speech controls instead of an offline/error
- * banner. Drift is intentionally empty for the browser journeys.
+ * The one fixture contract is audio.cpp's v1 OpenAPI payload with generic
+ * execution: every task runs through `tasks_run`, and `tasks_stream` is the
+ * transport variant. Drift is intentionally empty for the browser journeys.
  */
 export function audioContract() {
   return {
-    schema: 'audio-cpp.studio-contract/v0',
-    engine_version: 'v0.9.5',
+    schema: 'audio-cpp.studio-contract/v1',
+    operation_source: 'upstream',
+    execution: 'generic',
+    engine_version: 'v0.9.7',
     generic_studio_path: '/audioapi/v1/tasks/run',
-    defaults_keys: {
-      speech: 'speech_defaults',
-      transcriptions: 'transcription_defaults',
-      tasks_run: 'task_defaults',
-    },
-    task_routing: {
-      tts: 'speech',
-      vdes: 'speech',
-      clon: 'speech',
-      asr: 'transcriptions',
-      stt: 'transcriptions',
-      gen: 'tasks_run',
-    },
+    defaults_keys: { tasks_run: 'task_defaults' },
+    task_routing: { tts: 'tasks_run', vdes: 'tasks_run', clon: 'tasks_run', asr: 'tasks_run' },
     operations: [
       {
-        id: 'speech',
-        studio_path: '/v1/audio/speech',
-        request_defaults_key: 'speech_defaults',
-        body_shape: 'openai-json',
-        serves_tasks: ['tts', 'vdes', 'clon'],
-      },
-      {
-        id: 'transcriptions',
-        studio_path: '/v1/audio/transcriptions',
-        request_defaults_key: 'transcription_defaults',
-        body_shape: 'multipart-form',
-        serves_tasks: ['asr', 'stt'],
-      },
-      {
         id: 'tasks_run',
+        native_path: '/v1/tasks/run',
         studio_path: '/audioapi/v1/tasks/run',
+        method: 'POST',
+        encodings: ['json'],
+        responses: ['json', 'audio', 'sse-events'],
+        errors: 'openai-envelope',
+        serves_tasks: [],
+        provenance: 'upstream',
+        served: true,
+        upstream_only: false,
         request_defaults_key: 'task_defaults',
         body_shape: 'tasks-run',
-        serves_tasks: ['gen'],
+        request_envelope_fields: ['busy_timeout_ms', 'model', 'request'],
+        sse_events: ['TaskProgressEvent', 'TaskDoneEvent'],
+      },
+      {
+        id: 'tasks_stream',
+        native_path: '/v1/tasks/stream',
+        studio_path: '/v1/tasks/stream',
+        method: 'POST',
+        encodings: ['json'],
+        responses: ['sse-events', 'json'],
+        errors: 'openai-envelope',
+        serves_tasks: [],
+        provenance: 'upstream',
+        served: true,
+        upstream_only: false,
+        request_defaults_key: 'task_defaults',
+        body_shape: 'tasks-run',
+        request_envelope_fields: [
+          'busy_timeout_ms',
+          'include_artifacts',
+          'model',
+          'request',
+          'stream_format',
+        ],
+        sse_events: ['TaskStreamEvent', 'TaskStreamDone', 'StreamError'],
       },
     ],
     family_routing: {},

@@ -63,7 +63,7 @@ export const REAL_TASK_FIXTURES = [
       metadata: {},
     },
     // Pre-registry task shapes keep the type-level legacy endpoint.
-    cancelEndpoint: '/api/llama-versions/build-cancel',
+    cancelEndpoint: '/api/engines/llama_cpp/cancel',
   },
   {
     label: 'audio.cpp build',
@@ -75,7 +75,7 @@ export const REAL_TASK_FIXTURES = [
       description: 'Build audio.cpp main',
       metadata: { engine: 'audio_cpp', repository_source: 'audio.cpp' },
     },
-    cancelEndpoint: '/api/audio-cpp/cancel',
+    cancelEndpoint: '/api/engines/audio_cpp/cancel',
   },
   {
     label: 'gguf download',
@@ -155,7 +155,7 @@ export const REAL_TASK_FIXTURES = [
       description: 'CUDA install',
       metadata: { manager: 'cuda', operation: 'install' },
     },
-    cancelEndpoint: '/api/llama-versions/cuda/cancel',
+    cancelEndpoint: '/api/cuda/cancel',
   },
   {
     label: 'cuda uninstall',
@@ -167,7 +167,7 @@ export const REAL_TASK_FIXTURES = [
       description: 'CUDA uninstall',
       metadata: { manager: 'cuda', operation: 'uninstall' },
     },
-    cancelEndpoint: '/api/llama-versions/cuda/cancel',
+    cancelEndpoint: '/api/cuda/cancel',
   },
   {
     label: 'lmdeploy install',

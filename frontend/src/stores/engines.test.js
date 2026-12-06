@@ -8,6 +8,7 @@ vi.mock('axios', () => ({
     get: vi.fn(),
     post: vi.fn(),
     put: vi.fn(),
+    delete: vi.fn(),
   },
 }))
 
@@ -17,6 +18,7 @@ describe('engines store', () => {
     vi.mocked(axios.get).mockReset()
     vi.mocked(axios.post).mockReset()
     vi.mocked(axios.put).mockReset()
+    vi.mocked(axios.delete).mockReset()
   })
 
   it('fetchLlamaVersions partitions rows by repository_source', async () => {
@@ -43,7 +45,7 @@ describe('engines store', () => {
     expect(store.sglangV100Versions[0].id).toBe('e')
     expect(store.vllmVersions[0].id).toBe('f')
     expect(store.unslothLlamaVersions[0].id).toBe('g')
-    expect(axios.get).toHaveBeenCalledWith('/api/llama-versions')
+    expect(axios.get).toHaveBeenCalledWith('/api/engine-versions')
   })
 
   it('uses the dedicated upstream and V100 SGLang endpoints', async () => {
@@ -78,15 +80,15 @@ describe('engines store', () => {
     expect(store.engineStatusById.vllm).toEqual({ installed: true })
   })
 
-  it('retryVersion posts version id and refreshes', async () => {
+  it('retryVersion posts the engine-scoped version path and refreshes', async () => {
     vi.mocked(axios.post).mockResolvedValue({ data: { retry: true } })
     vi.mocked(axios.get).mockResolvedValue({ data: [] })
     const store = useEnginesStore()
     await store.retryVersion('llama_cpp:source-main-fail')
-    expect(axios.post).toHaveBeenCalledWith('/api/llama-versions/versions/retry', {
-      version_id: 'llama_cpp:source-main-fail',
-    })
-    expect(axios.get).toHaveBeenCalledWith('/api/llama-versions')
+    expect(axios.post).toHaveBeenCalledWith(
+      '/api/engines/llama_cpp/versions/llama_cpp%3Asource-main-fail/retry',
+    )
+    expect(axios.get).toHaveBeenCalledWith('/api/engine-versions')
   })
 
   it('cancelSourceBuild posts task id', async () => {
@@ -100,13 +102,13 @@ describe('engines store', () => {
     })
   })
 
-  it('syncVersion posts version id', async () => {
+  it('syncVersion posts the engine-scoped version path', async () => {
     vi.mocked(axios.post).mockResolvedValue({ data: { status: 'started' } })
     const store = useEnginesStore()
     await store.syncVersion('llama_cpp:source-main')
-    expect(axios.post).toHaveBeenCalledWith('/api/llama-versions/versions/sync', {
-      version_id: 'llama_cpp:source-main',
-    })
+    expect(axios.post).toHaveBeenCalledWith(
+      '/api/engines/llama_cpp/versions/llama_cpp%3Asource-main/sync',
+    )
   })
 
   it('saveVersionBuildConfig puts cmake config and refreshes', async () => {
@@ -114,11 +116,11 @@ describe('engines store', () => {
     vi.mocked(axios.get).mockResolvedValue({ data: [] })
     const store = useEnginesStore()
     await store.saveVersionBuildConfig('llama_cpp:source-main', { cuda: true })
-    expect(axios.put).toHaveBeenCalledWith('/api/llama-versions/versions/build-config', {
-      version_id: 'llama_cpp:source-main',
-      build_config: { cuda: true },
-    })
-    expect(axios.get).toHaveBeenCalledWith('/api/llama-versions')
+    expect(axios.put).toHaveBeenCalledWith(
+      '/api/engines/llama_cpp/versions/llama_cpp%3Asource-main/build-config',
+      { build_config: { cuda: true } },
+    )
+    expect(axios.get).toHaveBeenCalledWith('/api/engine-versions')
   })
 
   it('saveVersionBuildConfig works for audio.cpp versions', async () => {
@@ -126,10 +128,59 @@ describe('engines store', () => {
     vi.mocked(axios.get).mockResolvedValue({ data: [] })
     const store = useEnginesStore()
     await store.saveVersionBuildConfig('audio_cpp:source-main', { cuda: true, backend: 'cuda' })
-    expect(axios.put).toHaveBeenCalledWith('/api/llama-versions/versions/build-config', {
-      version_id: 'audio_cpp:source-main',
-      build_config: { cuda: true, backend: 'cuda' },
+    expect(axios.put).toHaveBeenCalledWith(
+      '/api/engines/audio_cpp/versions/audio_cpp%3Asource-main/build-config',
+      { build_config: { cuda: true, backend: 'cuda' } },
+    )
+  })
+
+  it('deleteVersion deletes the engine-scoped version with query confirmations', async () => {
+    vi.mocked(axios.delete).mockResolvedValue({ data: { ok: true } })
+    vi.mocked(axios.get).mockImplementation(async (url) =>
+      url === '/api/engine-versions' ? { data: [] } : { data: { applicable: false, stale: false } },
+    )
+    const store = useEnginesStore()
+    await store.deleteVersion('llama_cpp:source-main', {
+      retire_launch_references: true,
+      confirm_operation_id: 'op-1',
+      confirm_state: 'tok-1',
+      ignored: '',
     })
+    expect(axios.delete).toHaveBeenCalledWith(
+      '/api/engines/llama_cpp/versions/llama_cpp%3Asource-main',
+      {
+        params: {
+          retire_launch_references: true,
+          confirm_operation_id: 'op-1',
+          confirm_state: 'tok-1',
+        },
+      },
+    )
+    expect(axios.get).toHaveBeenCalledWith('/api/engine-versions')
+  })
+
+  it('derives the owning engine from the version id for version actions', async () => {
+    vi.mocked(axios.get).mockResolvedValue({ data: {} })
+    const store = useEnginesStore()
+    // Known descriptor prefix wins.
+    await store.verifyLlamaVersion('audio_cpp:source-main')
+    expect(axios.get).toHaveBeenLastCalledWith(
+      '/api/engines/audio_cpp/versions/audio_cpp%3Asource-main/verify',
+    )
+    // Legacy plain ids keep the shared llama.cpp root.
+    await store.verifyLlamaVersion('b7600')
+    expect(axios.get).toHaveBeenLastCalledWith('/api/engines/llama_cpp/versions/b7600/verify')
+    // Unknown prefix: the row's repository_source names the engine, matched by
+    // the row id or by its bare version name.
+    store.engineVersionsById.sglang_v100 = [
+      { id: 'v100-2026', version: '2026-01-02', repository_source: 'SGLang-V100' },
+    ]
+    await store.verifyLlamaVersion('v100-2026')
+    expect(axios.get).toHaveBeenLastCalledWith('/api/engines/sglang_v100/versions/v100-2026/verify')
+    await store.verifyLlamaVersion('2026-01-02')
+    expect(axios.get).toHaveBeenLastCalledWith(
+      '/api/engines/sglang_v100/versions/2026-01-02/verify',
+    )
   })
 
   it('fetchRuntimePlanState deduplicates concurrent requests', async () => {
@@ -183,7 +234,7 @@ describe('engines store', () => {
   it('activateVersion refreshes lmdeploy state for lmdeploy versions', async () => {
     vi.mocked(axios.post).mockResolvedValue({ data: { ok: true } })
     vi.mocked(axios.get).mockImplementation((url) => {
-      if (url === '/api/llama-versions') {
+      if (url === '/api/engine-versions') {
         return Promise.resolve({ data: [] })
       }
       if (url === '/api/engines/lmdeploy/status') {
@@ -196,11 +247,9 @@ describe('engines store', () => {
     })
 
     const store = useEnginesStore()
-    await store.activateVersion('lmdeploy-v1')
+    await store.activateVersion('lmdeploy:v1')
 
-    expect(axios.post).toHaveBeenCalledWith('/api/llama-versions/versions/activate', {
-      version_id: 'lmdeploy-v1',
-    })
+    expect(axios.post).toHaveBeenCalledWith('/api/engines/lmdeploy/versions/lmdeploy%3Av1/activate')
     expect(axios.get).toHaveBeenCalledWith('/api/engines/lmdeploy/status')
     expect(store.engineStatusById.lmdeploy).toEqual({ installed: true })
   })
@@ -241,10 +290,10 @@ describe('engines store', () => {
     vi.spyOn(console, 'error').mockImplementation(() => {})
     vi.spyOn(console, 'warn').mockImplementation(() => {})
     vi.mocked(axios.get).mockImplementation((url) => {
-      if (url === '/api/llama-versions') {
+      if (url === '/api/engine-versions') {
         return Promise.resolve({ data: [] })
       }
-      if (url === '/api/llama-versions/cuda-status') {
+      if (url === '/api/cuda/status') {
         return Promise.reject(new Error('cuda down'))
       }
       if (url === '/api/engines/lmdeploy/status') {
@@ -268,9 +317,43 @@ describe('engines store', () => {
     expect(store.gpuInfo).toEqual({ cpu_threads: 8 })
   })
 
-  it('verifies a llama build and loads host build capabilities', async () => {
+  it('rides the canonical /api/cuda host routes', async () => {
+    vi.mocked(axios.get).mockResolvedValue({ data: { installed: false } })
+    vi.mocked(axios.post).mockResolvedValue({ data: { ok: true } })
+    const store = useEnginesStore()
+    await store.fetchCudaStatus()
+    expect(axios.get).toHaveBeenLastCalledWith('/api/cuda/status')
+    await store.installCuda({ version: '12.8' })
+    expect(axios.post).toHaveBeenLastCalledWith('/api/cuda/install', { version: '12.8' })
+    await store.activateCuda({ version: '12.8' })
+    expect(axios.post).toHaveBeenLastCalledWith('/api/cuda/activate', { version: '12.8' })
+    expect(axios.get).toHaveBeenLastCalledWith('/api/cuda/status')
+    await store.uninstallCuda()
+    expect(axios.post).toHaveBeenLastCalledWith('/api/cuda/uninstall', {})
+    expect(axios.get).toHaveBeenLastCalledWith('/api/cuda/status')
+    await store.cleanupCudaInstallers()
+    expect(axios.post).toHaveBeenLastCalledWith('/api/cuda/cleanup')
+    expect(axios.get).toHaveBeenLastCalledWith('/api/cuda/status')
+  })
+
+  it('scans engine params through the engine-scoped generic route', async () => {
+    vi.mocked(axios.post).mockResolvedValue({ data: { ok: true } })
+    const store = useEnginesStore()
+    await store.scanEngineParams('audio_cpp', null, { modelId: 'm1' })
+    expect(axios.post).toHaveBeenLastCalledWith('/api/engines/audio_cpp/scan-params', {
+      model_id: 'm1',
+    })
+    await store.scanEngineParams('llama_cpp', 'source-main')
+    expect(axios.post).toHaveBeenLastCalledWith('/api/engines/llama_cpp/scan-params', {
+      version: 'source-main',
+    })
+    await store.scanEngineParams('ik_llama')
+    expect(axios.post).toHaveBeenLastCalledWith('/api/engines/ik_llama/scan-params', {})
+  })
+
+  it('verifies a llama build through the engine-scoped verify route', async () => {
     vi.mocked(axios.get).mockImplementation(async (url) => {
-      if (url === '/api/llama-versions/verify/b7600') {
+      if (url === '/api/engines/llama_cpp/versions/llama_cpp%3Ab7600/verify') {
         return {
           data: {
             version: 'b7600',
@@ -280,7 +363,7 @@ describe('engines store', () => {
           },
         }
       }
-      if (url === '/api/llama-versions/build-capabilities') {
+      if (url === '/api/engines/llama_cpp/build-capabilities') {
         return {
           data: {
             cuda: { available: true, recommended: true, reason: '1 NVIDIA GPU(s) detected' },
@@ -295,10 +378,12 @@ describe('engines store', () => {
     await expect(store.verifyLlamaVersion('llama_cpp:b7600')).resolves.toMatchObject({
       all_available: false,
     })
-    await expect(store.fetchBuildCapabilities()).resolves.toMatchObject({
+    await expect(store.fetchBuildCapabilities('llama_cpp')).resolves.toMatchObject({
       cuda: { available: true },
     })
-    expect(axios.get).toHaveBeenCalledWith('/api/llama-versions/verify/b7600')
-    expect(axios.get).toHaveBeenCalledWith('/api/llama-versions/build-capabilities')
+    expect(axios.get).toHaveBeenCalledWith(
+      '/api/engines/llama_cpp/versions/llama_cpp%3Ab7600/verify',
+    )
+    expect(axios.get).toHaveBeenCalledWith('/api/engines/llama_cpp/build-capabilities')
   })
 })

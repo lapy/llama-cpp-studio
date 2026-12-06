@@ -62,8 +62,9 @@ class ReleasesCheckUpdates(_OpenModel):
 
 
 class UnslothCheckUpdates(_OpenModel):
-    """GET /unsloth-llama/check-updates — url and release_url are always the
-    same value (pinned by test_engine_contracts)."""
+    """Release-assets engine check-updates on the generic ``/api/engines/{id}``
+    surface — url and release_url are always the same value (pinned by
+    test_engine_contracts)."""
 
     latest_version: Optional[str] = None
     current_version: Optional[str] = None

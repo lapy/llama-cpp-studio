@@ -21,14 +21,14 @@ def test_audio_contract_builds_and_serializes_without_shadow_warning():
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always")
         model = AudioContractResponse(
-            schema="audio-cpp.studio-contract/v0",
+            schema="audio-cpp.studio-contract/v1",
             engine_version="release-0.9.4",
         )
         payload = model.model_dump(by_alias=True)
 
     shadow = [str(item.message) for item in caught if SHADOW_WARNING in str(item.message)]
     assert shadow == []
-    assert payload["schema"] == "audio-cpp.studio-contract/v0"
+    assert payload["schema"] == "audio-cpp.studio-contract/v1"
     assert "schema_" not in payload
 
 

@@ -68,18 +68,29 @@ export const ENGINE_DESCRIPTORS = Object.freeze({
     statusRefresh: 'llama',
     // R95: the build-options catalog endpoint is declared here; the panel
     // dispatches through `buildOptionsPath()` instead of engine-id branches.
-    buildOptionsPath: '/api/llama-versions/build-options',
+    buildOptionsPath: '/api/engines/llama_cpp/build-options',
     // Legacy rows predate repository_source tagging and belong to llama.cpp.
     untaggedSourceOwner: true,
     icon: 'pi-microchip',
     cmakeCapable: true,
     fallbackFormats: Object.freeze(['gguf']),
+    // Migrated to the server-driven generic panel (one install/manage surface).
+    // The native CMake build options render through the panel's extracted
+    // nativeBuildOptions composable; copy below stays presentation data.
+    genericPanel: true,
     buildHint:
       'Choose CUDA or CPU, server binary artifacts, and other CMake options before you install or build. Reopen Build settings from the dialog header anytime.',
     buildUi: Object.freeze({
       refPlaceholder: 'master',
       refHint:
         'Stable tags are vX.Y.Z. Nightly tags are still bNNNN (the master commit count, not a commit SHA). A branch or commit also works.',
+      defaultRef: 'master',
+      installSubtitle:
+        'Add a build of the latest stable release (vX.Y.Z) or any git ref. Each build is a version you can activate.',
+      sourceRepoPlaceholder: 'https://github.com/ggerganov/llama.cpp.git',
+      sourceRefPlaceholder: 'vX.Y.Z, bNNNN, or master',
+      sourceRefHint:
+        'Stable releases are vX.Y.Z. Nightly tags are still bNNNN (master commit count, not a SHA). A branch or commit SHA works too.',
     }),
   }),
   ik_llama: Object.freeze({
@@ -94,10 +105,12 @@ export const ENGINE_DESCRIPTORS = Object.freeze({
     versionsKey: 'ikLlamaVersions',
     openStrategy: 'ik',
     statusRefresh: 'ik',
-    buildOptionsPath: '/api/llama-versions/build-options',
+    buildOptionsPath: '/api/engines/ik_llama/build-options',
     icon: 'pi-microchip',
     cmakeCapable: true,
     fallbackFormats: Object.freeze(['gguf']),
+    // Migrated to the server-driven generic panel (one install/manage surface).
+    genericPanel: true,
     buildHint:
       'Choose CUDA or CPU, IQK options, and other CMake flags before you build. ik_llama.cpp tracks the tip of main (no release tags). Reopen Build settings from the dialog header anytime.',
     buildUi: Object.freeze({
@@ -108,6 +121,12 @@ export const ENGINE_DESCRIPTORS = Object.freeze({
         'This engine uses IQK kernels and GGML_CUDA_USE_GRAPHS naming. Examples must stay on (server lives there).',
       artifactsNote: 'For this engine, Examples is required (server binary lives in examples).',
       disableBuildExamples: true,
+      defaultRef: 'main',
+      installSubtitle:
+        'This engine does not ship release tags here. Build the tip of main, or any git repo/ref. Each build is a version you can activate.',
+      sourceRefLabel: 'Branch / commit',
+      sourceRefHint:
+        'Checked out before CMake build. Uses your saved build settings (gear in the dialog header). Release tags are not used for this engine.',
     }),
   }),
   unsloth_llama: Object.freeze({
@@ -125,6 +144,11 @@ export const ENGINE_DESCRIPTORS = Object.freeze({
     icon: 'pi-microchip',
     fallbackFormats: Object.freeze(['gguf']),
     // No build-hint copy: unsloth ships release installs only.
+    // Migrated to the server-driven generic panel (one install/manage surface).
+    // The three generic verbs (check-updates/install/cancel) come from the
+    // server descriptor; status/build-settings/remove/install-source are
+    // intentionally unserved, and the panel guards each one.
+    genericPanel: true,
   }),
   lmdeploy: Object.freeze({
     label: 'LMDeploy',
@@ -144,6 +168,10 @@ export const ENGINE_DESCRIPTORS = Object.freeze({
     statusRefresh: 'lmdeploy',
     dialogIcon: 'pi-server',
     genericApi: true,
+    // One behavior surface: this engine's install/manage journey is rendered by
+    // the server-driven generic panel. The descriptor above stays the
+    // presentation/copy overlay until the local table is retired.
+    genericPanel: true,
     managerKey: 'lmdeploy',
     buildHint:
       'Set default PyPI version and source repo/branch before installing. Reopen Build settings from the dialog header anytime.',
@@ -168,6 +196,8 @@ export const ENGINE_DESCRIPTORS = Object.freeze({
     // per-surface divergence, kept as data.
     dialogIcon: 'pi-bolt',
     genericApi: true,
+    // Migrated to the server-driven generic panel (one install/manage surface).
+    genericPanel: true,
     managerKey: 'onecat_vllm',
     buildHint:
       'Set default release version and source repo/branch before installing or building. Reopen Build settings from the dialog header anytime.',
@@ -193,6 +223,8 @@ export const ENGINE_DESCRIPTORS = Object.freeze({
     nullSafeStatus: true,
     dialogIcon: 'pi-sparkles',
     genericApi: true,
+    // Migrated to the server-driven generic panel (one install/manage surface).
+    genericPanel: true,
     managerKey: 'sglang',
     sglangRuntimeUi: true,
     runtimeProfiles: Object.freeze({ llm: 'default', diffusion: 'diffusion' }),
@@ -222,6 +254,8 @@ export const ENGINE_DESCRIPTORS = Object.freeze({
     nullSafeStatus: true,
     dialogIcon: 'pi-bolt',
     genericApi: true,
+    // Migrated to the server-driven generic panel (one install/manage surface).
+    genericPanel: true,
     managerKey: 'sglang_v100',
     sglangRuntimeUi: true,
     runtimeProfiles: Object.freeze({ llm: 'default', diffusion: 'diffusion' }),
@@ -251,6 +285,8 @@ export const ENGINE_DESCRIPTORS = Object.freeze({
     nullSafeStatus: true,
     dialogIcon: 'pi-bolt',
     genericApi: true,
+    // Migrated to the server-driven generic panel (one install/manage surface).
+    genericPanel: true,
     managerKey: 'sglang_sxm2',
     sglangRuntimeUi: true,
     runtimeProfiles: Object.freeze({ llm: 'default', diffusion: 'diffusion' }),
@@ -281,6 +317,8 @@ export const ENGINE_DESCRIPTORS = Object.freeze({
     // V100 sibling reuses pi-bolt. Kept as data, not "unified".
     dialogIcon: 'pi-sparkles',
     genericApi: true,
+    // Migrated to the server-driven generic panel (one install/manage surface).
+    genericPanel: true,
     managerKey: 'vllm',
     panelFamily: 'sglang', // one installer panel family — WITHOUT the sglang-runtime UI
     buildHint:
@@ -300,16 +338,30 @@ export const ENGINE_DESCRIPTORS = Object.freeze({
     versionsKey: 'audioCppVersions',
     openStrategy: 'audio',
     statusRefresh: 'audio',
-    buildOptionsPath: '/api/audio-cpp/build-options',
+    // Migrated to the server-driven generic panel (one install/manage surface).
+    // The audio extension API still backs the Audio workspace/contract/voices
+    // surfaces; those routes are declared below (`audioExtensions`) and
+    // resolved through `audioExtensionPath()` so no caller hardcodes the
+    // engine-id prefix. The Engines page renders this engine from its server
+    // descriptor. With this flag the pinned-card set is empty.
+    genericPanel: true,
+    buildOptionsPath: '/api/engines/audio_cpp/build-options',
+    // Extension routes that are NOT lifecycle verbs: the composed contract and
+    // the community voice-preset set live under the engine's `/audio` prefix.
+    audioExtensions: Object.freeze({
+      contract: '/api/engines/audio_cpp/audio/contract',
+      communityVoices: '/api/engines/audio_cpp/audio/community-voices',
+    }),
     // R101: ModelConfig renders the audio panel for this family (declared here
     // instead of comparing engine ids at every site).
     configPanel: 'audio',
     icon: 'pi-volume-up',
     cmakeCapable: true,
     // R79: audio.cpp's cancel API is its own endpoint (declared here instead of
-    // a literal map in useTaskCancelEndpoint); backend route is pinned by
-    // backend/tests/test_audio_protocol_contract.py (declared extension).
-    cancelPath: '/api/audio-cpp/cancel',
+    // a literal map in useTaskCancelEndpoint); the engine-scoped generic route
+    // is pinned by backend/tests/test_audio_protocol_contract.py (declared
+    // extension).
+    cancelPath: '/api/engines/audio_cpp/cancel',
     // No fallbackFormats: curated audio packages are gated by package_kind,
     // not by artifact format (see inferredEnginesForModel).
     configCopy: Object.freeze({
@@ -420,7 +472,7 @@ export const AUDIO_ENGINE_IDS = byField('configPanel', 'audio')
 /** Canonical engine whose single Audio workspace Studio renders today. */
 export const DEFAULT_AUDIO_ENGINE_ID = AUDIO_ENGINE_IDS[0]
 
-/** Shared installer-panel family (SglangEnginePanel/store trio) — includes vllm. */
+/** Retained installer-panel family data (the panel component itself is retired). */
 export const SG_PANEL_ENGINE_IDS = byField('panelFamily', 'sglang')
 
 function engineDescriptor(engineId) {
@@ -457,6 +509,17 @@ export function venvApiPath(engineId, verb) {
 export function buildOptionsPath(engineId) {
   const descriptor = ENGINE_DESCRIPTORS[engineId]
   return descriptor?.buildOptionsPath || null
+}
+
+/**
+ * Declared server path of an audio.cpp EXTENSION route (`contract` or
+ * `communityVoices`). The audio engine's lifecycle verbs ride the generic
+ * engine-scoped router; its extension routes are declared on the descriptor so
+ * no caller hardcodes the engine-id prefix.
+ */
+export function audioExtensionPath(kind) {
+  const descriptor = ENGINE_DESCRIPTORS[DEFAULT_AUDIO_ENGINE_ID]
+  return descriptor?.audioExtensions?.[kind] || null
 }
 
 /**
@@ -509,6 +572,12 @@ const PRESENTATION_BY_KIND = Object.freeze({
 /**
  * Presentation for a server-described engine. Local descriptors win; an
  * engine with no local entry gets the declared ui_kind overlay + generic card.
+ *
+ * `cmakeCapable` is the ONE capability bit the generic panel uses to select the
+ * native CMake build surface (build options, per-version frozen config, verify,
+ * "Build latest" copy). Local native descriptors declare it; a server-described
+ * cmake engine gets it from the descriptor's `build_options` flag, so a
+ * YAML-onboarded CMake engine renders the native surface with no local entry.
  */
 export function presentationForEngine(engineId, serverDescriptors = []) {
   const local = ENGINE_DESCRIPTORS[engineId]
@@ -520,6 +589,7 @@ export function presentationForEngine(engineId, serverDescriptors = []) {
     label: String(server.label || engineId),
     ui_kind: kind,
     generic: true,
+    cmakeCapable: server.build_options === true,
     server,
   }
 }
@@ -580,6 +650,20 @@ export function engineLabel(managerOrEngineId) {
   if (serverLabel) return serverLabel
   const label = Object.hasOwn(ENGINE_LABELS, engineId) ? ENGINE_LABELS[engineId] : null
   return label || engineId || 'another engine'
+}
+
+/**
+ * Whether one shared version-list row belongs to an engine descriptor.
+ *
+ * The two identity facts are the row's `repository_source` display name and,
+ * for the engine that declares `untaggedSourceOwner` (llama.cpp), legacy rows
+ * that predate repository_source tagging.
+ */
+export function versionRowBelongsTo(row, descriptor, source) {
+  return (
+    Boolean(descriptor?.untaggedSourceOwner && !row?.repository_source) ||
+    row?.repository_source === source
+  )
 }
 
 /** Task-cancel URLs keyed by ``task.metadata.manager`` (useTaskCancelEndpoint). */
@@ -686,6 +770,11 @@ export function defaultEngineForFormat(format, descriptors = ENGINE_DESCRIPTORS)
     if ((descriptor?.fallbackFormats || []).includes(wanted)) return engineId
   }
   return ''
+}
+
+/** Default engine for a format, falling back to the GGUF family. */
+export function defaultEngineForModelFormat(format) {
+  return defaultEngineForFormat(format) || defaultEngineForFormat('gguf')
 }
 
 /** Descriptor label lookup with the engine id as a stable fallback. */

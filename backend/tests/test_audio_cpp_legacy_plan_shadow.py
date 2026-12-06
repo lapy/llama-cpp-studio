@@ -112,7 +112,7 @@ def _patch_environment(
     """
     from backend.engines.python import native
     from backend.operations import cancellable
-    from backend.routes import audio_cpp_versions as routes
+    from backend.engines.audio_cpp import service as routes
 
     calls: list[tuple] = []
     install_root = str(tmp_path / "builds")
@@ -124,6 +124,17 @@ def _patch_environment(
     monkeypatch.setattr(routes, "get_store", lambda: object())
     monkeypatch.setattr(routes, "get_audio_cpp_manager", lambda: FakeManager(install_root))
     monkeypatch.setattr(native, "get_store", lambda: FakeStore(calls))
+
+    # The route now fetches the release tag's OpenAPI contract before running
+    # the recipe. These are install-behavior pins, not acquisition tests, so
+    # stub it out: no unit test may reach raw.githubusercontent.com.
+    async def no_release_contract(repository_url, source_ref, install_dir):
+        return None
+
+    monkeypatch.setattr(
+        "backend.engines.audio_cpp.prebuilt.fetch_release_server_contract",
+        no_release_contract,
+    )
 
     if patch_download:
 
@@ -174,7 +185,7 @@ CLI = b"#!/bin/sh\necho 'Usage: audiocpp_cli [options]'\n"
 
 @pytest.mark.asyncio
 async def test_prebuilt_installs_both_binaries_from_one_archive(monkeypatch, tmp_path):
-    from backend.routes import audio_cpp_versions as routes
+    from backend.engines.audio_cpp import service as routes
 
     pm = FakePm()
     main_tar = _tar_bytes({"audiocpp_server": SERVER, "audiocpp_cli": CLI})
@@ -238,7 +249,7 @@ async def test_prebuilt_installs_both_binaries_from_one_archive(monkeypatch, tmp
 
 @pytest.mark.asyncio
 async def test_cuda_archive_without_cli_pulls_the_cpu_companion(monkeypatch, tmp_path):
-    from backend.routes import audio_cpp_versions as routes
+    from backend.engines.audio_cpp import service as routes
 
     pm = FakePm()
     main_tar = _tar_bytes({"audiocpp_server": SERVER})
@@ -274,7 +285,7 @@ async def test_cuda_archive_without_cli_pulls_the_cpu_companion(monkeypatch, tmp
 
 @pytest.mark.asyncio
 async def test_missing_cli_and_cli_url_fails_with_legacy_error(monkeypatch, tmp_path):
-    from backend.routes import audio_cpp_versions as routes
+    from backend.engines.audio_cpp import service as routes
 
     pm = FakePm()
     main_tar = _tar_bytes({"audiocpp_server": SERVER})
@@ -293,7 +304,7 @@ async def test_missing_cli_and_cli_url_fails_with_legacy_error(monkeypatch, tmp_
 
 @pytest.mark.asyncio
 async def test_missing_server_fails_after_extraction_and_cleans_archive(monkeypatch, tmp_path):
-    from backend.routes import audio_cpp_versions as routes
+    from backend.engines.audio_cpp import service as routes
 
     pm = FakePm()
     broken = _tar_bytes({"README": b"hi"})
@@ -312,7 +323,7 @@ async def test_missing_server_fails_after_extraction_and_cleans_archive(monkeypa
 @pytest.mark.asyncio
 async def test_unloadable_prebuilt_fails_before_publishing_a_row(monkeypatch, tmp_path):
     """A prebuilt linked against a newer glibc must never reach publish_row."""
-    from backend.routes import audio_cpp_versions as routes
+    from backend.engines.audio_cpp import service as routes
 
     pm = FakePm()
     glibc_failure = (
@@ -335,7 +346,7 @@ async def test_unloadable_prebuilt_fails_before_publishing_a_row(monkeypatch, tm
 
 @pytest.mark.asyncio
 async def test_prebuilt_records_github_digest_verification(monkeypatch, tmp_path):
-    from backend.routes import audio_cpp_versions as routes
+    from backend.engines.audio_cpp import service as routes
 
     digest = "ab" * 32
     pm = FakePm()
@@ -354,7 +365,7 @@ async def test_prebuilt_records_github_digest_verification(monkeypatch, tmp_path
 async def test_prebuilt_without_digest_or_sha256sums_is_recorded_unverified(
     monkeypatch, tmp_path, caplog
 ):
-    from backend.routes import audio_cpp_versions as routes
+    from backend.engines.audio_cpp import service as routes
 
     pm = FakePm()
     main_tar = _tar_bytes({"audiocpp_server": SERVER, "audiocpp_cli": CLI}, with_sums=False)
@@ -375,7 +386,7 @@ async def test_prebuilt_without_digest_or_sha256sums_is_recorded_unverified(
 
 @pytest.mark.asyncio
 async def test_bad_checksum_inside_archive_fails_install(monkeypatch, tmp_path):
-    from backend.routes import audio_cpp_versions as routes
+    from backend.engines.audio_cpp import service as routes
 
     pm = FakePm()
     buf = io.BytesIO()
@@ -401,7 +412,7 @@ async def test_bad_checksum_inside_archive_fails_install(monkeypatch, tmp_path):
 
 @pytest.mark.asyncio
 async def test_non_http_url_uses_the_legacy_download_guard(monkeypatch, tmp_path):
-    from backend.routes import audio_cpp_versions as routes
+    from backend.engines.audio_cpp import service as routes
 
     pm = FakePm()
     calls, _install_root = _patch_environment(
@@ -416,7 +427,7 @@ async def test_non_http_url_uses_the_legacy_download_guard(monkeypatch, tmp_path
 
 @pytest.mark.asyncio
 async def test_cancellation_marks_cancelled_row_and_reraises(monkeypatch, tmp_path):
-    from backend.routes import audio_cpp_versions as routes
+    from backend.engines.audio_cpp import service as routes
 
     pm = FakePm()
     calls, _install_root = _patch_environment(monkeypatch, tmp_path, pm, archives={})
@@ -437,7 +448,7 @@ async def test_cancellation_marks_cancelled_row_and_reraises(monkeypatch, tmp_pa
 
 @pytest.mark.asyncio
 async def test_auto_activate_false_publishes_without_activating(monkeypatch, tmp_path):
-    from backend.routes import audio_cpp_versions as routes
+    from backend.engines.audio_cpp import service as routes
 
     pm = FakePm()
     main_tar = _tar_bytes({"audiocpp_server": SERVER, "audiocpp_cli": CLI})
@@ -493,7 +504,7 @@ async def test_prebuilt_runs_the_definition_plan_through_the_native_host(monkeyp
         materialize_plan,
     )
     from backend.engines.python import native
-    from backend.routes import audio_cpp_versions as routes
+    from backend.engines.audio_cpp import service as routes
 
     pm = FakePm()
     calls, install_root = _patch_environment(monkeypatch, tmp_path, pm, archives={})
@@ -571,7 +582,7 @@ async def test_source_build_runs_the_definition_plan_through_the_native_host(mon
         materialize_plan,
     )
     from backend.engines.python import native
-    from backend.routes import audio_cpp_versions as routes
+    from backend.engines.audio_cpp import service as routes
 
     pm = FakePm()
     _calls, install_root = _patch_environment(monkeypatch, tmp_path, pm, archives={})

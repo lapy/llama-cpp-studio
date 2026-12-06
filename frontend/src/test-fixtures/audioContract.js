@@ -2,10 +2,11 @@
  * Real-shape fixtures for the two payloads the audio workspace composes from:
  * the composed audio contract endpoint and the parameter registry.
  *
- * The operation rows mirror the backend Operation.as_dict() field-for-field
- * and the envelope mirrors the contract route in the version endpoint. Every
- * fact here is data, so a route/body mistake in the frontend cannot be hidden
- * by a mock-shaped object.
+ * The contract fixture is the v1 payload of an OpenAPI-capable audio.cpp whose
+ * execution is generic: the operation table is derived from the upstream
+ * document and every task runs through ``tasks_run``. The operation rows mirror
+ * the backend composer field-for-field, so a route/envelope mistake in the
+ * frontend cannot be hidden by a mock-shaped object.
  */
 
 import { AUDIO_CONTRACT_SCHEMA } from '@/composables/useAudioContract'
@@ -21,10 +22,13 @@ function operation({
   encodings,
   responses,
   errors,
-  servesTasks,
-  upstreamOnly = false,
   requestDefaultsKey,
   bodyShape,
+  requestEnvelopeFields,
+  sseEvents,
+  requestSchema = null,
+  requestFields = [],
+  responseSchema = null,
 }) {
   return {
     id,
@@ -34,214 +38,121 @@ function operation({
     encodings: [...encodings],
     responses: [...responses],
     errors,
-    serves_tasks: [...servesTasks],
-    provenance: 'studio',
-    upstream_only: upstreamOnly,
+    serves_tasks: [],
+    provenance: 'upstream',
+    served: true,
+    upstream_only: false,
     request_defaults_key: requestDefaultsKey,
     body_shape: bodyShape,
+    request_schema: requestSchema,
+    request_fields: [...requestFields],
+    request_envelope_fields: [...requestEnvelopeFields],
+    sse_events: [...sseEvents],
+    response_schema: responseSchema,
   }
 }
 
-/** Registry order and values from the v0.9.1+ studio operation table. */
+/** v1 operation table of an OpenAPI-capable audio.cpp (generic execution). */
 export const AUDIO_CONTRACT_OPERATIONS = Object.freeze([
-  operation({
-    id: 'speech',
-    nativePath: '/v1/audio/speech',
-    studioPath: '/v1/audio/speech',
-    method: 'POST',
-    encodings: ['json'],
-    responses: ['audio', 'json', 'sse-events'],
-    errors: 'openai-envelope',
-    servesTasks: ['tts', 'vdes', 'clon'],
-    requestDefaultsKey: 'speech_defaults',
-    bodyShape: 'openai-json',
-  }),
-  operation({
-    id: 'transcriptions',
-    nativePath: '/v1/audio/transcriptions',
-    studioPath: '/v1/audio/transcriptions',
-    method: 'POST',
-    encodings: ['json', 'multipart'],
-    responses: ['json'],
-    errors: 'openai-envelope',
-    servesTasks: ['asr', 'stt'],
-    requestDefaultsKey: 'transcription_defaults',
-    bodyShape: 'multipart-form',
-  }),
-  operation({
-    id: 'transcriptions_details',
-    nativePath: '/v1/audio/transcriptions/details',
-    studioPath: '/v1/audio/transcriptions/details',
-    method: 'POST',
-    encodings: ['json', 'multipart'],
-    responses: ['json'],
-    errors: 'openai-envelope',
-    servesTasks: ['transcribe_details'],
-    upstreamOnly: true,
-    requestDefaultsKey: 'transcription_defaults',
-    bodyShape: 'multipart-form',
-  }),
-  operation({
-    id: 'alignments',
-    nativePath: '/v1/audio/alignments',
-    studioPath: '/v1/audio/alignments',
-    method: 'POST',
-    encodings: ['json', 'multipart'],
-    responses: ['json'],
-    errors: 'openai-envelope',
-    servesTasks: ['align', 'alignment'],
-    upstreamOnly: true,
-    requestDefaultsKey: 'task_defaults',
-    bodyShape: 'multipart-form',
-  }),
-  operation({
-    id: 'batch_transcriptions',
-    nativePath: '/v1/batches/transcriptions',
-    studioPath: '/v1/batches/transcriptions',
-    method: 'POST',
-    encodings: ['multipart', 'json'],
-    responses: ['json', 'sse-events'],
-    errors: 'openai-envelope',
-    servesTasks: ['batch_transcribe'],
-    upstreamOnly: true,
-    requestDefaultsKey: 'task_defaults',
-    bodyShape: 'multipart-form',
-  }),
-  operation({
-    id: 'voices',
-    nativePath: '/v1/audio/voices',
-    studioPath: '/v1/audio/voices',
-    method: 'GET',
-    encodings: [],
-    responses: ['json'],
-    errors: 'openai-envelope',
-    servesTasks: [],
-    requestDefaultsKey: 'task_defaults',
-    bodyShape: 'openai-json',
-  }),
-  operation({
-    id: 'models',
-    nativePath: '/v1/models',
-    studioPath: '/v1/models',
-    method: 'GET',
-    encodings: [],
-    responses: ['json'],
-    errors: 'openai-envelope',
-    servesTasks: [],
-    requestDefaultsKey: 'task_defaults',
-    bodyShape: 'openai-json',
-  }),
-  operation({
-    id: 'health',
-    nativePath: '/health',
-    studioPath: '/health',
-    method: 'GET',
-    encodings: [],
-    responses: ['json'],
-    errors: 'plain',
-    servesTasks: [],
-    requestDefaultsKey: 'task_defaults',
-    bodyShape: 'openai-json',
-  }),
   operation({
     id: 'tasks_run',
     nativePath: '/v1/tasks/run',
     studioPath: '/audioapi/v1/tasks/run',
     method: 'POST',
-    encodings: ['json', 'multipart'],
+    encodings: ['json'],
     responses: ['json', 'audio', 'sse-events'],
-    errors: 'audio-cpp-error',
-    servesTasks: [
-      'vc',
-      'svc',
-      's2s',
-      'vad',
-      'diar',
-      'sep',
-      'gen',
-      'spk',
-      'midi',
-      'turn',
-      'wake',
-      'cls',
-    ],
+    errors: 'openai-envelope',
     requestDefaultsKey: 'task_defaults',
     bodyShape: 'tasks-run',
+    requestSchema: { $ref: '#/components/schemas/NestedRunRequest' },
+    requestFields: ['busy_timeout_ms', 'model', 'request'],
+    requestEnvelopeFields: ['busy_timeout_ms', 'model', 'request'],
+    sseEvents: ['TaskProgressEvent', 'TaskDoneEvent'],
+    responseSchema: { $ref: '#/components/schemas/TaskRunResult' },
+  }),
+  operation({
+    id: 'tasks_stream',
+    nativePath: '/v1/tasks/stream',
+    studioPath: '/v1/tasks/stream',
+    method: 'POST',
+    encodings: ['json'],
+    responses: ['sse-events', 'json'],
+    errors: 'openai-envelope',
+    requestDefaultsKey: 'task_defaults',
+    bodyShape: 'tasks-run',
+    requestSchema: { $ref: '#/components/schemas/NestedRunRequest' },
+    requestFields: ['busy_timeout_ms', 'include_artifacts', 'model', 'request', 'stream_format'],
+    requestEnvelopeFields: ['busy_timeout_ms', 'model', 'request', 'stream_format'],
+    sseEvents: ['TaskStreamEvent', 'TaskStreamDone', 'StreamError'],
+    responseSchema: null,
   }),
 ])
 
-export function audioTaskRoutingForOperations(operations) {
+/**
+ * Family observations the composer annotates onto a v1 payload. Tasks still
+ * drive the workspace presentation; the execution flag owns transport.
+ */
+export function audioFamilyRoutingFixture() {
+  return {
+    omnivoice: {
+      tasks: ['tts', 'vdes', 'clon'],
+      modes: ['offline', 'streaming'],
+      endpoints: [],
+      api_endpoint: null,
+      instructions_policy: 'soft_tags',
+    },
+    qwen3_asr: {
+      tasks: ['asr', 'stt'],
+      modes: ['offline'],
+      endpoints: [],
+      api_endpoint: null,
+      instructions_policy: 'none',
+    },
+    pocket_tts: {
+      tasks: ['tts'],
+      modes: ['offline', 'streaming'],
+      endpoints: [],
+      api_endpoint: null,
+      instructions_policy: 'none',
+    },
+    ace_step: {
+      tasks: ['gen'],
+      modes: ['offline'],
+      endpoints: [],
+      api_endpoint: null,
+      instructions_policy: 'none',
+    },
+    heartmula: {
+      tasks: ['gen'],
+      modes: ['offline'],
+      endpoints: [],
+      api_endpoint: null,
+      instructions_policy: 'none',
+    },
+    htdemucs: {
+      tasks: ['sep'],
+      modes: ['offline'],
+      endpoints: [],
+      api_endpoint: null,
+      instructions_policy: 'none',
+    },
+  }
+}
+
+/** Every task the engine declares runs through the one generic operation. */
+export function audioGenericTaskRouting(familyRouting) {
   const routing = {}
-  for (const op of operations) {
-    for (const task of op.serves_tasks || []) {
-      if (!(task in routing)) routing[task] = op.id
+  for (const entry of Object.values(familyRouting || {})) {
+    for (const task of entry.tasks || []) {
+      const key = String(task).trim().toLowerCase()
+      if (key) routing[key] = 'tasks_run'
     }
   }
   return routing
 }
 
-function familyRoutingEntry(operations, { tasks, modes, endpoints, instructionsPolicy }) {
-  const entry = {
-    tasks: [...tasks],
-    modes: [...modes],
-    endpoints: [...endpoints],
-    api_endpoint: endpoints[0] || null,
-    instructions_policy: instructionsPolicy || null,
-  }
-  if (!endpoints.length) return entry
-  const operation = operations.find((op) => op.studio_path === endpoints[0])
-  if (!operation) return entry
-  return {
-    ...entry,
-    operation_id: operation.id,
-    studio_path: operation.studio_path,
-    request_defaults_key: operation.request_defaults_key,
-  }
-}
-
-export function audioFamilyRoutingFixture(operations = AUDIO_CONTRACT_OPERATIONS) {
-  return {
-    omnivoice: familyRoutingEntry(operations, {
-      tasks: ['tts', 'vdes', 'clon'],
-      modes: ['offline', 'streaming'],
-      endpoints: ['/v1/audio/speech'],
-      instructionsPolicy: 'soft_tags',
-    }),
-    qwen3_asr: familyRoutingEntry(operations, {
-      tasks: ['asr', 'stt'],
-      modes: ['offline'],
-      endpoints: ['/v1/audio/transcriptions'],
-      instructionsPolicy: 'none',
-    }),
-    pocket_tts: familyRoutingEntry(operations, {
-      tasks: ['tts'],
-      modes: ['offline', 'streaming'],
-      endpoints: ['/v1/audio/speech'],
-      instructionsPolicy: 'none',
-    }),
-    ace_step: familyRoutingEntry(operations, {
-      tasks: ['gen'],
-      modes: ['offline'],
-      endpoints: [],
-      instructionsPolicy: 'none',
-    }),
-    heartmula: familyRoutingEntry(operations, {
-      tasks: ['gen'],
-      modes: ['offline'],
-      endpoints: [],
-      instructionsPolicy: 'none',
-    }),
-    htdemucs: familyRoutingEntry(operations, {
-      tasks: ['sep'],
-      modes: ['offline'],
-      endpoints: [],
-      instructionsPolicy: 'none',
-    }),
-  }
-}
-
 /**
- * Composed contract as returned by the contract route.
+ * Composed v1 contract as returned by the contract route.
  *
  * `validated_through` / `engine_supported` are optional upstream-side fields
  * from the compatibility workstream; they are only included when a test asks
@@ -258,30 +169,28 @@ export function audioContractFixture({
     encodings: [...(op.encodings || [])],
     responses: [...(op.responses || [])],
     serves_tasks: [...(op.serves_tasks || [])],
+    request_fields: [...(op.request_fields || [])],
+    request_envelope_fields: [...(op.request_envelope_fields || [])],
+    sse_events: [...(op.sse_events || [])],
   }))
-  const routing = taskRouting || audioTaskRoutingForOperations(clonedOperations)
+  const families = familyRouting || audioFamilyRoutingFixture()
   return {
     schema: AUDIO_CONTRACT_SCHEMA,
+    operation_source: 'upstream',
+    execution: 'generic',
     operations: clonedOperations,
     provenance: Object.fromEntries(
-      clonedOperations.map((op) => [op.id, op.provenance || 'studio']),
+      clonedOperations.map((op) => [op.id, op.provenance || 'upstream']),
     ),
-    defaults_keys: {
-      speech: 'speech_defaults',
-      transcriptions: 'transcription_defaults',
-      transcriptions_details: 'transcription_defaults',
-      alignments: 'task_defaults',
-      batch_transcriptions: 'task_defaults',
-      tasks_run: 'task_defaults',
-    },
-    task_routing: routing,
+    defaults_keys: { tasks_run: 'task_defaults' },
+    task_routing: taskRouting || audioGenericTaskRouting(families),
     generic_studio_path: '/audioapi/v1/tasks/run',
-    families: ['omnivoice', 'qwen3_asr', 'pocket_tts', 'ace_step', 'heartmula', 'htdemucs'],
-    family_routing: familyRouting || audioFamilyRoutingFixture(clonedOperations),
+    families: Object.keys(families),
+    family_routing: families,
     drift_warnings: [],
-    upstream_contract: false,
+    upstream_contract: true,
     descriptor_fingerprint: AUDIO_CONTRACT_FINGERPRINT,
-    engine_version: 'v0.9.5',
+    engine_version: 'v0.9.7',
     contract_fingerprint: AUDIO_CONTRACT_FINGERPRINT,
     contract_changed: false,
     scanned_at: '2026-11-20T12:00:00Z',

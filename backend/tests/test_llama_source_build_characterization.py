@@ -630,7 +630,7 @@ def test_build_target_resolution_reads_the_declared_upstream():
     from fastapi import HTTPException
 
     from backend.engines.registry import ENGINE_REGISTRY, EngineSpec
-    from backend.routes.llama_versions import _resolve_engine_build_target
+    from backend.engines.llama_cpp.build_service import _resolve_engine_build_target
 
     assert _resolve_engine_build_target("llama_cpp") == (
         "llama.cpp",
@@ -674,7 +674,10 @@ def test_build_target_resolution_reads_the_declared_upstream():
 
 def test_source_repo_fallbacks_read_the_declared_upstream():
     """R96: the retry/sync fallbacks use the declared upstream, not a name map."""
-    from backend.routes.llama_versions import _declared_source_repo, _spec_repository_source
+    from backend.engines.llama_cpp.build_service import (
+        _declared_source_repo,
+        _spec_repository_source,
+    )
 
     assert _spec_repository_source("llama_cpp") == "llama.cpp"
     assert _spec_repository_source("ik_llama") == "ik_llama.cpp"

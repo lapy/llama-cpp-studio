@@ -14,7 +14,7 @@ import pytest
 from backend.engines.definitions import load_default_engine_definitions
 from backend.engines.definitions.schema import DefinitionError, validate_definition
 from backend.engines.registry import ENGINE_REGISTRY, EngineSpec, get_engine_spec
-from backend.routes.llama_versions import _apply_engine_specific_build_defaults
+from backend.engines.llama_cpp.build_service import _apply_engine_specific_build_defaults
 
 
 def test_ik_declares_the_examples_requirement():

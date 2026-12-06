@@ -698,45 +698,6 @@
         "title": "CancelAccepted",
         "type": "object"
       },
-      "CommitSummary": {
-        "properties": {
-          "commit_date": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Commit Date"
-          },
-          "message": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Message"
-          },
-          "sha": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Sha"
-          }
-        },
-        "title": "CommitSummary",
-        "type": "object"
-      },
       "DeleteGroupRequest": {
         "properties": {
           "huggingface_id": {
@@ -1383,41 +1344,6 @@
         "title": "ProxySettingsBody",
         "type": "object"
       },
-      "ReleaseSummary": {
-        "properties": {
-          "html_url": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Html Url"
-          },
-          "published_at": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Published At"
-          },
-          "tag_name": {
-            "title": "Tag Name",
-            "type": "string"
-          }
-        },
-        "required": [
-          "tag_name"
-        ],
-        "title": "ReleaseSummary",
-        "type": "object"
-      },
       "RuntimeApplyBody": {
         "properties": {
           "confirm_operation_id": {
@@ -1714,32 +1640,6 @@
         "title": "TemplateUpdateBody",
         "type": "object"
       },
-      "UpdateCheckResponse": {
-        "properties": {
-          "latest_commit": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/CommitSummary"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "latest_release": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/ReleaseSummary"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          }
-        },
-        "title": "UpdateCheckResponse",
-        "type": "object"
-      },
       "ValidationError": {
         "properties": {
           "ctx": {
@@ -1923,322 +1823,6 @@
   },
   "openapi": "3.1.0",
   "paths": {
-    "/api/1cat-vllm/build-settings": {
-      "get": {
-        "operationId": "1cat_vllm_get_build_settings",
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "additionalProperties": true,
-                  "title": "Response 1Cat Vllm Get Build Settings",
-                  "type": "object"
-                }
-              }
-            },
-            "description": "Successful Response"
-          }
-        },
-        "summary": "Get Build Settings",
-        "tags": [
-          "1cat-vllm"
-        ]
-      },
-      "put": {
-        "operationId": "1cat_vllm_save_build_settings",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "anyOf": [
-                  {
-                    "additionalProperties": true,
-                    "type": "object"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "title": "Settings"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "additionalProperties": true,
-                  "title": "Response 1Cat Vllm Save Build Settings",
-                  "type": "object"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Save Build Settings",
-        "tags": [
-          "1cat-vllm"
-        ]
-      }
-    },
-    "/api/1cat-vllm/cancel": {
-      "post": {
-        "operationId": "1cat_vllm_cancel",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "additionalProperties": true,
-                "title": "Payload",
-                "type": "object"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "additionalProperties": true,
-                  "title": "Response 1Cat Vllm Cancel",
-                  "type": "object"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Cancel",
-        "tags": [
-          "1cat-vllm"
-        ]
-      }
-    },
-    "/api/1cat-vllm/check-updates": {
-      "get": {
-        "operationId": "1cat_vllm_check_updates",
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "additionalProperties": true,
-                  "title": "Response 1Cat Vllm Check Updates",
-                  "type": "object"
-                }
-              }
-            },
-            "description": "Successful Response"
-          }
-        },
-        "summary": "Check Updates",
-        "tags": [
-          "1cat-vllm"
-        ]
-      }
-    },
-    "/api/1cat-vllm/install": {
-      "post": {
-        "operationId": "1cat_vllm_install",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "anyOf": [
-                  {
-                    "additionalProperties": true,
-                    "type": "object"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "title": "Request"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "additionalProperties": true,
-                  "title": "Response 1Cat Vllm Install",
-                  "type": "object"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Install",
-        "tags": [
-          "1cat-vllm"
-        ]
-      }
-    },
-    "/api/1cat-vllm/install-source": {
-      "post": {
-        "operationId": "1cat_vllm_install_source",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "anyOf": [
-                  {
-                    "additionalProperties": true,
-                    "type": "object"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "title": "Request"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "additionalProperties": true,
-                  "title": "Response 1Cat Vllm Install Source",
-                  "type": "object"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Install Source",
-        "tags": [
-          "1cat-vllm"
-        ]
-      }
-    },
-    "/api/1cat-vllm/remove": {
-      "post": {
-        "operationId": "1cat_vllm_remove",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "anyOf": [
-                  {
-                    "additionalProperties": true,
-                    "type": "object"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "title": "Payload"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "additionalProperties": true,
-                  "title": "Response 1Cat Vllm Remove",
-                  "type": "object"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Remove",
-        "tags": [
-          "1cat-vllm"
-        ]
-      }
-    },
-    "/api/1cat-vllm/status": {
-      "get": {
-        "operationId": "1cat_vllm_status",
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "additionalProperties": true,
-                  "title": "Response 1Cat Vllm Status",
-                  "type": "object"
-                }
-              }
-            },
-            "description": "Successful Response"
-          }
-        },
-        "summary": "Status",
-        "tags": [
-          "1cat-vllm"
-        ]
-      }
-    },
     "/api/access": {
       "get": {
         "description": "Report whether this process expects loopback use or an authenticated remote session.",
@@ -2254,347 +1838,6 @@
           }
         },
         "summary": "Get Access Policy"
-      }
-    },
-    "/api/audio-cpp/build-options": {
-      "get": {
-        "description": "Return the audio.cpp CMake build-option catalog for the settings UI.",
-        "operationId": "get_build_options_api_audio_cpp_build_options_get",
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {}
-              }
-            },
-            "description": "Successful Response"
-          }
-        },
-        "summary": "Get Build Options",
-        "tags": [
-          "audio.cpp"
-        ]
-      }
-    },
-    "/api/audio-cpp/build-settings": {
-      "get": {
-        "operationId": "get_build_settings_api_audio_cpp_build_settings_get",
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {}
-              }
-            },
-            "description": "Successful Response"
-          }
-        },
-        "summary": "Get Build Settings",
-        "tags": [
-          "audio.cpp"
-        ]
-      },
-      "put": {
-        "operationId": "save_build_settings_api_audio_cpp_build_settings_put",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "additionalProperties": true,
-                "title": "Payload",
-                "type": "object"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {}
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Save Build Settings",
-        "tags": [
-          "audio.cpp"
-        ]
-      }
-    },
-    "/api/audio-cpp/build-source": {
-      "post": {
-        "operationId": "build_source_api_audio_cpp_build_source_post",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "additionalProperties": true,
-                "title": "Payload",
-                "type": "object"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {}
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Build Source",
-        "tags": [
-          "audio.cpp"
-        ]
-      }
-    },
-    "/api/audio-cpp/cancel": {
-      "post": {
-        "operationId": "cancel_api_audio_cpp_cancel_post",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "additionalProperties": true,
-                "title": "Payload",
-                "type": "object"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {}
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Cancel",
-        "tags": [
-          "audio.cpp"
-        ]
-      }
-    },
-    "/api/audio-cpp/check-updates": {
-      "get": {
-        "operationId": "check_updates_api_audio_cpp_check_updates_get",
-        "parameters": [
-          {
-            "in": "query",
-            "name": "ref",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Ref"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {}
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Check Updates",
-        "tags": [
-          "audio.cpp"
-        ]
-      }
-    },
-    "/api/audio-cpp/community-voices": {
-      "delete": {
-        "description": "Remove the installed community preset voice library from the data root.",
-        "operationId": "remove_community_voices_api_audio_cpp_community_voices_delete",
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {}
-              }
-            },
-            "description": "Successful Response"
-          }
-        },
-        "summary": "Remove Community Voices",
-        "tags": [
-          "audio.cpp"
-        ]
-      },
-      "get": {
-        "description": "List the active checkout's demo voices and whether they are installed.",
-        "operationId": "get_community_voices_api_audio_cpp_community_voices_get",
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {}
-              }
-            },
-            "description": "Successful Response"
-          }
-        },
-        "summary": "Get Community Voices",
-        "tags": [
-          "audio.cpp"
-        ]
-      }
-    },
-    "/api/audio-cpp/community-voices/install": {
-      "post": {
-        "description": "Install demo voices from the active checkout, or the pinned GitHub commit.",
-        "operationId": "install_community_voices_api_audio_cpp_community_voices_install_post",
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {}
-              }
-            },
-            "description": "Successful Response"
-          }
-        },
-        "summary": "Install Community Voices",
-        "tags": [
-          "audio.cpp"
-        ]
-      }
-    },
-    "/api/audio-cpp/contract": {
-      "get": {
-        "description": "Composed audio.cpp integration contract for the active version.\n\nThe same descriptor the backend consumers read (operations, task routing,\nfamily routing, defaults keys, drift warnings). Per-model composition rides\nthe param-registry payload; the frontend renders forms from these two.",
-        "operationId": "get_integration_contract_api_audio_cpp_contract_get",
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {}
-              }
-            },
-            "description": "Successful Response"
-          }
-        },
-        "summary": "Get Integration Contract",
-        "tags": [
-          "audio.cpp"
-        ]
-      }
-    },
-    "/api/audio-cpp/status": {
-      "get": {
-        "operationId": "status_api_audio_cpp_status_get",
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {}
-              }
-            },
-            "description": "Successful Response"
-          }
-        },
-        "summary": "Status",
-        "tags": [
-          "audio.cpp"
-        ]
-      }
-    },
-    "/api/audio-cpp/update": {
-      "post": {
-        "operationId": "update_api_audio_cpp_update_post",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "additionalProperties": true,
-                "title": "Payload",
-                "type": "object"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {}
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Update",
-        "tags": [
-          "audio.cpp"
-        ]
       }
     },
     "/api/benchmarks/run": {
@@ -2925,6 +2168,227 @@
         ]
       }
     },
+    "/api/cuda/activate": {
+      "post": {
+        "operationId": "cuda_activate",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": true,
+                "title": "Request",
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Cuda Activate",
+        "tags": [
+          "cuda"
+        ]
+      }
+    },
+    "/api/cuda/cancel": {
+      "post": {
+        "operationId": "cuda_cancel",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": true,
+                "title": "Payload",
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Cuda Cancel",
+        "tags": [
+          "cuda"
+        ]
+      }
+    },
+    "/api/cuda/cleanup": {
+      "post": {
+        "operationId": "cuda_cleanup",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Cuda Cleanup",
+        "tags": [
+          "cuda"
+        ]
+      }
+    },
+    "/api/cuda/install": {
+      "post": {
+        "operationId": "cuda_install",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": true,
+                "title": "Request",
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Cuda Install",
+        "tags": [
+          "cuda"
+        ]
+      }
+    },
+    "/api/cuda/logs": {
+      "get": {
+        "operationId": "cuda_logs",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Cuda Logs",
+        "tags": [
+          "cuda"
+        ]
+      }
+    },
+    "/api/cuda/status": {
+      "get": {
+        "operationId": "cuda_status",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Cuda Status",
+        "tags": [
+          "cuda"
+        ]
+      }
+    },
+    "/api/cuda/uninstall": {
+      "post": {
+        "operationId": "cuda_uninstall",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": true,
+                "title": "Request",
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Cuda Uninstall",
+        "tags": [
+          "cuda"
+        ]
+      }
+    },
     "/api/diagnostics/bundle": {
       "get": {
         "description": "Download a redacted JSON bundle. It does not include document contents.",
@@ -2945,6 +2409,26 @@
         ]
       }
     },
+    "/api/engine-versions": {
+      "get": {
+        "description": "Every installed engine version, in the shared row shape.",
+        "operationId": "engine_versions_list",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "List Engine Versions",
+        "tags": [
+          "engine-versions"
+        ]
+      }
+    },
     "/api/engines": {
       "get": {
         "description": "Engine descriptors plus per-engine store reads (off the event loop).",
@@ -2962,6 +2446,274 @@
         "summary": "List Engine Descriptors",
         "tags": [
           "engines"
+        ]
+      }
+    },
+    "/api/engines/{engine_id}/audio/community-voices": {
+      "delete": {
+        "description": "Remove the installed community preset voice library.",
+        "operationId": "remove_audio_community_voices_api_engines__engine_id__audio_community_voices_delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "engine_id",
+            "required": true,
+            "schema": {
+              "title": "Engine Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Remove Audio Community Voices Api Engines  Engine Id  Audio Community Voices Delete",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Remove Audio Community Voices",
+        "tags": [
+          "engine-extensions"
+        ]
+      },
+      "get": {
+        "description": "The active checkout's demo voices and whether they are installed.",
+        "operationId": "get_audio_community_voices_api_engines__engine_id__audio_community_voices_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "engine_id",
+            "required": true,
+            "schema": {
+              "title": "Engine Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Get Audio Community Voices Api Engines  Engine Id  Audio Community Voices Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Audio Community Voices",
+        "tags": [
+          "engine-extensions"
+        ]
+      }
+    },
+    "/api/engines/{engine_id}/audio/community-voices/install": {
+      "post": {
+        "description": "Install the active checkout's demo voices into the shared library.",
+        "operationId": "install_audio_community_voices_api_engines__engine_id__audio_community_voices_install_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "engine_id",
+            "required": true,
+            "schema": {
+              "title": "Engine Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Install Audio Community Voices Api Engines  Engine Id  Audio Community Voices Install Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Install Audio Community Voices",
+        "tags": [
+          "engine-extensions"
+        ]
+      }
+    },
+    "/api/engines/{engine_id}/audio/contract": {
+      "get": {
+        "description": "The composed integration descriptor for the engine's active version.",
+        "operationId": "get_audio_contract_api_engines__engine_id__audio_contract_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "engine_id",
+            "required": true,
+            "schema": {
+              "title": "Engine Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Get Audio Contract Api Engines  Engine Id  Audio Contract Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Audio Contract",
+        "tags": [
+          "engine-extensions"
+        ]
+      }
+    },
+    "/api/engines/{engine_id}/build-capabilities": {
+      "get": {
+        "description": "Host build capabilities for an engine lifecycle (delegates).",
+        "operationId": "generic_engine_build_capabilities",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "engine_id",
+            "required": true,
+            "schema": {
+              "title": "Engine Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Generic Engine Build Capabilities",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Build Capabilities",
+        "tags": [
+          "engine-lifecycle"
+        ]
+      }
+    },
+    "/api/engines/{engine_id}/build-options": {
+      "get": {
+        "description": "The CMake build-option catalog filtered to this engine (delegates).",
+        "operationId": "generic_engine_build_options",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "engine_id",
+            "required": true,
+            "schema": {
+              "title": "Engine Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Generic Engine Build Options",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Build Options",
+        "tags": [
+          "engine-lifecycle"
         ]
       }
     },
@@ -3296,6 +3048,63 @@
         ]
       }
     },
+    "/api/engines/{engine_id}/logs": {
+      "get": {
+        "description": "Tail this engine's installer log (installer-backed engines only).",
+        "operationId": "generic_engine_logs",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "engine_id",
+            "required": true,
+            "schema": {
+              "title": "Engine Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "max_bytes",
+            "required": false,
+            "schema": {
+              "default": 16384,
+              "maximum": 262144,
+              "minimum": 256,
+              "title": "Max Bytes",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Generic Engine Logs",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Logs",
+        "tags": [
+          "engine-lifecycle"
+        ]
+      }
+    },
     "/api/engines/{engine_id}/remove": {
       "post": {
         "operationId": "generic_engine_remove",
@@ -3359,6 +3168,114 @@
         ]
       }
     },
+    "/api/engines/{engine_id}/scan-params": {
+      "post": {
+        "description": "Re-scan this engine's CLI ``--help`` params; the PATH engine is forced.",
+        "operationId": "generic_engine_scan_params",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "engine_id",
+            "required": true,
+            "schema": {
+              "title": "Engine Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "additionalProperties": true,
+                    "type": "object"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Payload"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Generic Engine Scan Params",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Scan Params",
+        "tags": [
+          "engine-lifecycle"
+        ]
+      }
+    },
+    "/api/engines/{engine_id}/settings/schema": {
+      "get": {
+        "description": "Server-authoritative install-settings schema (type, order, group).",
+        "operationId": "generic_engine_settings_schema",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "engine_id",
+            "required": true,
+            "schema": {
+              "title": "Engine Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Generic Engine Settings Schema",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Settings Schema",
+        "tags": [
+          "engine-lifecycle"
+        ]
+      }
+    },
     "/api/engines/{engine_id}/status": {
       "get": {
         "operationId": "generic_engine_status",
@@ -3399,6 +3316,492 @@
           }
         },
         "summary": "Status",
+        "tags": [
+          "engine-lifecycle"
+        ]
+      }
+    },
+    "/api/engines/{engine_id}/versions": {
+      "get": {
+        "description": "List installed versions of THIS engine, in the shared list row shape.",
+        "operationId": "generic_engine_list_versions",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "engine_id",
+            "required": true,
+            "schema": {
+              "title": "Engine Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "additionalProperties": true,
+                    "type": "object"
+                  },
+                  "title": "Response Generic Engine List Versions",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Versions",
+        "tags": [
+          "engine-lifecycle"
+        ]
+      }
+    },
+    "/api/engines/{engine_id}/versions/{version_id}": {
+      "delete": {
+        "description": "Delete one engine version; same query parameters as the shared route.",
+        "operationId": "generic_engine_delete_version",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "engine_id",
+            "required": true,
+            "schema": {
+              "title": "Engine Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "version_id",
+            "required": true,
+            "schema": {
+              "title": "Version Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "confirm_operation_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Confirm Operation Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "confirm_state",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Confirm State"
+            }
+          },
+          {
+            "in": "query",
+            "name": "retire_launch_references",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Retire Launch References",
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Generic Engine Delete Version",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Delete Version",
+        "tags": [
+          "engine-lifecycle"
+        ]
+      }
+    },
+    "/api/engines/{engine_id}/versions/{version_id}/activate": {
+      "post": {
+        "description": "Activate one engine version (delegates to the shared activate flow).",
+        "operationId": "generic_engine_activate_version",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "engine_id",
+            "required": true,
+            "schema": {
+              "title": "Engine Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "version_id",
+            "required": true,
+            "schema": {
+              "title": "Version Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "additionalProperties": true,
+                    "type": "object"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Payload"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Generic Engine Activate Version",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Activate Version",
+        "tags": [
+          "engine-lifecycle"
+        ]
+      }
+    },
+    "/api/engines/{engine_id}/versions/{version_id}/build-config": {
+      "put": {
+        "description": "Persist a version's frozen CMake config.\n\nBody is ``{\"build_config\": {...}}``; the legacy ``{\"version_id\": ...,\n\"build_config\": {...}}`` shape is accepted too when the ids agree, because\nthe path is authoritative.",
+        "operationId": "generic_engine_save_version_build_config",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "engine_id",
+            "required": true,
+            "schema": {
+              "title": "Engine Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "version_id",
+            "required": true,
+            "schema": {
+              "title": "Version Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "additionalProperties": true,
+                    "type": "object"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Payload"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Generic Engine Save Version Build Config",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Save Version Build Config",
+        "tags": [
+          "engine-lifecycle"
+        ]
+      }
+    },
+    "/api/engines/{engine_id}/versions/{version_id}/retry": {
+      "post": {
+        "description": "Retry a failed/broken version (delegates to the shared retry flow).",
+        "operationId": "generic_engine_retry_version",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "engine_id",
+            "required": true,
+            "schema": {
+              "title": "Engine Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "version_id",
+            "required": true,
+            "schema": {
+              "title": "Version Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "additionalProperties": true,
+                    "type": "object"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Payload"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Generic Engine Retry Version",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Retry Version",
+        "tags": [
+          "engine-lifecycle"
+        ]
+      }
+    },
+    "/api/engines/{engine_id}/versions/{version_id}/sync": {
+      "post": {
+        "description": "Sync a branch-tracking source install (delegates to the shared flow).",
+        "operationId": "generic_engine_sync_version",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "engine_id",
+            "required": true,
+            "schema": {
+              "title": "Engine Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "version_id",
+            "required": true,
+            "schema": {
+              "title": "Version Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "additionalProperties": true,
+                    "type": "object"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Payload"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Generic Engine Sync Version",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Sync Version",
+        "tags": [
+          "engine-lifecycle"
+        ]
+      }
+    },
+    "/api/engines/{engine_id}/versions/{version_id}/verify": {
+      "get": {
+        "description": "Verify one version's binaries (delegates to the shared verify route).",
+        "operationId": "generic_engine_verify_version",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "engine_id",
+            "required": true,
+            "schema": {
+              "title": "Engine Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "version_id",
+            "required": true,
+            "schema": {
+              "title": "Version Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Generic Engine Verify Version",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Verify Version",
         "tags": [
           "engine-lifecycle"
         ]
@@ -3662,1241 +4065,6 @@
         "summary": "Live",
         "tags": [
           "status"
-        ]
-      }
-    },
-    "/api/llama-versions": {
-      "get": {
-        "description": "List installed versions for every registered runtime engine.\n\nThe payload repairs stale rows, reads every engine document and scans\ninstall roots for orphan folders. That is blocking filesystem work, so it\nruns on the blocking pool instead of stalling the event loop (which also\nserves task progress and the rest of the UI).",
-        "operationId": "list_llama_versions_api_llama_versions_get",
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {}
-              }
-            },
-            "description": "Successful Response"
-          }
-        },
-        "summary": "List Llama Versions",
-        "tags": [
-          "llama-versions"
-        ]
-      }
-    },
-    "/api/llama-versions/build-cancel": {
-      "post": {
-        "description": "Request cancellation of an in-flight llama.cpp / ik_llama source build.",
-        "operationId": "build_cancel_api_llama_versions_build_cancel_post",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "additionalProperties": true,
-                "title": "Payload",
-                "type": "object"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {}
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Build Cancel",
-        "tags": [
-          "llama-versions"
-        ]
-      }
-    },
-    "/api/llama-versions/build-capabilities": {
-      "get": {
-        "description": "Host CUDA and OpenBLAS availability for the llama.cpp build settings dialog.",
-        "operationId": "get_build_capabilities_endpoint_api_llama_versions_build_capabilities_get",
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {}
-              }
-            },
-            "description": "Successful Response"
-          }
-        },
-        "summary": "Get Build Capabilities Endpoint",
-        "tags": [
-          "llama-versions"
-        ]
-      }
-    },
-    "/api/llama-versions/build-options": {
-      "get": {
-        "description": "Return the CMake build-option catalog for the settings UI (filtered by engine).",
-        "operationId": "get_build_options_api_llama_versions_build_options_get",
-        "parameters": [
-          {
-            "in": "query",
-            "name": "engine",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Engine"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {}
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Get Build Options",
-        "tags": [
-          "llama-versions"
-        ]
-      }
-    },
-    "/api/llama-versions/build-settings": {
-      "get": {
-        "description": "Get persisted build settings for an engine ('llama_cpp' or 'ik_llama').",
-        "operationId": "get_build_settings_api_llama_versions_build_settings_get",
-        "parameters": [
-          {
-            "in": "query",
-            "name": "engine",
-            "required": false,
-            "schema": {
-              "default": "llama_cpp",
-              "title": "Engine",
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {}
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Get Build Settings",
-        "tags": [
-          "llama-versions"
-        ]
-      },
-      "put": {
-        "description": "Persist build settings for an engine ('llama_cpp' or 'ik_llama').",
-        "operationId": "update_build_settings_api_llama_versions_build_settings_put",
-        "parameters": [
-          {
-            "in": "query",
-            "name": "engine",
-            "required": false,
-            "schema": {
-              "default": "llama_cpp",
-              "title": "Engine",
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "additionalProperties": true,
-                "title": "Settings",
-                "type": "object"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {}
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Update Build Settings",
-        "tags": [
-          "llama-versions"
-        ]
-      }
-    },
-    "/api/llama-versions/build-source": {
-      "post": {
-        "description": "Build llama.cpp from source with optional patches",
-        "operationId": "build_source_api_llama_versions_build_source_post",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "additionalProperties": true,
-                "title": "Request",
-                "type": "object"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {}
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Build Source",
-        "tags": [
-          "llama-versions"
-        ]
-      }
-    },
-    "/api/llama-versions/check-updates": {
-      "get": {
-        "description": "Check upstream versions: llama.cpp = stable ``vX.Y.Z`` plus default-branch tip; ik_llama.cpp = ``main`` tip only.",
-        "operationId": "check_updates_api_llama_versions_check_updates_get",
-        "parameters": [
-          {
-            "in": "query",
-            "name": "source",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Source"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/UpdateCheckResponse"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Check Updates",
-        "tags": [
-          "llama-versions"
-        ]
-      }
-    },
-    "/api/llama-versions/cuda-activate": {
-      "post": {
-        "description": "Activate an already-installed CUDA Toolkit version.",
-        "operationId": "activate_cuda_api_llama_versions_cuda_activate_post",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "additionalProperties": true,
-                "title": "Request",
-                "type": "object"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {}
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Activate Cuda",
-        "tags": [
-          "llama-versions"
-        ]
-      }
-    },
-    "/api/llama-versions/cuda-cleanup": {
-      "post": {
-        "description": "Delete cached CUDA installer downloads (installed toolkits are kept).",
-        "operationId": "cleanup_cuda_installers_api_llama_versions_cuda_cleanup_post",
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {}
-              }
-            },
-            "description": "Successful Response"
-          }
-        },
-        "summary": "Cleanup Cuda Installers",
-        "tags": [
-          "llama-versions"
-        ]
-      }
-    },
-    "/api/llama-versions/cuda-install": {
-      "post": {
-        "description": "Install CUDA Toolkit with optional cuDNN and TensorRT",
-        "operationId": "install_cuda_api_llama_versions_cuda_install_post",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "additionalProperties": true,
-                "title": "Request",
-                "type": "object"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {}
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Install Cuda",
-        "tags": [
-          "llama-versions"
-        ]
-      }
-    },
-    "/api/llama-versions/cuda-logs": {
-      "get": {
-        "description": "Get CUDA installation logs",
-        "operationId": "get_cuda_logs_api_llama_versions_cuda_logs_get",
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {}
-              }
-            },
-            "description": "Successful Response"
-          }
-        },
-        "summary": "Get Cuda Logs",
-        "tags": [
-          "llama-versions"
-        ]
-      }
-    },
-    "/api/llama-versions/cuda-status": {
-      "get": {
-        "description": "Get CUDA installation status",
-        "operationId": "get_cuda_status_api_llama_versions_cuda_status_get",
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {}
-              }
-            },
-            "description": "Successful Response"
-          }
-        },
-        "summary": "Get Cuda Status",
-        "tags": [
-          "llama-versions"
-        ]
-      }
-    },
-    "/api/llama-versions/cuda-uninstall": {
-      "post": {
-        "description": "Uninstall CUDA Toolkit",
-        "operationId": "uninstall_cuda_api_llama_versions_cuda_uninstall_post",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "additionalProperties": true,
-                "title": "Request",
-                "type": "object"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {}
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Uninstall Cuda",
-        "tags": [
-          "llama-versions"
-        ]
-      }
-    },
-    "/api/llama-versions/cuda/cancel": {
-      "post": {
-        "description": "Request cancellation of an in-flight CUDA install/uninstall.",
-        "operationId": "cuda_cancel_api_llama_versions_cuda_cancel_post",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "additionalProperties": true,
-                "title": "Payload",
-                "type": "object"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {}
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Cuda Cancel",
-        "tags": [
-          "llama-versions"
-        ]
-      }
-    },
-    "/api/llama-versions/scan-engine-params": {
-      "post": {
-        "description": "Re-run --help parsing for the active (or specified) engine version into ``engine_params_catalog.yaml``.",
-        "operationId": "scan_engine_params_route_api_llama_versions_scan_engine_params_post",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "additionalProperties": true,
-                "title": "Payload",
-                "type": "object"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {}
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Scan Engine Params Route",
-        "tags": [
-          "llama-versions"
-        ]
-      }
-    },
-    "/api/llama-versions/update": {
-      "post": {
-        "description": "Build latest upstream: llama.cpp = stable ``vX.Y.Z`` tag; ik_llama.cpp = ``main`` tip commit.",
-        "operationId": "update_engine_api_llama_versions_update_post",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "additionalProperties": true,
-                "title": "Request",
-                "type": "object"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {}
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Update Engine",
-        "tags": [
-          "llama-versions"
-        ]
-      }
-    },
-    "/api/llama-versions/verify/{version}": {
-      "get": {
-        "description": "Check llama-server, llama-cli, and llama-quantize, including their paths.",
-        "operationId": "verify_version_api_llama_versions_verify__version__get",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "version",
-            "required": true,
-            "schema": {
-              "title": "Version",
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {}
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Verify Version",
-        "tags": [
-          "llama-versions"
-        ]
-      }
-    },
-    "/api/llama-versions/versions/activate": {
-      "post": {
-        "description": "Activate a version; body: { \"version_id\": \"llama_cpp:version\" or \"version\" }.",
-        "operationId": "activate_version_body_api_llama_versions_versions_activate_post",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "additionalProperties": true,
-                "title": "Payload",
-                "type": "object"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {}
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Activate Version Body",
-        "tags": [
-          "llama-versions"
-        ]
-      }
-    },
-    "/api/llama-versions/versions/build-config": {
-      "put": {
-        "description": "Update the frozen CMake config stored on a registered cmake engine version.",
-        "operationId": "update_version_build_config_api_llama_versions_versions_build_config_put",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "additionalProperties": true,
-                "title": "Payload",
-                "type": "object"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {}
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Update Version Build Config",
-        "tags": [
-          "llama-versions"
-        ]
-      }
-    },
-    "/api/llama-versions/versions/retry": {
-      "post": {
-        "description": "Retry a failed, cancelled, or broken registered engine build in place.",
-        "operationId": "retry_version_body_api_llama_versions_versions_retry_post",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "additionalProperties": true,
-                "title": "Payload",
-                "type": "object"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {}
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Retry Version Body",
-        "tags": [
-          "llama-versions"
-        ]
-      }
-    },
-    "/api/llama-versions/versions/sync": {
-      "post": {
-        "description": "Sync a branch-based source install in-place and rebuild incrementally.",
-        "operationId": "sync_version_body_api_llama_versions_versions_sync_post",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "additionalProperties": true,
-                "title": "Payload",
-                "type": "object"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {}
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Sync Version Body",
-        "tags": [
-          "llama-versions"
-        ]
-      }
-    },
-    "/api/llama-versions/{version_id}": {
-      "delete": {
-        "description": "Delete an engine version (version_id is 'engine:version' or a unique version string).",
-        "operationId": "delete_version_api_llama_versions__version_id__delete",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "version_id",
-            "required": true,
-            "schema": {
-              "title": "Version Id",
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "confirm_operation_id",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Confirm Operation Id"
-            }
-          },
-          {
-            "in": "query",
-            "name": "confirm_state",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Confirm State"
-            }
-          },
-          {
-            "in": "query",
-            "name": "retire_launch_references",
-            "required": false,
-            "schema": {
-              "default": false,
-              "title": "Retire Launch References",
-              "type": "boolean"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {}
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Delete Version",
-        "tags": [
-          "llama-versions"
-        ]
-      }
-    },
-    "/api/lmdeploy/build-settings": {
-      "get": {
-        "operationId": "lmdeploy_get_build_settings",
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Lmdeploy Get Build Settings",
-                  "type": "object"
-                }
-              }
-            },
-            "description": "Successful Response"
-          }
-        },
-        "summary": "Get Build Settings",
-        "tags": [
-          "lmdeploy"
-        ]
-      },
-      "put": {
-        "operationId": "lmdeploy_save_build_settings",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "anyOf": [
-                  {
-                    "additionalProperties": true,
-                    "type": "object"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "title": "Settings"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Lmdeploy Save Build Settings",
-                  "type": "object"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Save Build Settings",
-        "tags": [
-          "lmdeploy"
-        ]
-      }
-    },
-    "/api/lmdeploy/cancel": {
-      "post": {
-        "operationId": "lmdeploy_cancel",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "additionalProperties": true,
-                "title": "Payload",
-                "type": "object"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Lmdeploy Cancel",
-                  "type": "object"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Cancel",
-        "tags": [
-          "lmdeploy"
-        ]
-      }
-    },
-    "/api/lmdeploy/check-updates": {
-      "get": {
-        "operationId": "lmdeploy_check_updates",
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Lmdeploy Check Updates",
-                  "type": "object"
-                }
-              }
-            },
-            "description": "Successful Response"
-          }
-        },
-        "summary": "Check Updates",
-        "tags": [
-          "lmdeploy"
-        ]
-      }
-    },
-    "/api/lmdeploy/install": {
-      "post": {
-        "operationId": "lmdeploy_install",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "anyOf": [
-                  {
-                    "additionalProperties": true,
-                    "type": "object"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "title": "Request"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Lmdeploy Install",
-                  "type": "object"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Install",
-        "tags": [
-          "lmdeploy"
-        ]
-      }
-    },
-    "/api/lmdeploy/install-source": {
-      "post": {
-        "operationId": "lmdeploy_install_source",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "anyOf": [
-                  {
-                    "additionalProperties": true,
-                    "type": "object"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "title": "Request"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Lmdeploy Install Source",
-                  "type": "object"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Install Source",
-        "tags": [
-          "lmdeploy"
-        ]
-      }
-    },
-    "/api/lmdeploy/remove": {
-      "post": {
-        "operationId": "lmdeploy_remove",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "anyOf": [
-                  {
-                    "additionalProperties": true,
-                    "type": "object"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "title": "Payload"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Lmdeploy Remove",
-                  "type": "object"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Remove",
-        "tags": [
-          "lmdeploy"
-        ]
-      }
-    },
-    "/api/lmdeploy/status": {
-      "get": {
-        "operationId": "lmdeploy_status",
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Lmdeploy Status",
-                  "type": "object"
-                }
-              }
-            },
-            "description": "Successful Response"
-          }
-        },
-        "summary": "Status",
-        "tags": [
-          "lmdeploy"
         ]
       }
     },
@@ -7836,954 +7004,6 @@
         ]
       }
     },
-    "/api/sglang-sxm2/build-settings": {
-      "get": {
-        "operationId": "sglang_sxm2_get_build_settings",
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Sglang Sxm2 Get Build Settings",
-                  "type": "object"
-                }
-              }
-            },
-            "description": "Successful Response"
-          }
-        },
-        "summary": "Get Build Settings",
-        "tags": [
-          "sglang"
-        ]
-      },
-      "put": {
-        "operationId": "sglang_sxm2_save_build_settings",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "anyOf": [
-                  {
-                    "additionalProperties": true,
-                    "type": "object"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "title": "Settings"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Sglang Sxm2 Save Build Settings",
-                  "type": "object"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Save Build Settings",
-        "tags": [
-          "sglang"
-        ]
-      }
-    },
-    "/api/sglang-sxm2/cancel": {
-      "post": {
-        "operationId": "sglang_sxm2_cancel",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "additionalProperties": true,
-                "title": "Payload",
-                "type": "object"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Sglang Sxm2 Cancel",
-                  "type": "object"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Cancel",
-        "tags": [
-          "sglang"
-        ]
-      }
-    },
-    "/api/sglang-sxm2/check-updates": {
-      "get": {
-        "operationId": "sglang_sxm2_check_updates",
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Sglang Sxm2 Check Updates",
-                  "type": "object"
-                }
-              }
-            },
-            "description": "Successful Response"
-          }
-        },
-        "summary": "Check Updates",
-        "tags": [
-          "sglang"
-        ]
-      }
-    },
-    "/api/sglang-sxm2/install": {
-      "post": {
-        "operationId": "sglang_sxm2_install",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "anyOf": [
-                  {
-                    "additionalProperties": true,
-                    "type": "object"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "title": "Request"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Sglang Sxm2 Install",
-                  "type": "object"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Install",
-        "tags": [
-          "sglang"
-        ]
-      }
-    },
-    "/api/sglang-sxm2/install-source": {
-      "post": {
-        "operationId": "sglang_sxm2_install_source",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "anyOf": [
-                  {
-                    "additionalProperties": true,
-                    "type": "object"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "title": "Request"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Sglang Sxm2 Install Source",
-                  "type": "object"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Install Source",
-        "tags": [
-          "sglang"
-        ]
-      }
-    },
-    "/api/sglang-sxm2/remove": {
-      "post": {
-        "operationId": "sglang_sxm2_remove",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "anyOf": [
-                  {
-                    "additionalProperties": true,
-                    "type": "object"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "title": "Payload"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Sglang Sxm2 Remove",
-                  "type": "object"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Remove",
-        "tags": [
-          "sglang"
-        ]
-      }
-    },
-    "/api/sglang-sxm2/status": {
-      "get": {
-        "operationId": "sglang_sxm2_status",
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Sglang Sxm2 Status",
-                  "type": "object"
-                }
-              }
-            },
-            "description": "Successful Response"
-          }
-        },
-        "summary": "Status",
-        "tags": [
-          "sglang"
-        ]
-      }
-    },
-    "/api/sglang-v100/build-settings": {
-      "get": {
-        "operationId": "sglang_v100_get_build_settings",
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Sglang V100 Get Build Settings",
-                  "type": "object"
-                }
-              }
-            },
-            "description": "Successful Response"
-          }
-        },
-        "summary": "Get Build Settings",
-        "tags": [
-          "sglang"
-        ]
-      },
-      "put": {
-        "operationId": "sglang_v100_save_build_settings",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "anyOf": [
-                  {
-                    "additionalProperties": true,
-                    "type": "object"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "title": "Settings"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Sglang V100 Save Build Settings",
-                  "type": "object"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Save Build Settings",
-        "tags": [
-          "sglang"
-        ]
-      }
-    },
-    "/api/sglang-v100/cancel": {
-      "post": {
-        "operationId": "sglang_v100_cancel",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "additionalProperties": true,
-                "title": "Payload",
-                "type": "object"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Sglang V100 Cancel",
-                  "type": "object"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Cancel",
-        "tags": [
-          "sglang"
-        ]
-      }
-    },
-    "/api/sglang-v100/check-updates": {
-      "get": {
-        "operationId": "sglang_v100_check_updates",
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Sglang V100 Check Updates",
-                  "type": "object"
-                }
-              }
-            },
-            "description": "Successful Response"
-          }
-        },
-        "summary": "Check Updates",
-        "tags": [
-          "sglang"
-        ]
-      }
-    },
-    "/api/sglang-v100/install": {
-      "post": {
-        "operationId": "sglang_v100_install",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "anyOf": [
-                  {
-                    "additionalProperties": true,
-                    "type": "object"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "title": "Request"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Sglang V100 Install",
-                  "type": "object"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Install",
-        "tags": [
-          "sglang"
-        ]
-      }
-    },
-    "/api/sglang-v100/install-source": {
-      "post": {
-        "operationId": "sglang_v100_install_source",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "anyOf": [
-                  {
-                    "additionalProperties": true,
-                    "type": "object"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "title": "Request"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Sglang V100 Install Source",
-                  "type": "object"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Install Source",
-        "tags": [
-          "sglang"
-        ]
-      }
-    },
-    "/api/sglang-v100/remove": {
-      "post": {
-        "operationId": "sglang_v100_remove",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "anyOf": [
-                  {
-                    "additionalProperties": true,
-                    "type": "object"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "title": "Payload"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Sglang V100 Remove",
-                  "type": "object"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Remove",
-        "tags": [
-          "sglang"
-        ]
-      }
-    },
-    "/api/sglang-v100/status": {
-      "get": {
-        "operationId": "sglang_v100_status",
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Sglang V100 Status",
-                  "type": "object"
-                }
-              }
-            },
-            "description": "Successful Response"
-          }
-        },
-        "summary": "Status",
-        "tags": [
-          "sglang"
-        ]
-      }
-    },
-    "/api/sglang/build-settings": {
-      "get": {
-        "operationId": "sglang_get_build_settings",
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Sglang Get Build Settings",
-                  "type": "object"
-                }
-              }
-            },
-            "description": "Successful Response"
-          }
-        },
-        "summary": "Get Build Settings",
-        "tags": [
-          "sglang"
-        ]
-      },
-      "put": {
-        "operationId": "sglang_save_build_settings",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "anyOf": [
-                  {
-                    "additionalProperties": true,
-                    "type": "object"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "title": "Settings"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Sglang Save Build Settings",
-                  "type": "object"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Save Build Settings",
-        "tags": [
-          "sglang"
-        ]
-      }
-    },
-    "/api/sglang/cancel": {
-      "post": {
-        "operationId": "sglang_cancel",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "additionalProperties": true,
-                "title": "Payload",
-                "type": "object"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Sglang Cancel",
-                  "type": "object"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Cancel",
-        "tags": [
-          "sglang"
-        ]
-      }
-    },
-    "/api/sglang/check-updates": {
-      "get": {
-        "operationId": "sglang_check_updates",
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Sglang Check Updates",
-                  "type": "object"
-                }
-              }
-            },
-            "description": "Successful Response"
-          }
-        },
-        "summary": "Check Updates",
-        "tags": [
-          "sglang"
-        ]
-      }
-    },
-    "/api/sglang/install": {
-      "post": {
-        "operationId": "sglang_install",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "anyOf": [
-                  {
-                    "additionalProperties": true,
-                    "type": "object"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "title": "Request"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Sglang Install",
-                  "type": "object"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Install",
-        "tags": [
-          "sglang"
-        ]
-      }
-    },
-    "/api/sglang/install-source": {
-      "post": {
-        "operationId": "sglang_install_source",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "anyOf": [
-                  {
-                    "additionalProperties": true,
-                    "type": "object"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "title": "Request"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Sglang Install Source",
-                  "type": "object"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Install Source",
-        "tags": [
-          "sglang"
-        ]
-      }
-    },
-    "/api/sglang/remove": {
-      "post": {
-        "operationId": "sglang_remove",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "anyOf": [
-                  {
-                    "additionalProperties": true,
-                    "type": "object"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "title": "Payload"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Sglang Remove",
-                  "type": "object"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Remove",
-        "tags": [
-          "sglang"
-        ]
-      }
-    },
-    "/api/sglang/status": {
-      "get": {
-        "operationId": "sglang_status",
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Sglang Status",
-                  "type": "object"
-                }
-              }
-            },
-            "description": "Successful Response"
-          }
-        },
-        "summary": "Status",
-        "tags": [
-          "sglang"
-        ]
-      }
-    },
     "/api/status": {
       "get": {
         "description": "Get system status and running instances (from the inference proxy).",
@@ -8961,441 +7181,6 @@
           }
         },
         "summary": "Dismiss Activity Task"
-      }
-    },
-    "/api/unsloth-llama/cancel": {
-      "post": {
-        "operationId": "unsloth_llama_cancel",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "additionalProperties": true,
-                "title": "Payload",
-                "type": "object"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Unsloth Llama Cancel",
-                  "type": "object"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Cancel",
-        "tags": [
-          "unsloth-llama"
-        ]
-      }
-    },
-    "/api/unsloth-llama/check-updates": {
-      "get": {
-        "operationId": "unsloth_llama_check_updates",
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Unsloth Llama Check Updates",
-                  "type": "object"
-                }
-              }
-            },
-            "description": "Successful Response"
-          }
-        },
-        "summary": "Check Updates",
-        "tags": [
-          "unsloth-llama"
-        ]
-      }
-    },
-    "/api/unsloth-llama/install": {
-      "post": {
-        "operationId": "unsloth_llama_install",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "anyOf": [
-                  {
-                    "additionalProperties": true,
-                    "type": "object"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "title": "Request"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Unsloth Llama Install",
-                  "type": "object"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Install",
-        "tags": [
-          "unsloth-llama"
-        ]
-      }
-    },
-    "/api/vllm/build-settings": {
-      "get": {
-        "operationId": "vllm_get_build_settings",
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Vllm Get Build Settings",
-                  "type": "object"
-                }
-              }
-            },
-            "description": "Successful Response"
-          }
-        },
-        "summary": "Get Build Settings",
-        "tags": [
-          "vllm"
-        ]
-      },
-      "put": {
-        "operationId": "vllm_save_build_settings",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "anyOf": [
-                  {
-                    "additionalProperties": true,
-                    "type": "object"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "title": "Settings"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Vllm Save Build Settings",
-                  "type": "object"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Save Build Settings",
-        "tags": [
-          "vllm"
-        ]
-      }
-    },
-    "/api/vllm/cancel": {
-      "post": {
-        "operationId": "vllm_cancel",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "additionalProperties": true,
-                "title": "Payload",
-                "type": "object"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Vllm Cancel",
-                  "type": "object"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Cancel",
-        "tags": [
-          "vllm"
-        ]
-      }
-    },
-    "/api/vllm/check-updates": {
-      "get": {
-        "operationId": "vllm_check_updates",
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Vllm Check Updates",
-                  "type": "object"
-                }
-              }
-            },
-            "description": "Successful Response"
-          }
-        },
-        "summary": "Check Updates",
-        "tags": [
-          "vllm"
-        ]
-      }
-    },
-    "/api/vllm/install": {
-      "post": {
-        "operationId": "vllm_install",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "anyOf": [
-                  {
-                    "additionalProperties": true,
-                    "type": "object"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "title": "Request"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Vllm Install",
-                  "type": "object"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Install",
-        "tags": [
-          "vllm"
-        ]
-      }
-    },
-    "/api/vllm/install-source": {
-      "post": {
-        "operationId": "vllm_install_source",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "anyOf": [
-                  {
-                    "additionalProperties": true,
-                    "type": "object"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "title": "Request"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Vllm Install Source",
-                  "type": "object"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Install Source",
-        "tags": [
-          "vllm"
-        ]
-      }
-    },
-    "/api/vllm/remove": {
-      "post": {
-        "operationId": "vllm_remove",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "anyOf": [
-                  {
-                    "additionalProperties": true,
-                    "type": "object"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "title": "Payload"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Vllm Remove",
-                  "type": "object"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Remove",
-        "tags": [
-          "vllm"
-        ]
-      }
-    },
-    "/api/vllm/status": {
-      "get": {
-        "operationId": "vllm_status",
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Vllm Status",
-                  "type": "object"
-                }
-              }
-            },
-            "description": "Successful Response"
-          }
-        },
-        "summary": "Status",
-        "tags": [
-          "vllm"
-        ]
       }
     },
     "/v1/audio/alignments": {

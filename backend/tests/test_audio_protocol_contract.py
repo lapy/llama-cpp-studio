@@ -55,23 +55,33 @@ def test_protocol_is_engine_data_and_exported_with_the_definition():
 
 
 def test_extensions_are_declared_and_actually_served():
-    from backend.routes import audio_cpp_versions as routes
-
     spec = get_engine_spec("audio_cpp")
     declared = [dict(item) for item in spec.extensions]
     assert declared == EXPECTED_EXTENSIONS
     assert "extensions" not in spec.to_api_dict()
-    # The router enforces the same declaration at import time; the shared
-    # helper is the single implementation (no test-local copy of the check).
+    # The extension router enforces the same declaration at import time; the
+    # shared helper is the single implementation (no test-local copy of the
+    # check). The declaration spans the generic lifecycle verbs and the
+    # engine-scoped audio suffixes, mirroring the two mounted surfaces.
     from backend.engines.definitions.extensions import (
         assert_extensions_served,
         served_surfaces,
     )
+    from backend.routes import engine_audio_extensions, engine_lifecycle
 
-    assert_extensions_served("audio_cpp", routes.router.routes)
-    served = served_surfaces(routes.router.routes)
+    prefixes = ("/{engine_id}/audio", "/{engine_id}")
+    routes = [*engine_audio_extensions.router.routes, *engine_lifecycle.router.routes]
+    assert_extensions_served("audio_cpp", routes, prefixes=prefixes)
+    served = served_surfaces(routes)
     for extension in declared:
-        assert set(extension["methods"]) <= served[extension["path"]], extension
+        path = extension["path"]
+        mounted = (
+            served.get(path)
+            or served.get(f"/{{engine_id}}/audio{path}")
+            or served.get(f"/{{engine_id}}{path}")
+        )
+        assert mounted is not None, extension
+        assert set(extension["methods"]) <= mounted, extension
 
 
 def test_extension_enforcement_rejects_a_drifting_router():
@@ -86,8 +96,23 @@ def test_extension_enforcement_rejects_a_drifting_router():
         _Route(extension["path"], set(extension["methods"])) for extension in EXPECTED_EXTENSIONS
     ]
     assert_extensions_served("audio_cpp", complete)
+    # The mounted shape: lifecycle verbs under /{engine_id} and the audio
+    # extensions under /{engine_id}/audio.
+    prefixes = ("/{engine_id}/audio", "/{engine_id}")
+    prefixed = [
+        _Route(
+            f"/{{engine_id}}/audio{extension['path']}"
+            if extension["path"] in {"/contract", "/community-voices", "/community-voices/install"}
+            else f"/{{engine_id}}{extension['path']}",
+            set(extension["methods"]),
+        )
+        for extension in EXPECTED_EXTENSIONS
+    ]
+    assert_extensions_served("audio_cpp", prefixed, prefixes=prefixes)
     with pytest.raises(RuntimeError, match="not served"):
         assert_extensions_served("audio_cpp", complete[:-1])
+    with pytest.raises(RuntimeError, match="not served"):
+        assert_extensions_served("audio_cpp", prefixed[:-1], prefixes=prefixes)
     wrong_method = complete[:-1] + [_Route("/community-voices/install", {"GET"})]
     with pytest.raises(RuntimeError, match="missing"):
         assert_extensions_served("audio_cpp", wrong_method)
@@ -319,16 +344,12 @@ def test_new_routes_appear_in_the_openapi_document():
         assert "post" in paths[path], path
 
 
-def test_live_audio_routes_resolve_through_the_audio_catch_all():
-    from backend.engines.audio_cpp.integration import operation_for_native_path
+def test_live_audio_paths_are_native_and_served_by_the_catch_all():
+    from backend.engines.audio_cpp.integration.constants import is_native_api_path
 
     for path in ("/v1/audio/speech/live", "/v1/audio/transcriptions/live"):
-        operation = operation_for_native_path(path)
-        assert operation is not None, path
-        # Served natively through /v1/audio, so not an /upstream-only route.
-        assert operation.upstream_only is False
-        assert operation.encodings == ("raw-pcm",)
-        assert operation.serves_tasks == ()
+        # Native /v1 paths need no operation table: the catch-all routes them.
+        assert is_native_api_path(path) is True, path
 
 
 # --- request-default vocabularies (S4: the task/request surface) ----------------

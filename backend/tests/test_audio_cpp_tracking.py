@@ -10,7 +10,7 @@ from backend.engines.audio_cpp.tracking import (
     resolve_latest_github_release,
     resolve_latest_release_tag,
 )
-from backend.routes.audio_cpp_versions import _ref_kind
+from backend.engines.audio_cpp.service import _ref_kind
 
 
 def test_is_audio_release_tag_current_convention():

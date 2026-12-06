@@ -93,9 +93,11 @@ def test_cuda_activate_api_selects_existing_version(client, monkeypatch):
         async def activate(self, version):
             return {"message": f"CUDA {version} activated", "version": version}
 
-    monkeypatch.setattr("backend.routes.llama_versions.get_cuda_installer", lambda: Installer())
+    monkeypatch.setattr(
+        "backend.engines.llama_cpp.build_service.get_cuda_installer", lambda: Installer()
+    )
 
-    response = client.post("/api/llama-versions/cuda-activate", json={"version": "12.8.2"})
+    response = client.post("/api/cuda/activate", json={"version": "12.8.2"})
 
     assert response.status_code == 200
     assert response.json()["version"] == "12.8.2"

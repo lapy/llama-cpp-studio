@@ -1,10 +1,15 @@
-"""Generic /api/engines/{engine_id} router == legacy per-engine surfaces.
+"""Generic /api/engines/{engine_id} lifecycle surface behavior pins.
 
-The delegation promise (docs/engine-surface-contract-matrix.md §7): both
-surfaces run the SAME lifecycle_* callables, so for identical payloads they
-must return byte-identical responses — including error statuses and detail
-shapes. Equality is tested per verb with stub installers, so any future
-divergence between the surfaces fails HERE, not in the frontend.
+The legacy per-engine compatibility prefixes (``/api/lmdeploy``,
+``/api/vllm``, ``/api/1cat-vllm``, ``/api/sglang…``, ``/api/unsloth-llama``)
+are deleted: the generic
+``/api/engines/{engine_id}/{verb}`` router is the ONLY per-engine lifecycle
+surface, and it runs the shared ``lifecycle_*`` callables over the
+``EngineLifecycle`` records (``routes/engine_versions.py``). The pins below
+exercise that one implementation per verb against stub installers — status
+(and its fallback), check-updates (and its per-engine error status),
+install dispatch (release vs ``prefer_source_install``), install-source,
+remove, cancel and build-settings — so a regression fails HERE.
 """
 
 from __future__ import annotations
@@ -17,13 +22,26 @@ from backend.routes import engine_lifecycle
 from backend.routes import engine_versions as ev
 
 
-VENV_ENGINES = {
-    "lmdeploy": "/api/lmdeploy",
-    "vllm": "/api/vllm",
-    "sglang": "/api/sglang",
-    "sglang_v100": "/api/sglang-v100",
-    "sglang_sxm2": "/api/sglang-sxm2",
-    "1cat_vllm": "/api/1cat-vllm",
+# Engines whose lifecycle is the shared python-venv installer machinery.
+VENV_ENGINES = ("1cat_vllm", "sglang", "sglang_sxm2", "sglang_v100", "vllm")
+
+# The complete lifecycle registry: the converted python-venv engines, the
+# native llama family (verb overrides, no installer machinery), ReVolta
+# (definition-owned, generic-only) and audio.cpp (record delegating to its
+# flag-gated extension router; pinned in
+# tests/test_audio_generic_lifecycle.py).
+EXPECTED_LIFECYCLE = {
+    "1cat_vllm",
+    "audio_cpp",
+    "ik_llama",
+    "llama_cpp",
+    "lmdeploy",
+    "revolta",
+    "sglang",
+    "sglang_sxm2",
+    "sglang_v100",
+    "unsloth_llama",
+    "vllm",
 }
 
 PYPI_PAYLOAD = {"info": {"version": "9.9.9"}, "releases": {"9.9.8": [], "9.9.9": []}}
@@ -31,13 +49,34 @@ COMMIT_PAYLOAD = {"sha": "f" * 40, "html_url": "https://github.com/x/y/commit/ff
 RELEASES_PAYLOAD = [{"tag_name": "v2.0.0", "prerelease": False, "name": "two"}]
 
 PAYLOADS = {
-    "lmdeploy": PYPI_PAYLOAD,
     "vllm": PYPI_PAYLOAD,
     "sglang": PYPI_PAYLOAD,
     "sglang_v100": COMMIT_PAYLOAD,
     "sglang_sxm2": COMMIT_PAYLOAD,
     "1cat_vllm": RELEASES_PAYLOAD,
 }
+
+# What each record's declared update source derives from PAYLOADS.
+LATEST_VERSION = {
+    "vllm": "9.9.9",
+    "sglang": "9.9.9",
+    "sglang_v100": "f" * 12,
+    "sglang_sxm2": "f" * 12,
+    "1cat_vllm": "2.0.0",
+}
+
+# Declared source-install defaults (the definitions' settings_defaults).
+DEFAULT_SOURCE_REPO = {
+    "vllm": "https://github.com/vllm-project/vllm.git",
+    "sglang": "https://github.com/sgl-project/sglang.git",
+    "sglang_v100": "https://github.com/haohervchb/sglang-V100.git",
+    "sglang_sxm2": "https://github.com/dg1kjd/sglang-sxm2.git",
+    "1cat_vllm": "https://github.com/1CatAI/1Cat-vLLM.git",
+}
+
+# The SM70 SGLang forks declare ``prefer_source_install``: plain ``install``
+# must schedule a source build instead of a release install.
+PREFER_SOURCE = {"sglang_v100", "sglang_sxm2"}
 
 
 class StubInstaller:
@@ -79,8 +118,8 @@ def _stub(monkeypatch, engine_id: str) -> StubInstaller:
     from dataclasses import replace
 
     stub = StubInstaller(engine_id)
-    # Every converted engine's compatibility prefix is now a thin delegate over
-    # the shared LIFECYCLE record; inject the stub at that one seam.
+    # Every engine's lifecycle record is built from its definition; inject the
+    # stub at that one seam so the generic router dispatches into it.
     monkeypatch.setitem(
         ev.LIFECYCLE,
         engine_id,
@@ -120,23 +159,13 @@ def _fake_httpx(payload):
 
 
 def test_registry_covers_venv_and_native_engines():
-    # Importing the app runs the five call-sites, populating LIFECYCLE.
-    # The three native llama-family engines joined deliberately (verb
-    # overrides, no installer machinery — see
-    # tests/test_native_engine_lifecycle.py).
+    # Importing the app runs the definition-derived registrations and the
+    # native/route registrations, populating LIFECYCLE without a lifespan.
     import backend.main  # noqa: F401
 
-    assert set(VENV_ENGINES) | {"llama_cpp", "ik_llama", "unsloth_llama"} <= set(ev.LIFECYCLE)
-    # S4/R3: the authoritative fixtures may already be registered in this
-    # process (lifespan ran in some earlier test) — bounded, order-proof.
-    # ReVolta is a definition-owned engine with no legacy prefix: its generic
-    # record is the only lifecycle registration it gets.
-    assert set(ev.LIFECYCLE) <= set(VENV_ENGINES) | {
-        "llama_cpp",
-        "ik_llama",
-        "unsloth_llama",
-        "revolta",
-    }
+    assert EXPECTED_LIFECYCLE <= set(ev.LIFECYCLE)
+    # No fixture engine may leak in from another test.
+    assert set(ev.LIFECYCLE) <= EXPECTED_LIFECYCLE
     for engine_id in VENV_ENGINES:
         assert ev.LIFECYCLE[engine_id].verbs == {}  # venv runs the shared machinery
     assert ev.LIFECYCLE["sglang_v100"].update_source.kind == "github_commit"
@@ -148,7 +177,7 @@ def test_registry_covers_venv_and_native_engines():
     for engine in ("lmdeploy", "vllm", "sglang"):
         assert ev.LIFECYCLE[engine].update_source.kind == "pypi"
     # The per-engine status fallback overlays the factory shipped (matrix §3)
-    # ride on the records, so both surfaces emit identical fallbacks.
+    # ride on the records, so the generic surface emits them too.
     assert set(ev.LIFECYCLE["lmdeploy"].status_fallback) == {
         "installed_at",
         "removed_at",
@@ -173,130 +202,161 @@ def test_generic_router_imports_no_engine_id_literals():
 
 
 @pytest.mark.parametrize("engine_id", sorted(VENV_ENGINES))
-def test_status_identical_on_both_surfaces(client, monkeypatch, engine_id):
-    _stub(monkeypatch, engine_id)
-    legacy = client.get(f"{VENV_ENGINES[engine_id]}/status")
-    generic = client.get(f"/api/engines/{engine_id}/status")
-    assert generic.status_code == legacy.status_code == 200
-    assert generic.json() == legacy.json()
+def test_status_serves_the_installer_probe(client, monkeypatch, engine_id):
+    stub = _stub(monkeypatch, engine_id)
+    response = client.get(f"/api/engines/{engine_id}/status")
+    assert response.status_code == 200
+    assert response.json() == stub.status()
 
 
 @pytest.mark.parametrize("engine_id", sorted(VENV_ENGINES))
-def test_status_fallback_identical(client, monkeypatch, engine_id):
+def test_status_falls_back_to_the_recorded_shape(client, monkeypatch, engine_id):
     def boom():
         raise RuntimeError("installer exploded")
 
     stub = _stub(monkeypatch, engine_id)
     monkeypatch.setattr(stub, "status", boom)
-    legacy = client.get(f"{VENV_ENGINES[engine_id]}/status")
-    generic = client.get(f"/api/engines/{engine_id}/status")
-    assert generic.status_code == legacy.status_code == 200
-    assert generic.json() == legacy.json()
-    assert generic.json()["last_error"] == "installer exploded"
+    response = client.get(f"/api/engines/{engine_id}/status")
+    assert response.status_code == 200
+    body = response.json()
+    assert body["engine"] == engine_id
+    assert body["installed"] is False
+    assert body["last_error"] == "installer exploded"
+    for key in ev.LIFECYCLE[engine_id].status_fallback or {}:
+        assert key in body
 
 
 @pytest.mark.parametrize("engine_id", sorted(VENV_ENGINES))
-def test_check_updates_identical(client, monkeypatch, engine_id):
+def test_check_updates_uses_the_declared_update_source(client, monkeypatch, engine_id):
     monkeypatch.setattr(ev, "httpx", _fake_httpx(PAYLOADS[engine_id]))
-    legacy = client.get(f"{VENV_ENGINES[engine_id]}/check-updates")
-    generic = client.get(f"/api/engines/{engine_id}/check-updates")
-    assert generic.status_code == legacy.status_code == 200
-    assert generic.json() == legacy.json()
+    response = client.get(f"/api/engines/{engine_id}/check-updates")
+    assert response.status_code == 200
+    assert response.json()["latest_version"] == LATEST_VERSION[engine_id]
 
 
-def test_check_updates_failure_status_identical_per_engine(client, monkeypatch):
+def test_check_updates_failure_status_keeps_the_declared_error_status(client, monkeypatch):
     # The per-engine divergence the matrix preserves: 502 (vllm) vs 500 (1cat).
     monkeypatch.setattr(ev, "httpx", _fake_httpx(RuntimeError("upstream down")))
     for engine_id, expected in (("vllm", 502), ("1cat_vllm", 500)):
-        legacy = client.get(f"{VENV_ENGINES[engine_id]}/check-updates")
-        generic = client.get(f"/api/engines/{engine_id}/check-updates")
-        assert generic.status_code == legacy.status_code == expected
-        assert generic.json() == legacy.json()
+        response = client.get(f"/api/engines/{engine_id}/check-updates")
+        assert response.status_code == expected
+        assert response.json() == {"detail": f"Failed to check {engine_id} updates: upstream down"}
 
 
 @pytest.mark.parametrize("engine_id", sorted(VENV_ENGINES))
-def test_install_identical_including_prefer_source(client, monkeypatch, engine_id):
+def test_install_dispatches_exactly_one_install_kind(client, monkeypatch, engine_id):
     stub = _stub(monkeypatch, engine_id)
-    legacy = client.post(f"{VENV_ENGINES[engine_id]}/install", json={})
-    generic = client.post(f"/api/engines/{engine_id}/install", json={})
-    assert generic.status_code == legacy.status_code == 200
-    assert generic.json() == legacy.json()
-    # The SM70 SGLang forks (prefer_source_install) must schedule SOURCE on both
-    # surfaces; everyone else schedules the release install.
-    expected_verb = "source" if engine_id in {"sglang_v100", "sglang_sxm2"} else "release"
-    assert [verb for verb, _ in stub.calls] == [expected_verb] * 2
-    assert stub.calls[0][1] == stub.calls[1][1]
+    response = client.post(f"/api/engines/{engine_id}/install", json={})
+    assert response.status_code == 200
+    if engine_id in PREFER_SOURCE:
+        # ``prefer_source_install`` short-circuits the release path.
+        assert stub.calls == [
+            ("source", {"repo_url": DEFAULT_SOURCE_REPO[engine_id], "branch": "main"})
+        ]
+        assert response.json()["task_id"] == "t-2"
+        assert response.json()["repo"] == DEFAULT_SOURCE_REPO[engine_id]
+    else:
+        assert stub.calls == [("release", {"version": None, "force_reinstall": False})]
+        assert response.json() == {
+            "message": f"{engine_id} installation started",
+            "task_id": "t-1",
+        }
+
+
+@pytest.mark.parametrize("engine_id", sorted(PREFER_SOURCE))
+def test_install_honors_an_explicit_fork_over_the_default(client, monkeypatch, engine_id):
+    stub = _stub(monkeypatch, engine_id)
+    response = client.post(
+        f"/api/engines/{engine_id}/install",
+        json={"source_repo": "https://github.com/third-party/fork.git", "source_branch": "sm70"},
+    )
+    assert response.status_code == 200
+    assert stub.calls == [
+        ("source", {"repo_url": "https://github.com/third-party/fork.git", "branch": "sm70"})
+    ]
 
 
 @pytest.mark.parametrize("engine_id", sorted(VENV_ENGINES))
-def test_install_source_identical(client, monkeypatch, engine_id):
-    _stub(monkeypatch, engine_id)
-    legacy = client.post(
-        f"{VENV_ENGINES[engine_id]}/install-source", json={"repo_url": "https://x/y"}
-    )
-    generic = client.post(
+def test_install_source_always_schedules_a_source_build(client, monkeypatch, engine_id):
+    stub = _stub(monkeypatch, engine_id)
+    response = client.post(
         f"/api/engines/{engine_id}/install-source", json={"repo_url": "https://x/y"}
     )
-    assert generic.status_code == legacy.status_code == 200
-    assert generic.json() == legacy.json()
+    assert response.status_code == 200
+    assert stub.calls == [("source", {"repo_url": "https://x/y", "branch": "main"})]
+    body = response.json()
+    assert body["task_id"] == "t-2"
+    assert body["repo"] == "https://x/y"
+    assert body["branch"] == "main"
 
 
 @pytest.mark.parametrize("engine_id", sorted(VENV_ENGINES))
-def test_remove_identical_forwards_retire(client, monkeypatch, engine_id):
+def test_remove_forwards_the_launch_reference_confirmation(client, monkeypatch, engine_id):
     stub = _stub(monkeypatch, engine_id)
-    legacy = client.post(
-        f"{VENV_ENGINES[engine_id]}/remove", json={"retire_launch_references": True}
-    )
-    generic = client.post(
+    response = client.post(
         f"/api/engines/{engine_id}/remove", json={"retire_launch_references": True}
     )
-    assert generic.status_code == legacy.status_code == 200
-    assert generic.json() == legacy.json()
-    assert stub.calls == [("remove", {"retire_references": True})] * 2
+    assert response.status_code == 200
+    assert response.json()["task_id"] == "t-3"
+    assert stub.calls == [("remove", {"retire_references": True})]
 
 
 @pytest.mark.parametrize("engine_id", sorted(VENV_ENGINES))
-def test_cancel_identical(client, monkeypatch, engine_id):
-    _stub(monkeypatch, engine_id)
-    legacy = client.post(f"{VENV_ENGINES[engine_id]}/cancel", json={"task_id": "t-9"})
-    generic = client.post(f"/api/engines/{engine_id}/cancel", json={"task_id": "t-9"})
-    assert generic.status_code == legacy.status_code == 200
-    assert generic.json() == legacy.json()
+def test_remove_defaults_to_keeping_launch_references(client, monkeypatch, engine_id):
+    stub = _stub(monkeypatch, engine_id)
+    response = client.post(f"/api/engines/{engine_id}/remove", json={})
+    assert response.status_code == 200
+    assert stub.calls == [("remove", {"retire_references": False})]
 
 
-def test_cancel_missing_task_id_identical_400(client, monkeypatch):
+@pytest.mark.parametrize("engine_id", sorted(VENV_ENGINES))
+def test_cancel_delegates_to_the_installer(client, monkeypatch, engine_id):
+    stub = _stub(monkeypatch, engine_id)
+    response = client.post(f"/api/engines/{engine_id}/cancel", json={"task_id": "t-9"})
+    assert response.status_code == 200
+    assert stub.calls == [("cancel", {"task_id": "t-9"})]
+    assert response.json() == {
+        "ok": True,
+        "terminated": False,
+        "message": "Cancellation was requested. Termination has not been verified.",
+        "task_id": "t-9",
+    }
+
+
+def test_cancel_missing_task_id_is_400(client, monkeypatch):
     _stub(monkeypatch, "vllm")
-    legacy = client.post("/api/vllm/cancel", json={})
-    generic = client.post("/api/engines/vllm/cancel", json={})
-    assert generic.status_code == legacy.status_code == 400
-    assert generic.json() == legacy.json() == {"detail": "task_id is required"}
+    response = client.post("/api/engines/vllm/cancel", json={})
+    assert response.status_code == 400
+    assert response.json() == {"detail": "task_id is required"}
 
 
 @pytest.mark.parametrize("engine_id", sorted(VENV_ENGINES))
-def test_build_settings_round_trip_identical(client, engine_id):
-    legacy = client.get(f"{VENV_ENGINES[engine_id]}/build-settings")
-    generic = client.get(f"/api/engines/{engine_id}/build-settings")
-    assert generic.status_code == legacy.status_code == 200
-    assert generic.json() == legacy.json()
+def test_build_settings_round_trip(client, engine_id):
+    initial = client.get(f"/api/engines/{engine_id}/build-settings")
+    assert initial.status_code == 200
+    assert "source_repo" in initial.json()
+
     saved = client.put(f"/api/engines/{engine_id}/build-settings", json={"source_branch": "dev-x"})
     assert saved.status_code == 200
     assert saved.json()["source_branch"] == "dev-x"
-    legacy_after = client.get(f"{VENV_ENGINES[engine_id]}/build-settings")
-    assert legacy_after.json() == saved.json()
+
+    persisted = client.get(f"/api/engines/{engine_id}/build-settings")
+    assert persisted.json() == saved.json()
 
 
 @pytest.mark.parametrize(
     ("method", "engine_id", "verb"),
     [
         ("get", "nope", "status"),
-        ("get", "audio_cpp", "status"),
-        ("post", "audio_cpp", "install"),
+        ("post", "nope", "install"),
     ],
 )
-def test_unknown_or_non_venv_engines_404(client, method, engine_id, verb):
-    # Unregistered engines 404. The native llama family is registered now
-    # and answers 405 for its unimplemented verbs (pinned in
-    # tests/test_native_engine_lifecycle.py); audio stays on its own router.
+def test_unknown_engines_404(client, method, engine_id, verb):
+    # Unregistered engines 404. The native llama family is registered and
+    # answers 405 for its unimplemented verbs (pinned in
+    # tests/test_native_engine_lifecycle.py); audio registers a generic record
+    # delegating to its legacy router (pinned in
+    # tests/test_audio_generic_lifecycle.py).
     response = getattr(client, method)(f"/api/engines/{engine_id}/{verb}")
     assert response.status_code == 404
     assert response.json() == {"detail": f"Unknown engine: {engine_id}"}
@@ -325,12 +385,31 @@ def test_openapi_documents_typed_contracts(client):
     assert ref("/api/engines/{engine_id}/cancel", "post").endswith("CancelAccepted")
 
 
-def test_legacy_factory_paths_unchanged_in_openapi(client):
-    # The refactor preserved the legacy surface: prefixes, operation ids.
-    spec = client.get("/openapi.json").json()
-    for engine, op in (
-        ("/api/lmdeploy/status", "lmdeploy_status"),
-        ("/api/vllm/remove", "vllm_remove"),
+def test_openapi_no_longer_publishes_the_deleted_legacy_prefixes(client):
+    # The per-engine lifecycle surface is generic-only: the deleted
+    # compatibility prefixes must not be documented anywhere, for any verb or
+    # version-scoped sub-path.
+    paths = client.get("/openapi.json").json()["paths"]
+    for legacy_prefix in (
+        "/api/lmdeploy",
+        "/api/vllm",
+        "/api/1cat-vllm",
+        "/api/sglang",
+        "/api/sglang-v100",
+        "/api/sglang-sxm2",
+        "/api/unsloth-llama",
     ):
-        assert engine in spec["paths"]
-        assert spec["paths"][engine]["get" if "status" in engine else "post"]["operationId"] == op
+        published = sorted(path for path in paths if path.startswith(legacy_prefix))
+        assert published == [], (legacy_prefix, published)
+
+    # ...while the generic surface documents every lifecycle verb.
+    for verb in (
+        "check-updates",
+        "status",
+        "build-settings",
+        "install",
+        "install-source",
+        "remove",
+        "cancel",
+    ):
+        assert f"/api/engines/{{engine_id}}/{verb}" in paths

@@ -14,10 +14,12 @@ import platform
 import sys
 import tarfile
 from datetime import datetime, timezone
-from typing import Any, Dict, List, Mapping, Optional, Tuple
+from typing import Any, Callable, Dict, List, Mapping, Optional, Tuple
 from urllib.parse import urlparse
 
 import httpx
+
+from fastapi import HTTPException
 
 from backend.data_store import get_store
 from backend.engines.python.native import GenericNativeInstaller
@@ -29,6 +31,7 @@ from backend.engines.unsloth_llama.prebuilt import (
     ReleasePlan,
     find_named_asset,
     host_target_from_gpu_info,
+    is_behind,
     linux_x64_asset_name,
     parse_cuda_major,
     select_asset_flavor,
@@ -563,6 +566,85 @@ def get_release_installer(engine_id: str) -> GenericReleaseInstaller:
         installer = GenericReleaseInstaller(definition)
         _RELEASE_INSTALLERS[key] = installer
     return installer
+
+
+def _release_releases_url(definition) -> str:
+    """The GitHub releases index declared by a ``release_assets`` definition."""
+    policy = dict(definition.release_assets or ())
+    repository = str(policy.get("repository") or "").strip().strip("/")
+    if repository:
+        return f"https://github.com/{repository}/releases"
+    for raw in (
+        policy.get("repository_url"),
+        dict(definition.upstream or ()).get("repository_url"),
+    ):
+        url = str(raw or "").strip().rstrip("/")
+        if url.endswith(".git"):
+            url = url[: -len(".git")].rstrip("/")
+        if url:
+            return f"{url}/releases"
+    return ""
+
+
+def release_assets_lifecycle_verbs(definition) -> Dict[str, Callable]:
+    """The generic lifecycle verbs a ``release_assets`` host serves.
+
+    These are the three implementations the retired per-engine route module
+    exposed (check-updates/install/cancel), with the engine id and releases URL
+    read from the definition instead of a module constant. The installer is
+    resolved once here — constructing the host performs no network I/O — so
+    the lifecycle record never touches the network at registration time.
+    """
+    engine_id = str(definition.id)
+    installer = get_release_installer(engine_id)
+    releases_url = _release_releases_url(definition)
+
+    async def check_updates() -> Dict[str, Any]:
+        active = get_store().get_active_engine_version(engine_id) or {}
+        current = str(active.get("source_ref") or active.get("version") or "").strip() or None
+        try:
+            latest = await installer.latest_published_tag()
+        except Exception as exc:
+            raise HTTPException(
+                status_code=500,
+                detail=f"Failed to check {engine_id} updates: {exc}",
+            ) from exc
+        release_url = f"{releases_url}/tag/{latest}" if latest else releases_url
+        return {
+            "latest_version": latest,
+            "current_version": current,
+            "update_available": is_behind(current, latest),
+            "url": release_url,
+            "release_url": release_url,
+        }
+
+    async def install(request: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+        from backend.operations.action_recovery import (
+            ActionAdmissionError,
+            bind_action_confirmation,
+        )
+
+        payload = request or {}
+        bind_action_confirmation(payload)
+        tag = payload.get("tag_name") or payload.get("version")
+        try:
+            return await installer.install_release(tag_name=str(tag).strip() if tag else None)
+        except ActionAdmissionError as exc:
+            raise HTTPException(status_code=409, detail=exc.detail) from exc
+        except RuntimeError as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+
+    async def cancel(payload: dict) -> Dict[str, Any]:
+        task_id = (payload or {}).get("task_id")
+        if not task_id:
+            raise HTTPException(status_code=400, detail="task_id is required")
+        return installer.cancel_task(str(task_id))
+
+    return {
+        "check_updates": check_updates,
+        "install": install,
+        "cancel": cancel,
+    }
 
 
 def reset_release_installers() -> None:

@@ -141,6 +141,7 @@ GENERIC_VERBS = {
     "check-updates",
     "install",
     "install-source",
+    "logs",
     "remove",
     "status",
 }

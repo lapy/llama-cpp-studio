@@ -201,7 +201,7 @@ def test_community_voice_routes(client, monkeypatch, tmp_path):
     store = data_store.DataStore(config_dir=str(tmp_path / "config"))
     monkeypatch.setattr(data_store, "_store", store)
 
-    listing = client.get("/api/audio-cpp/community-voices")
+    listing = client.get("/api/engines/audio_cpp/audio/community-voices")
     assert listing.status_code == 200
     body = listing.json()
     assert body["installed"] is False
@@ -217,7 +217,7 @@ def test_community_voice_routes(client, monkeypatch, tmp_path):
         "backend.proxy.control.mark_runtime_changed",
         lambda: None,
     )
-    installed = client.post("/api/audio-cpp/community-voices/install")
+    installed = client.post("/api/engines/audio_cpp/audio/community-voices/install")
     assert installed.status_code == 200
     assert installed.json()["installed"] is True
 
@@ -239,7 +239,7 @@ def test_community_voice_removal_route(client, monkeypatch, tmp_path):
         "backend.proxy.control.mark_runtime_changed",
         lambda: None,
     )
-    removed = client.delete("/api/audio-cpp/community-voices")
+    removed = client.delete("/api/engines/audio_cpp/audio/community-voices")
     assert removed.status_code == 200
     assert removed.json()["installed"] is False
     assert calls == [""]
@@ -255,7 +255,7 @@ def test_community_voice_removal_reports_path_failure(client, monkeypatch, tmp_p
         raise CommunityVoiceError("Refusing to remove unexpected voice library path")
 
     monkeypatch.setattr(community_voices, "remove_community_voices", fail_remove)
-    response = client.delete("/api/audio-cpp/community-voices")
+    response = client.delete("/api/engines/audio_cpp/audio/community-voices")
     assert response.status_code == 500
     assert "Refusing to remove" in response.json()["detail"]
 
@@ -270,7 +270,7 @@ def test_community_voice_install_reports_checkout_failure(client, monkeypatch, t
         raise CommunityVoiceError("No demo voices found in the active audio.cpp checkout")
 
     monkeypatch.setattr(community_voices, "install_community_voices", fail_install)
-    response = client.post("/api/audio-cpp/community-voices/install")
+    response = client.post("/api/engines/audio_cpp/audio/community-voices/install")
     assert response.status_code == 502
     assert "No demo voices found" in response.json()["detail"]
 

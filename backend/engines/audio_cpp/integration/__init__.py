@@ -1,58 +1,56 @@
-"""Single-source audio.cpp integration contract (shim for audio.cpp#852).
+"""Single-source audio.cpp integration contract (OpenAPI 3.1 only).
 
-- :mod:`contract_registry` — the Studio-owned operation table.
-- :mod:`composer` — overlays live engine observations on the registry.
-- :mod:`upstream_adapter` — parses the upstream contract once #852 ships.
+- :mod:`constants` — the few Studio-owned transport facts (proxy alias, native
+  audio base, launch-owned flags, native-path predicate). There is no operation
+  table here; every operation's semantics come from the composed descriptor.
+- :mod:`composer` — composes the OpenAPI-derived ``audio-cpp.studio-contract/v1``
+  descriptor and raises :class:`AudioContractUnavailable` when a version does not
+  publish a usable ``POST /v1/tasks/run``.
+- :mod:`upstream_adapter` — discovers and normalizes the OpenAPI 3.1 document
+  from audio.cpp#1486 (checkout/install ``server_contract.json`` or
+  ``GET /openapi.json``). There is no custom-document or CLI fallback.
 """
 
 from __future__ import annotations
 
 from backend.engines.audio_cpp.integration.composer import (
+    AudioContractUnavailable,
+    DYNAMIC_CONTRACT_SCHEMA,
+    MINIMUM_OPENAPI_ENGINE_VERSION,
     compose_model_contract,
     compose_version_contract,
+    contract_unavailable_message,
     normalize_instructions_policy,
     policy_from_declared_options,
 )
-from backend.engines.audio_cpp.integration.contract_registry import (
-    CONTRACT_SCHEMA,
-    DEFAULTS_KEYS,
+from backend.engines.audio_cpp.integration.constants import (
     NATIVE_AUDIO_BASE,
     STUDIO_OWNED_FLAGS,
     TASKS_RUN_ALIAS,
-    defaults_key_for,
-    is_generic_route,
     is_native_api_path,
-    operation_by_id,
-    operation_for_native_path,
-    operation_for_studio_path,
-    operation_for_task,
-    operations,
-    registry_descriptor,
-    resolve_operation,
 )
 from backend.engines.audio_cpp.integration.upstream_adapter import (
+    OPENAPI_CONTRACT_SCHEMA,
     fetch_upstream_contract,
+    fetch_upstream_health,
+    normalize_openapi_contract,
 )
 
 __all__ = [
-    "CONTRACT_SCHEMA",
-    "DEFAULTS_KEYS",
+    "DYNAMIC_CONTRACT_SCHEMA",
+    "MINIMUM_OPENAPI_ENGINE_VERSION",
     "NATIVE_AUDIO_BASE",
+    "OPENAPI_CONTRACT_SCHEMA",
     "STUDIO_OWNED_FLAGS",
     "TASKS_RUN_ALIAS",
+    "AudioContractUnavailable",
     "compose_model_contract",
     "compose_version_contract",
-    "defaults_key_for",
+    "contract_unavailable_message",
     "fetch_upstream_contract",
-    "is_generic_route",
+    "fetch_upstream_health",
     "is_native_api_path",
     "normalize_instructions_policy",
-    "operation_by_id",
-    "operation_for_native_path",
-    "operation_for_studio_path",
-    "operation_for_task",
-    "operations",
+    "normalize_openapi_contract",
     "policy_from_declared_options",
-    "registry_descriptor",
-    "resolve_operation",
 ]
