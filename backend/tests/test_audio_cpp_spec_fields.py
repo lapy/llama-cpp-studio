@@ -333,6 +333,20 @@ def test_workspace_fields_preserve_transport_and_ignore_cli_utilities():
     assert workspace_request_fields(None) == []
 
 
+def test_workspace_fields_include_openapi_protocol_inputs():
+    from backend.engines.audio_cpp.spec_fields import workspace_request_fields
+
+    contract = {
+        "family": "future",
+        "request_fields": ["text", "voice_ref", "options"],
+        "options": {},
+    }
+    fields = {field["key"]: field for field in workspace_request_fields(contract, [])}
+    assert fields["text"]["nested"] is False
+    assert fields["text"]["type"] == "textarea"
+    assert fields["voice_ref"]["nested"] is False
+
+
 def test_instruction_policy_requires_declared_option_not_family_or_docs(spec_tree):
     from backend.audio.request_policy import build_request_policy
     from backend.engines.audio_cpp.integration.composer import (

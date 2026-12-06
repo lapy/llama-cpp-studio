@@ -457,6 +457,18 @@ def workspace_request_fields(
         key = field["key"]
         previous = fields.get(key, {})
         fields[key] = {**previous, **field, "nested": previous.get("nested", True)}
+    # Text and voice reference are protocol inputs rather than request-default
+    # options. The OpenAPI request field list is authoritative for their names.
+    request_keys = {str(key) for key in ((contract or {}).get("request_fields") or [])}
+    for key in ("text", "voice_ref"):
+        if key in request_keys and key not in fields:
+            fields[key] = {
+                "key": key,
+                "label": _label(key),
+                "type": "textarea" if key == "text" else "string",
+                "nested": False,
+                "required": False,
+            }
     # Text is a protocol input rather than a request-default option.
     for row in ((contract or {}).get("options") or {}).get("request") or []:
         if not isinstance(row, dict):
