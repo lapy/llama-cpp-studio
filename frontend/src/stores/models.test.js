@@ -270,8 +270,8 @@ describe('models store', () => {
 
     expect(listed.items[0].id).toBe('demo_1_man')
     expect(installed.installed).toBe(true)
-    expect(axios.get).toHaveBeenCalledWith('/api/audio-cpp/community-voices')
-    expect(axios.post).toHaveBeenCalledWith('/api/audio-cpp/community-voices/install')
+    expect(axios.get).toHaveBeenCalledWith('/api/engines/audio_cpp/audio/community-voices')
+    expect(axios.post).toHaveBeenCalledWith('/api/engines/audio_cpp/audio/community-voices/install')
     expect(invalidateRuntimePlan).toHaveBeenCalled()
   })
 
@@ -283,7 +283,7 @@ describe('models store', () => {
     const store = useModelStore()
     const removed = await store.removeCommunityVoices()
 
-    expect(axios.delete).toHaveBeenCalledWith('/api/audio-cpp/community-voices')
+    expect(axios.delete).toHaveBeenCalledWith('/api/engines/audio_cpp/audio/community-voices')
     expect(removed.installed).toBe(false)
     expect(invalidateRuntimePlan).toHaveBeenCalled()
   })

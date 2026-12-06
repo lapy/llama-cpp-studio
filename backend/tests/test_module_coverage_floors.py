@@ -19,7 +19,7 @@ REQUIRED_MODULES = {
     "backend/operations/cancellable.py",
     "backend/operations/supervisor.py",
     "backend/proxy/studio/manager.py",
-    "backend/routes/llama_versions.py",
+    "backend/engines/llama_cpp/build_service.py",
     "backend/routes/models.py",
     "backend/store_io.py",
 }

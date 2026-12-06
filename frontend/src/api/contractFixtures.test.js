@@ -18,6 +18,8 @@ import { describe, expect, it } from 'vitest'
 import openapi from './openapi.json'
 import {
   accessState,
+  AUDIO_CONTRACT_PATH,
+  audioContract,
   audioModelConfig,
   configHistory,
   createdInferenceKey,
@@ -229,6 +231,15 @@ const UI_SHAPES = {
     }),
   ),
   'GET /api/models/param-registry': objectOf({ sections: arrayOf() }),
+  // The composed audio contract is untyped in OpenAPI; pin the v1 generic
+  // fields the workspace routes on.
+  [`GET ${AUDIO_CONTRACT_PATH}`]: objectOf({
+    schema: string,
+    execution: string,
+    generic_studio_path: string,
+    operations: arrayOf(objectOf({ id: string, studio_path: string, body_shape: string })),
+    task_routing: objectOf({}),
+  }),
   'GET /api/models/speech-model/reference-audio': arrayOf({ type: 'object' }),
   'GET /api/models/speech-model/config': objectOf({
     engine: string,
@@ -309,7 +320,7 @@ const UI_SHAPES = {
 // ---------------------------------------------------------------------------
 // Cases: one per response shape `installWorkspaceApi` serves.
 //
-// `installWorkspaceApi` has no branches for `/api/llama-versions/cuda-status`
+// `installWorkspaceApi` has no branches for `/api/cuda/status`
 // or `/api/engines` at this revision (both fall through to the generic `{}`),
 // so there is no fixture payload to check. Their committed OpenAPI responses
 // are untyped too, so adding routes alone would not create a schema contract.
@@ -322,6 +333,11 @@ const CONTRACT_CASES = [
   { method: 'GET', path: '/api/status', payload: workspaceStatus() },
   { method: 'GET', path: '/api/models', payload: modelCatalog() },
   { method: 'GET', path: '/api/models/param-registry', payload: paramRegistry() },
+  {
+    method: 'GET',
+    path: AUDIO_CONTRACT_PATH,
+    payload: audioContract(),
+  },
   {
     method: 'GET',
     path: '/api/models/speech-model/reference-audio',

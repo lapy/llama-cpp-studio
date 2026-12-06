@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest'
+import { afterEach, describe, it, expect } from 'vitest'
 import { ref } from 'vue'
 
 import {
@@ -19,6 +19,8 @@ import {
   pruneStaleAudioRequestDefaults,
   useAudioModelConfig,
 } from './useAudioModelConfig.js'
+import { audioContract, resetAudioContract } from './useAudioContract.js'
+import { audioContractFixture } from '@/test-fixtures/audioContract'
 
 describe('useAudioModelConfig pure helpers', () => {
   it('defaultValueForAudioParam handles repeatable, flag, and scalar defaults', () => {
@@ -88,6 +90,7 @@ describe('useAudioModelConfig pure helpers', () => {
   })
 
   it('exports studio known keys used by ModelConfig preservation', () => {
+    expect(AUDIO_STUDIO_KNOWN_KEYS).toContain('task_defaults')
     expect(AUDIO_STUDIO_KNOWN_KEYS).toContain('speech_defaults')
     expect(AUDIO_STUDIO_KNOWN_KEYS).toContain('transcription_defaults')
     expect(AUDIO_NESTED_SCOPE_KEYS.load_option).toBe('load_options')
@@ -149,11 +152,11 @@ describe('useAudioModelConfig composable', () => {
     expect(state.audioParamValue(param)).toBe(false)
   })
 
-  it('detects TTS task kind and section title from endpoint', () => {
+  it('reports the single generic task kind regardless of the configured task', () => {
     const tts = makeComposable()
-    expect(tts.audioTaskKind.value).toBe('tts')
-    expect(tts.requestDefaultsSectionTitle.value).toBe('Speech synthesis defaults')
-    expect(tts.taskKindMeta.value.short).toBe('TTS')
+    expect(tts.audioTaskKind.value).toBe('task')
+    expect(tts.requestDefaultsSectionTitle.value).toBe('Task request defaults')
+    expect(tts.taskKindMeta.value.short).toBe('Task')
 
     const asr = makeComposable({
       request_defaults_key: 'transcription_defaults',
@@ -163,8 +166,8 @@ describe('useAudioModelConfig composable', () => {
       },
       config: { task: 'asr', family: 'nemotron_asr', transcription_defaults: {} },
     })
-    expect(asr.audioTaskKind.value).toBe('asr')
-    expect(asr.requestDefaultsSectionTitle.value).toBe('Transcription defaults')
+    expect(asr.audioTaskKind.value).toBe('task')
+    expect(asr.requestDefaultsSectionTitle.value).toBe('Task request defaults')
   })
 
   it('supportsVoicePresets follows registry flag (speech_defaults), including vc', () => {
@@ -587,7 +590,7 @@ describe('useAudioModelConfig composable', () => {
     expect(config.value.speech_defaults.stream).toBe(true)
   })
 
-  it('requestApiExample includes default voice preset and multipart hint', () => {
+  it('requestApiExample renders the generic tasks-run envelope only', () => {
     const tts = makeComposable({
       config: {
         default_voice_preset: 'assistant',
@@ -595,9 +598,11 @@ describe('useAudioModelConfig composable', () => {
       },
     })
     const example = tts.requestApiExample.value
-    expect(example).toContain('/v1/audio/speech')
-    expect(example).toContain('"voice": "assistant"')
+    expect(example).toContain('/audioapi/v1/tasks/run')
+    expect(example).toContain('"request"')
     expect(example).toContain('"instructions": "warm"')
+    expect(example).not.toContain('/v1/audio/speech')
+    expect(example).not.toContain('Multipart')
 
     const asr = makeComposable({
       request_defaults_key: 'transcription_defaults',
@@ -608,8 +613,10 @@ describe('useAudioModelConfig composable', () => {
         transcription_defaults: { language: 'en' },
       },
     })
-    expect(asr.requestApiExample.value).toContain('Multipart')
-    expect(asr.requestApiExample.value).toContain('speech.wav')
+    expect(asr.requestApiExample.value).toContain('/audioapi/v1/tasks/run')
+    expect(asr.requestApiExample.value).toContain('"language": "en"')
+    expect(asr.requestApiExample.value).not.toContain('Multipart')
+    expect(asr.requestApiExample.value).not.toContain('/v1/audio/transcriptions')
   })
 
   it('setupChecklist tracks progress for required and optional items', () => {
@@ -621,6 +628,7 @@ describe('useAudioModelConfig composable', () => {
         voice_presets: { assistant: { voice_id: 'M1' } },
         speech_defaults: { instructions: 'warm' },
       },
+      registry: { supports_voice_presets: true },
     })
     expect(api.setupProgress.value).toBeGreaterThan(0)
     const ids = api.setupChecklist.value.map((item) => item.id)
@@ -638,6 +646,7 @@ describe('useAudioModelConfig composable', () => {
         voice_presets: {},
       },
       registry: {
+        supports_voice_presets: true,
         task_profile: {
           label: 'PocketTTS',
           workflows: ['preset', 'clone'],
@@ -709,5 +718,40 @@ describe('useAudioModelConfig composable', () => {
       registry: { packaged_voices: ['Ryan', 'Vivian'] },
     }).fieldSelectOptions({ key: 'speaker' })
     expect(speakerFromRegistry.map((item) => item.value)).toEqual(['Ryan', 'Vivian'])
+  })
+})
+
+describe('useAudioModelConfig generic execution', () => {
+  afterEach(() => resetAudioContract())
+
+  const STALE_SPEECH_POLICY = {
+    request_defaults_key: 'speech_defaults',
+    api_endpoint: '/v1/audio/speech',
+    request_policy: {
+      operation_id: 'speech',
+      api_endpoint: '/v1/audio/speech',
+      body_shape: 'openai-json',
+    },
+  }
+
+  it('overrides a stale specialized request policy with the generic task route', () => {
+    audioContract.value = audioContractFixture()
+    const state = makeComposable({ registry: { ...STALE_SPEECH_POLICY } })
+
+    expect(state.requestOperationId.value).toBe('tasks_run')
+    expect(state.apiEndpoint.value).toBe('/audioapi/v1/tasks/run')
+    expect(state.requestBodyShape.value).toBe('tasks-run')
+    expect(state.audioTaskKind.value).toBe('task')
+    expect(state.requestApiExample.value).toContain('http://localhost:2000/audioapi/v1/tasks/run')
+    expect(state.requestApiExample.value).toContain('"request"')
+  })
+
+  it('applies the same generic policy on the offline floor', () => {
+    const state = makeComposable({ registry: { ...STALE_SPEECH_POLICY } })
+
+    expect(state.requestOperationId.value).toBe('tasks_run')
+    expect(state.apiEndpoint.value).toBe('/audioapi/v1/tasks/run')
+    expect(state.requestBodyShape.value).toBe('tasks-run')
+    expect(state.audioTaskKind.value).toBe('task')
   })
 })

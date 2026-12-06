@@ -46,12 +46,10 @@ def _audio_model(model_id, family, task, **audio_config):
 
 
 @pytest.mark.parametrize(
-    ("task", "family", "defaults_key", "endpoint"),
+    ("task", "family"),
     AUDIO_TASK_CONTRACTS,
 )
-def test_param_registry_payload_for_each_audio_task(
-    monkeypatch, task, family, defaults_key, endpoint
-):
+def test_param_registry_payload_for_each_audio_task(monkeypatch, task, family):
     model = _audio_model(f"audio-{family}-{task}", family, task)
     store = _Store(model)
     monkeypatch.setattr(
@@ -71,8 +69,11 @@ def test_param_registry_payload_for_each_audio_task(
 
     payload = _build_param_registry_payload(store, "audio_cpp", model_id=model["id"])
 
-    assert payload["request_defaults_key"] == defaults_key
-    assert payload["api_endpoint"] == endpoint
+    # The OpenAPI-derived contract executes every task through tasks_run and
+    # persists request defaults in task_defaults; the old per-task buckets and
+    # native endpoints are no longer produced.
+    assert payload["request_defaults_key"] == "task_defaults"
+    assert payload["api_endpoint"] == "/v1/tasks/run"
     assert payload["task_profile"]["label"]
     assert payload["request_field_groups"] == []
     assert payload["api_example_hint"]

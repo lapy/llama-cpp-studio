@@ -8,11 +8,12 @@ from backend.engines.scan.scanner import (
     scan_engine_version,
     scan_llama_engine_version,
 )
-from backend.engines.audio_cpp.integration import CONTRACT_SCHEMA
+from backend.engines.audio_cpp.integration import DYNAMIC_CONTRACT_SCHEMA
 from backend.engines.llama_cpp.server_exec import (
     llama_help_ld_library_path,
     resolve_llama_server_invocation_paths,
 )
+from backend.tests.audio_profile_fixtures import write_openapi_contract
 
 
 def test_scan_llama_cuda_only_stdout_reports_error(tmp_path, monkeypatch):
@@ -250,6 +251,7 @@ def test_audio_scan_records_contract_fingerprint_and_drift(tmp_path, monkeypatch
     cli.write_bytes(b"\0")
     server.chmod(0o755)
     cli.chmod(0o755)
+    write_openapi_contract(tmp_path)
 
     def fake_help(argv, **kwargs):
         if argv[0] == str(server):
@@ -290,6 +292,10 @@ def test_audio_scan_records_contract_fingerprint_and_drift(tmp_path, monkeypatch
     assert entry["capabilities"]["tasks"] == ["tts"]
     assert entry["capabilities"]["family_tasks"]["demo_tts"] == ["tts"]
     assert entry["capabilities"]["discovery_source"] == "json"
+    assert entry["capabilities"]["contract_schema"] == DYNAMIC_CONTRACT_SCHEMA
+    assert entry["contract"]["schema"] == DYNAMIC_CONTRACT_SCHEMA
+    assert entry["contract"]["execution"] == "generic"
+    assert entry["contract"]["task_routing"] == {"tts": "tasks_run"}
 
 
 def test_audio_scan_prefers_list_loaders_json(tmp_path, monkeypatch):
@@ -299,6 +305,7 @@ def test_audio_scan_prefers_list_loaders_json(tmp_path, monkeypatch):
     cli.write_bytes(b"\0")
     server.chmod(0o755)
     cli.chmod(0o755)
+    write_openapi_contract(tmp_path)
     calls = []
 
     def fake_help(argv, **kwargs):
@@ -334,8 +341,49 @@ def test_audio_scan_prefers_list_loaders_json(tmp_path, monkeypatch):
     assert entry["capabilities"]["families"] == ["json_tts"]
     assert entry["capabilities"]["discovery_source"] == "json"
     assert entry["capabilities"]["family_policies"]["json_tts"] == "openai_instruct"
-    assert entry["capabilities"]["contract_schema"] == CONTRACT_SCHEMA
+    assert entry["capabilities"]["contract_schema"] == DYNAMIC_CONTRACT_SCHEMA
     assert any("--json" in call for call in calls if "--list-loaders" in call)
+
+
+def test_audio_scan_without_openapi_fails_explicitly(tmp_path, monkeypatch):
+    server = tmp_path / "audiocpp_server"
+    cli = tmp_path / "audiocpp_cli"
+    server.write_bytes(b"\0")
+    cli.write_bytes(b"\0")
+    server.chmod(0o755)
+    cli.chmod(0o755)
+
+    def fake_help(argv, **kwargs):
+        if argv[0] == str(server):
+            return (
+                "Usage: audiocpp_server [options]\n  --host <host>  Bind host\n",
+                None,
+            )
+        if "--list-loaders" in argv:
+            return (
+                '{"loaders":[{"family":"demo_tts","tasks":[{"id":"tts"}]}]}',
+                None,
+            )
+        return ("Usage: audiocpp_cli [options]\n  --model <path>  Model path\n", None)
+
+    monkeypatch.setattr(scanner_mod, "_run_help_argv", fake_help)
+    entry = scan_audio_cpp_version(
+        {
+            "version": "v0.9.5",
+            "server_binary_path": str(server),
+            "cli_binary_path": str(cli),
+        }
+    )
+
+    assert entry["scan_error"] == (
+        "audio.cpp v0.9.5 does not publish a usable OpenAPI 3.1 "
+        "POST /v1/tasks/run; this Studio build requires v0.9.8+ "
+        "(OpenAPI-capable)"
+    )
+    assert entry["contract"] == {}
+    # A failed scan never emits a legacy capability/execution claim.
+    assert entry["capabilities"] == {}
+    assert "contract_schema" not in entry
 
 
 def test_probe_catalog_resolves_model_manager_from_source_path(tmp_path, monkeypatch):

@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from backend.engines.registry import SHIPPED_ENGINE_IDS, native_source_engine_ids
-from backend.routes.llama_versions import _is_native_source_engine
+from backend.engines.llama_cpp.build_service import _is_native_source_engine
 
 
 def test_native_source_family_is_derived_from_the_specs():

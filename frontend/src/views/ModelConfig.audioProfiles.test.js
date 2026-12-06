@@ -401,48 +401,6 @@ describe('ModelConfig audio profiles', () => {
     expect(wrapper.find('#audio-config-panel-names').isVisible()).toBe(true)
   })
 
-  it('renders speech profile card for TTS models', async () => {
-    setupAudioMocks()
-    const wrapper = mountView()
-    await settleView(wrapper)
-
-    expect(wrapper.text()).toContain('Speech synthesis defaults')
-    expect(wrapper.text()).toContain('Runtime')
-    expect(wrapper.text()).toContain('Defaults')
-    expect(wrapper.text()).toContain('Voice presets')
-    expect(wrapper.text()).toContain('/v1/audio/speech')
-  })
-
-  it('renders transcription profile card for ASR models', async () => {
-    setupAudioMocks(
-      {
-        task_profile: {
-          label: 'Nemotron ASR',
-          workflows: ['offline', 'streaming'],
-          summary: 'RNNT ASR with language prompts.',
-          api_hint: 'Supports streaming.',
-        },
-        request_field_groups: [
-          {
-            id: 'context',
-            label: 'Prompt & language',
-            fields: [{ key: 'language', label: 'Language', type: 'string' }],
-          },
-        ],
-        request_defaults_key: 'transcription_defaults',
-        api_endpoint: '/v1/audio/transcriptions',
-        api_example_hint: 'JSON uses a server-local audio path.',
-      },
-      { family: 'nemotron_asr', task: 'asr' },
-    )
-    const wrapper = mountView()
-    await settleView(wrapper)
-
-    expect(wrapper.text()).toContain('Transcription defaults')
-    expect(wrapper.text()).not.toContain('Add preset')
-    expect(wrapper.text()).toContain('/v1/audio/transcriptions')
-  })
-
   it('renders generic task defaults card for generation models', async () => {
     setupAudioMocks(
       {

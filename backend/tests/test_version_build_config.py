@@ -4,7 +4,7 @@ from backend.engines.llama_cpp.build_options import (
     default_build_settings,
     stored_config_to_settings,
 )
-from backend.routes.llama_versions import _build_config_for_source_sync
+from backend.engines.llama_cpp.build_service import _build_config_for_source_sync
 
 
 def _install_temp_store(monkeypatch, tmp_path):
@@ -139,7 +139,7 @@ def test_list_exposes_cmake_editable_and_ui_shaped_config(client, monkeypatch, t
         },
     )
 
-    rows = {item["id"]: item for item in client.get("/api/llama-versions").json()}
+    rows = {item["id"]: item for item in client.get("/api/engine-versions").json()}
     llama = rows["llama_cpp:source-main"]
     assert llama["cmake_editable"] is True
     assert llama["build_config"]["cuda"] is False
@@ -156,7 +156,7 @@ def test_list_exposes_cmake_editable_and_ui_shaped_config(client, monkeypatch, t
 
 
 def test_list_marks_orphans_not_cmake_editable(client, monkeypatch, tmp_path):
-    from backend.routes import llama_versions as llama_routes
+    from backend.engines.llama_cpp import build_service as llama_routes
 
     store = _install_temp_store(monkeypatch, tmp_path)
     llama_root = tmp_path / "llama-cpp"
@@ -172,7 +172,7 @@ def test_list_marks_orphans_not_cmake_editable(client, monkeypatch, tmp_path):
             "1cat_vllm": str(tmp_path / "oc"),
         },
     )
-    rows = client.get("/api/llama-versions").json()
+    rows = client.get("/api/engine-versions").json()
     orphan = next(item for item in rows if item["version"] == "disk-only")
     assert orphan["orphan"] is True
     assert orphan["cmake_editable"] is False
@@ -182,29 +182,33 @@ def test_put_build_config_validation(client, monkeypatch, tmp_path):
     store = _install_temp_store(monkeypatch, tmp_path)
     store.add_engine_version("llama_cpp", _llama_source_row())
 
-    missing_id = client.put(
-        "/api/llama-versions/versions/build-config",
-        json={"build_config": {"cuda": True}},
-    )
-    assert missing_id.status_code == 400
+    # The engine and version live in the path, so the per-build document is
+    # validated on its own: an absent body and a missing/non-object
+    # ``build_config`` are 400s, not envelope 422s.
+    missing_body = client.put("/api/engines/llama_cpp/versions/source-main/build-config")
+    assert missing_body.status_code == 400
+    assert missing_body.json() == {"detail": "build_config must be an object"}
 
     missing_config = client.put(
-        "/api/llama-versions/versions/build-config",
+        "/api/engines/llama_cpp/versions/source-main/build-config",
         json={"version_id": "llama_cpp:source-main"},
     )
     assert missing_config.status_code == 400
+    assert missing_config.json() == {"detail": "build_config must be an object"}
 
     not_object = client.put(
-        "/api/llama-versions/versions/build-config",
-        json={"version_id": "llama_cpp:source-main", "build_config": "cuda"},
+        "/api/engines/llama_cpp/versions/source-main/build-config",
+        json={"build_config": "cuda"},
     )
     assert not_object.status_code == 400
+    assert not_object.json() == {"detail": "build_config must be an object"}
 
     missing_version = client.put(
-        "/api/llama-versions/versions/build-config",
-        json={"version_id": "llama_cpp:nope", "build_config": {"cuda": True}},
+        "/api/engines/llama_cpp/versions/nope/build-config",
+        json={"build_config": {"cuda": True}},
     )
     assert missing_version.status_code == 404
+    assert missing_version.json() == {"detail": "Version not found"}
 
 
 def test_put_ik_llama_build_config_preserves_repo_and_examples(client, monkeypatch, tmp_path):
@@ -222,9 +226,8 @@ def test_put_ik_llama_build_config_preserves_repo_and_examples(client, monkeypat
         ),
     )
     r = client.put(
-        "/api/llama-versions/versions/build-config",
+        "/api/engines/ik_llama/versions/ik-main/build-config",
         json={
-            "version_id": "ik_llama:ik-main",
             "build_config": {"cuda": True, "build_examples": False, "build_type": "Debug"},
         },
     )
@@ -243,9 +246,8 @@ def test_put_does_not_mutate_global_build_settings(client, monkeypatch, tmp_path
         "llama_cpp", {"cuda": False, "vulkan": False, "build_type": "Release"}
     )
     r = client.put(
-        "/api/llama-versions/versions/build-config",
+        "/api/engines/llama_cpp/versions/source-main/build-config",
         json={
-            "version_id": "llama_cpp:source-main",
             "build_config": {"cuda": True, "flash_attention": True, "build_type": "Debug"},
         },
     )
@@ -257,7 +259,7 @@ def test_put_does_not_mutate_global_build_settings(client, monkeypatch, tmp_path
 
 
 def test_sync_uses_put_frozen_config_not_global(client, monkeypatch, tmp_path):
-    from backend.routes import llama_versions as llama_routes
+    from backend.engines.llama_cpp import build_service as llama_routes
 
     store = _install_temp_store(monkeypatch, tmp_path)
     store.add_engine_version("llama_cpp", _llama_source_row())
@@ -265,9 +267,8 @@ def test_sync_uses_put_frozen_config_not_global(client, monkeypatch, tmp_path):
         "llama_cpp", {"cuda": False, "vulkan": False, "build_type": "Release"}
     )
     put = client.put(
-        "/api/llama-versions/versions/build-config",
+        "/api/engines/llama_cpp/versions/source-main/build-config",
         json={
-            "version_id": "llama_cpp:source-main",
             "build_config": {"cuda": True, "flash_attention": True, "build_type": "Debug"},
         },
     )
@@ -281,8 +282,7 @@ def test_sync_uses_put_frozen_config_not_global(client, monkeypatch, tmp_path):
 
     monkeypatch.setattr(llama_routes, "_schedule_source_sync", fake_schedule)
     r = client.post(
-        "/api/llama-versions/versions/sync",
-        json={"version_id": "llama_cpp:source-main"},
+        "/api/engines/llama_cpp/versions/source-main/sync",
     )
     assert r.status_code == 200
     assert called["build_config"].enable_cuda is True
@@ -302,8 +302,8 @@ def test_put_1cat_vllm_rejected(client, monkeypatch, tmp_path):
         },
     )
     r = client.put(
-        "/api/llama-versions/versions/build-config",
-        json={"version_id": "1cat_vllm:v1", "build_config": {"cuda": True}},
+        "/api/engines/1cat_vllm/versions/v1/build-config",
+        json={"build_config": {"cuda": True}},
     )
     assert r.status_code == 400
 
@@ -323,9 +323,8 @@ def test_put_audio_rejects_a_backend_studio_cannot_ship(client, monkeypatch, tmp
         },
     )
     r = client.put(
-        "/api/llama-versions/versions/build-config",
+        "/api/engines/audio_cpp/versions/audio-main/build-config",
         json={
-            "version_id": "audio_cpp:audio-main",
             "build_config": {"metal": True},
         },
     )
@@ -352,9 +351,8 @@ def test_put_audio_drops_an_unknown_build_key(client, monkeypatch, tmp_path):
         },
     )
     r = client.put(
-        "/api/llama-versions/versions/build-config",
+        "/api/engines/audio_cpp/versions/audio-main/build-config",
         json={
-            "version_id": "audio_cpp:audio-main",
             "build_config": {"telemetry": "on", "cuda": True},
         },
     )

@@ -43,6 +43,10 @@ NATIVE_PATHS = [
     "/v1/models/load",
     "/v1/recipes",
     "/v1/recipes/run",
+    # Dynamic OpenAPI operations with no Studio table entry: proxy routing is
+    # prefix-based, so a documented-but-new /v1 path still resolves.
+    "/v1/experimental/widgets",
+    "/v1/brand-new",
 ]
 
 
@@ -50,6 +54,17 @@ NATIVE_PATHS = [
 @pytest.mark.parametrize("path", NATIVE_PATHS)
 def test_native_target_resolves_ordinary_aliases(store, model, path):
     target = resolve_audio_upstream_target(model, path, store=store)
+    assert target.path == f"/upstream/audio-demo{path}"
+    assert target.model == "audio-demo"
+
+
+def test_dynamic_openapi_path_routes_without_a_table_lookup(store):
+    """A documented-but-unknown /v1 path routes; no Studio table is the gate."""
+    from backend.engines.audio_cpp.integration.constants import is_native_api_path
+
+    path = "/v1/experimental/widgets"
+    assert is_native_api_path(path) is True
+    target = resolve_audio_upstream_target("voice", path, store=store)
     assert target.path == f"/upstream/audio-demo{path}"
     assert target.model == "audio-demo"
 

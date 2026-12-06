@@ -40,6 +40,7 @@ describe('keyed engine status store', () => {
     expect(store.engineStatusById.lmdeploy).toEqual({ active_version: 'v1' })
     expect(store.engineStatusById['1cat_vllm']).toEqual({ active_version: 'v2' })
     expect(store.engineStatusById.audio_cpp).toEqual({ drifted: true })
+    expect(axios.get).toHaveBeenCalledWith('/api/engines/audio_cpp/status')
   })
 
   it('keeps the nullSafeStatus divergence declared per family', async () => {

@@ -2,25 +2,16 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import * as audioClient from './useAudioInferenceClient'
 import {
-  acceptedSpeechRateKeys,
   audioInferenceModelId,
   audioTabFromConfig,
   extractAudioClipsFromTaskResult,
   runAudioTask,
-  speechRateRequestFields,
-  studioAudioBaseUrl,
-  synthesizeSpeech,
-  streamSpeech,
-  pcmToWavBlob,
+  streamAudioTask,
   taskKindFromConfig,
   tasksRunRequestObject,
-  parseBatchTranscriptionPayload,
-  transcribeAudio,
-  transcribeAudioBatch,
 } from './useAudioInferenceClient'
 import {
   audioContract,
-  audioEndpointIsGeneric,
   audioTaskBodyShape,
   audioTaskDefaultsKey,
   audioTaskEndpoint,
@@ -28,7 +19,35 @@ import {
   OFFLINE_AUDIO_CONTRACT,
   resetAudioContract,
 } from './useAudioContract'
-import { audioContractFixture } from '@/test-fixtures/audioContract'
+import { AUDIO_CONTRACT_OPERATIONS, audioContractFixture } from '@/test-fixtures/audioContract'
+
+function base64Of(bytes) {
+  let binary = ''
+  for (const byte of bytes) binary += String.fromCharCode(byte)
+  return btoa(binary)
+}
+
+function sseResponse(frames) {
+  const encoder = new TextEncoder()
+  const body = new ReadableStream({
+    start(controller) {
+      for (const frame of frames) controller.enqueue(encoder.encode(frame))
+      controller.close()
+    },
+  })
+  return {
+    ok: true,
+    headers: { get: () => 'text/event-stream; charset=utf-8' },
+    body,
+  }
+}
+
+/** A contract without the stream transport row. */
+function contractWithoutStream() {
+  return audioContractFixture({
+    operations: AUDIO_CONTRACT_OPERATIONS.filter((operation) => operation.id !== 'tasks_stream'),
+  })
+}
 
 describe('useAudioInferenceClient', () => {
   beforeEach(() => {
@@ -57,327 +76,30 @@ describe('useAudioInferenceClient', () => {
     expect(audioInferenceModelId({ id: 'pkg/demo' })).toBe('pkg/demo')
   })
 
-  it('sends speech rate only for scanned request options', () => {
-    const registry = {
-      sections: [
-        {
-          params: [
-            { scope: 'request_option', key: 'speed' },
-            { scope: 'session_option', key: 'speaking_rate' },
-          ],
-        },
-      ],
-    }
-    expect(acceptedSpeechRateKeys(registry)).toEqual(['speed'])
-    expect(
-      speechRateRequestFields(
-        { options: { speed: '1.25', speaking_rate: 0.8 } },
-        acceptedSpeechRateKeys(registry),
-      ),
-    ).toEqual({ speed: 1.25 })
-    expect(speechRateRequestFields({ options: { speed: '1.25' } }, [])).toEqual({})
-  })
-
-  it('maps config task to workspace tab kind', () => {
+  it('maps config task to workspace tab kind; speech and ASR stay on the task tab', () => {
     expect(taskKindFromConfig({ task: 'asr' })).toBe('transcribe')
     expect(taskKindFromConfig({ task: 'tts' })).toBe('speech')
     expect(taskKindFromConfig({ task: 'clon' })).toBe('speech')
     expect(taskKindFromConfig({ task: 'gen' })).toBe('music')
     expect(taskKindFromConfig({ task: 'vc' })).toBe('convert')
-    expect(audioTabFromConfig({ task: 'asr' })).toBe('transcribe')
+    // Generic execution has no dedicated Speech/Transcribe tabs.
+    expect(audioTabFromConfig({ task: 'asr' })).toBe('task')
+    expect(audioTabFromConfig({ task: 'tts' })).toBe('task')
+    expect(audioTabFromConfig({ task: 'gen' })).toBe('music')
+    expect(audioTabFromConfig({ task: 'vc' })).toBe('convert')
   })
 
-  it('falls through to the generic route before the contract has loaded', () => {
+  it('falls through to the generic route on the offline floor', () => {
     resetAudioContract()
     // Offline floor: no operations table → every task hits the generic route.
     expect(audioTaskEndpoint('tts')).toBe(OFFLINE_AUDIO_CONTRACT.generic_studio_path)
+    expect(audioTaskRequestPath('tts')).toBe('/v1/tasks/run')
     expect(audioTaskDefaultsKey('tts')).toBe('task_defaults')
-    expect(audioEndpointIsGeneric(audioTaskEndpoint('vc'))).toBe(true)
-    expect(audioEndpointIsGeneric('/v1/audio/speech')).toBe(false)
-    expect(audioEndpointIsGeneric('')).toBe(false)
-    expect(audioEndpointIsGeneric('/v1/tasks/run')).toBe(true)
-  })
-
-  it('posts speech JSON to Studio /v1/audio/speech', async () => {
-    vi.stubGlobal('window', { location: { origin: 'http://studio.test' } })
-    const fetchMock = vi.fn().mockResolvedValue({
-      ok: true,
-      headers: { get: () => 'audio/wav' },
-      blob: async () => new Blob([new Uint8Array([1, 2, 3])], { type: 'audio/wav' }),
-    })
-    vi.stubGlobal('fetch', fetchMock)
-    const signal = new AbortController().signal
-
-    const { blob } = await synthesizeSpeech({
-      modelId: 'tts-demo',
-      input: 'hello',
-      voice: 'default',
-      signal,
-    })
-
-    expect(studioAudioBaseUrl()).toBe('http://studio.test/v1/audio')
-    expect(fetchMock).toHaveBeenCalledWith(
-      'http://studio.test/v1/audio/speech',
-      expect.objectContaining({ method: 'POST', signal }),
-    )
-    const body = JSON.parse(fetchMock.mock.calls[0][1].body)
-    expect(body).toEqual({ model: 'tts-demo', input: 'hello', voice: 'default' })
-    expect(blob.size).toBe(3)
-  })
-
-  it('follows a contract-provided speech path instead of a literal', async () => {
-    vi.stubGlobal('window', { location: { origin: 'http://studio.test' } })
-    const payload = audioContractFixture()
-    payload.operations = payload.operations.map((op) =>
-      op.id === 'speech' ? { ...op, studio_path: '/v1/audio/speech-v2' } : op,
-    )
-    audioContract.value = payload
-    const fetchMock = vi.fn().mockResolvedValue({
-      ok: true,
-      headers: { get: () => 'audio/wav' },
-      blob: async () => new Blob([new Uint8Array([1])], { type: 'audio/wav' }),
-    })
-    vi.stubGlobal('fetch', fetchMock)
-
-    await synthesizeSpeech({ modelId: 'tts-demo', input: 'hello' })
-
-    expect(fetchMock.mock.calls[0][0]).toBe('http://studio.test/v1/audio/speech-v2')
-  })
-
-  it('maps a future /audioapi-prefixed operation onto the management origin', async () => {
-    vi.stubGlobal('window', { location: { origin: 'http://studio.test' } })
-    const payload = audioContractFixture()
-    payload.operations = payload.operations.map((op) =>
-      op.id === 'speech' ? { ...op, studio_path: '/audioapi/v1/audio/speech-v2' } : op,
-    )
-    audioContract.value = payload
-    const fetchMock = vi.fn().mockResolvedValue({
-      ok: true,
-      headers: { get: () => 'audio/wav' },
-      blob: async () => new Blob([new Uint8Array([1])], { type: 'audio/wav' }),
-    })
-    vi.stubGlobal('fetch', fetchMock)
-
-    await synthesizeSpeech({ modelId: 'tts-demo', input: 'hello' })
-
-    expect(fetchMock.mock.calls[0][0]).toBe('http://studio.test/v1/audio/speech-v2')
-  })
-
-  it('refuses to post a speech body through the offline generic floor', async () => {
-    vi.stubGlobal('window', { location: { origin: 'http://studio.test' } })
-    const fetchMock = vi.fn()
-    vi.stubGlobal('fetch', fetchMock)
-    resetAudioContract()
-
-    await expect(synthesizeSpeech({ modelId: 'tts-demo', input: 'hello' })).rejects.toThrow(
-      /needs the audio\.cpp integration contract/,
-    )
-    expect(fetchMock).not.toHaveBeenCalled()
-  })
-
-  function sseResponse(frames) {
-    const encoder = new TextEncoder()
-    const body = new ReadableStream({
-      start(controller) {
-        for (const frame of frames) controller.enqueue(encoder.encode(frame))
-        controller.close()
-      },
-    })
-    return {
-      ok: true,
-      headers: { get: () => 'text/event-stream; charset=utf-8' },
-      body,
-    }
-  }
-
-  it('streams speech SSE deltas with no buffering and assembles PCM', async () => {
-    vi.stubGlobal('window', { location: { origin: 'http://studio.test' } })
-    const pcmA = new Uint8Array([1, 0, 2, 0])
-    const pcmB = new Uint8Array([3, 0, 4, 0])
-    const b64 = (bytes) => btoa(String.fromCharCode(...bytes))
-    const fetchMock = vi
-      .fn()
-      .mockResolvedValue(
-        sseResponse([
-          `data: {"type":"speech.audio.delta","audio":"${b64(pcmA)}"}\n\n`,
-          `data: {"type":"speech.text.delta","delta":"Hi"}\ndata: {"type":"speech.audio.delta","audio":"${b64(pcmB)}"}\n\n`,
-          'data: {"type":"speech.audio.done","timing":{"ttft_ms":42}}\n\n',
-          'data: [DONE]\n\n',
-        ]),
-      )
-    vi.stubGlobal('fetch', fetchMock)
-
-    const frames = []
-    const texts = []
-    let timing = null
-    const result = await streamSpeech({
-      modelId: 'pocket-stream',
-      input: 'hello',
-      voice: 'alba',
-      onAudio: (bytes, index) => frames.push([index, bytes.length]),
-      onText: (delta) => texts.push(delta),
-      onTiming: (value) => {
-        timing = value
-      },
-    })
-
-    const sent = JSON.parse(fetchMock.mock.calls[0][1].body)
-    expect(fetchMock.mock.calls[0][0]).toBe('http://studio.test/v1/audio/speech')
-    expect(sent).toMatchObject({
-      model: 'pocket-stream',
-      input: 'hello',
-      voice: 'alba',
-      stream: true,
-      stream_format: 'sse',
-      response_format: 'pcm',
-    })
-    expect(fetchMock.mock.calls[0][1].headers.get('Accept')).toBe('text/event-stream')
-    expect(frames).toEqual([
-      [0, 4],
-      [1, 4],
-    ])
-    expect(texts).toEqual(['Hi'])
-    expect(timing).toEqual({ ttft_ms: 42 })
-    expect(Array.from(result.pcm)).toEqual([1, 0, 2, 0, 3, 0, 4, 0])
-    expect(result.fellBack).toBe(false)
-    const wav = new DataView(await result.blob.arrayBuffer())
-    expect(wav.getUint32(24, true)).toBe(24000)
-    expect(result.text).toBe('Hi')
-  })
-
-  it('falls back to a full blob when the engine answers speech without SSE', async () => {
-    vi.stubGlobal('window', { location: { origin: 'http://studio.test' } })
-    const fetchMock = vi.fn().mockResolvedValue({
-      ok: true,
-      headers: { get: () => 'audio/wav' },
-      blob: async () => new Blob([new Uint8Array([82, 73, 70, 70])], { type: 'audio/wav' }),
-    })
-    vi.stubGlobal('fetch', fetchMock)
-
-    const result = await streamSpeech({ modelId: 'offline-model', input: 'hi' })
-    expect(result.fellBack).toBe(true)
-    expect(result.blob.size).toBe(4)
-  })
-
-  it('wraps pcm bytes in a valid wav header', async () => {
-    const pcm = new Uint8Array([100, 0, 200, 0])
-    const blob = pcmToWavBlob(pcm, { sampleRate: 16000 })
-    expect(blob.size).toBe(48)
-    const view = new DataView(await blob.arrayBuffer())
-    const ascii = (offset, length) =>
-      String.fromCharCode(...new Uint8Array(view.buffer, offset, length))
-    expect(ascii(0, 4)).toBe('RIFF')
-    expect(ascii(8, 8)).toBe('WAVEfmt ')
-    expect(view.getUint16(20, true)).toBe(1)
-    expect(view.getUint16(22, true)).toBe(1)
-    expect(view.getUint32(24, true)).toBe(16000)
-    expect(view.getUint32(28, true)).toBe(32000)
-    expect(ascii(36, 4)).toBe('data')
-    expect(view.getUint32(40, true)).toBe(4)
-  })
-
-  it('posts multipart transcriptions to the contract transcription path', async () => {
-    vi.stubGlobal('window', { location: { origin: 'http://studio.test' } })
-    const fetchMock = vi.fn().mockResolvedValue({
-      ok: true,
-      headers: { get: () => 'application/json' },
-      json: async () => ({ text: 'hi' }),
-    })
-    vi.stubGlobal('fetch', fetchMock)
-
-    const file = new File([new Uint8Array([9])], 'memo.ogg', { type: 'audio/ogg' })
-    const signal = new AbortController().signal
-    const result = await transcribeAudio({
-      modelId: 'asr-demo',
-      file,
-      language: 'en',
-      signal,
-    })
-
-    expect(result).toEqual({ text: 'hi' })
-    expect(fetchMock).toHaveBeenCalledWith(
-      'http://studio.test/v1/audio/transcriptions',
-      expect.objectContaining({ method: 'POST', signal }),
-    )
-    const form = fetchMock.mock.calls[0][1].body
-    expect(form).toBeInstanceOf(FormData)
-    expect(form.get('model')).toBe('asr-demo')
-    expect(form.get('language')).toBe('en')
-    expect(form.get('file').name).toBe('memo.ogg')
-  })
-
-  it('posts details requests to the contract transcriptions/details path', async () => {
-    vi.stubGlobal('window', { location: { origin: 'http://studio.test' } })
-    const fetchMock = vi.fn().mockResolvedValue({
-      ok: true,
-      headers: { get: () => 'application/json' },
-      json: async () => ({ text: 'hi', words: [] }),
-    })
-    vi.stubGlobal('fetch', fetchMock)
-
-    await transcribeAudio({
-      modelId: 'asr-demo',
-      file: new File([new Uint8Array([9])], 'memo.wav', { type: 'audio/wav' }),
-      details: true,
-    })
-
-    expect(fetchMock.mock.calls[0][0]).toBe('http://studio.test/v1/audio/transcriptions/details')
-  })
-
-  it('posts every selected file to /v1/batches/transcriptions', async () => {
-    vi.stubGlobal('window', { location: { origin: 'http://studio.test' } })
-    const fetchMock = vi.fn().mockResolvedValue({
-      ok: true,
-      headers: { get: () => 'application/json' },
-      text: async () => JSON.stringify({ results: [{ filename: 'a.wav', text: 'one' }] }),
-    })
-    vi.stubGlobal('fetch', fetchMock)
-
-    const result = await transcribeAudioBatch({
-      modelId: 'meeting',
-      files: [
-        new File([new Uint8Array([1])], 'a.wav', { type: 'audio/wav' }),
-        new File([new Uint8Array([2])], 'b.wav', { type: 'audio/wav' }),
-      ],
-      language: 'en',
-    })
-
-    expect(fetchMock.mock.calls[0][0]).toBe('http://studio.test/v1/batches/transcriptions')
-    const form = fetchMock.mock.calls[0][1].body
-    expect(form.getAll('file')).toHaveLength(2)
-    expect(form.get('model')).toBe('meeting')
-    expect(result.results[0]).toEqual({ name: 'a.wav', text: 'one' })
-  })
-
-  it('reads batch event-stream transcripts', () => {
-    const parsed = parseBatchTranscriptionPayload(
-      'text/event-stream',
-      'data: {"text":"hi"}\n\ndata: [DONE]\n\n',
-    )
-    expect(parsed.results).toEqual([{ name: 'File 1', text: 'hi' }])
-  })
-
-  it('reads the native batch SSE shape without turning the done event into a row', () => {
-    const parsed = parseBatchTranscriptionPayload(
-      'text/event-stream',
-      [
-        'data: {"type":"batch.transcription.result","index":0,"filename":"meeting-a.wav","text":"one"}',
-        'data: {"type":"batch.transcription.result","index":1,"filename":"meeting-b.wav","text":"two"}',
-        'data: {"type":"batch.transcription.done","result_count":2,"timing":{"wall_ms":10}}',
-        'data: [DONE]',
-        '',
-      ].join('\n\n'),
-    )
-    expect(parsed.results).toEqual([
-      { name: 'meeting-a.wav', text: 'one' },
-      { name: 'meeting-b.wav', text: 'two' },
-    ])
+    expect(audioTaskBodyShape('tts')).toBe('tasks-run')
   })
 
   it('posts generic tasks to the same-origin management /v1/tasks/run route', async () => {
-    vi.stubGlobal('window', {
-      location: { origin: 'http://studio.test', hostname: 'studio.test', protocol: 'http:' },
-    })
+    vi.stubGlobal('window', { location: { origin: 'http://studio.test' } })
     const fetchMock = vi.fn().mockResolvedValue({
       ok: true,
       headers: { get: () => 'application/json' },
@@ -406,45 +128,274 @@ describe('useAudioInferenceClient', () => {
     })
   })
 
-  it('builds a multipart body for a contract operation with multipart-form shape', async () => {
+  it('omits the envelope keys the operation contract publishes', async () => {
     vi.stubGlobal('window', { location: { origin: 'http://studio.test' } })
     const fetchMock = vi.fn().mockResolvedValue({
       ok: true,
       headers: { get: () => 'application/json' },
-      json: async () => ({ words: [] }),
+      json: async () => ({ segments: [] }),
     })
     vi.stubGlobal('fetch', fetchMock)
 
     await runAudioTask({
-      modelId: 'align-demo',
-      task: 'align',
-      input: { text: 'hello', language: 'en' },
+      modelId: 'vad-demo',
+      task: 'vad',
+      input: { model: 'stale-model', busy_timeout_ms: 2500, audio: '/a.wav' },
+      busyTimeoutMs: 1000,
     })
 
-    expect(fetchMock.mock.calls[0][0]).toBe('http://studio.test/v1/audio/alignments')
-    const form = fetchMock.mock.calls[0][1].body
-    expect(form).toBeInstanceOf(FormData)
-    expect(form.get('model')).toBe('align-demo')
-    expect(form.get('text')).toBe('hello')
-    expect(form.get('language')).toBe('en')
+    expect(fetchMock.mock.calls[0][0]).toBe('http://studio.test/v1/tasks/run')
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({
+      model: 'vad-demo',
+      busy_timeout_ms: 1000,
+      request: { audio: '/a.wav' },
+    })
   })
 
-  it('routes tasks from the loaded contract payload', () => {
-    audioContract.value = audioContractFixture()
+  it('returns an audio body when the engine answers with a blob', async () => {
+    vi.stubGlobal('window', { location: { origin: 'http://studio.test' } })
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue({
+        ok: true,
+        headers: { get: () => 'audio/wav' },
+        blob: async () => new Blob([new Uint8Array([1, 2, 3])], { type: 'audio/wav' }),
+      }),
+    )
 
-    expect(audioTaskEndpoint('align')).toBe('/v1/audio/alignments')
-    expect(audioTaskEndpoint('tts')).toBe('/v1/audio/speech')
-    expect(audioTaskEndpoint('asr')).toBe('/v1/audio/transcriptions')
-    expect(audioTaskEndpoint('gen')).toBe('/audioapi/v1/tasks/run')
-    expect(audioTaskRequestPath('tts')).toBe('/v1/audio/speech')
-    expect(audioTaskRequestPath('asr')).toBe('/v1/audio/transcriptions')
-    expect(audioTaskRequestPath('batch_transcribe')).toBe('/v1/batches/transcriptions')
-    expect(audioTaskRequestPath('gen')).toBe('/v1/tasks/run')
-    expect(audioTaskDefaultsKey('asr')).toBe('transcription_defaults')
-    expect(audioTaskBodyShape('align')).toBe('multipart-form')
-    expect(audioTaskBodyShape('vc')).toBe('tasks-run')
-    // Unknown task ids fall through to the generic route like the backend.
-    expect(audioTaskEndpoint('brand_new_task')).toBe('/audioapi/v1/tasks/run')
+    const result = await runAudioTask({ modelId: 'tts-demo', task: 'tts', input: { text: 'hi' } })
+    expect(result.contentType).toBe('audio/wav')
+    expect(result.blob.size).toBe(3)
+  })
+
+  it('surfaces the HTTP detail for a rejected task', async () => {
+    vi.stubGlobal('window', { location: { origin: 'http://studio.test' } })
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue({
+        ok: false,
+        status: 422,
+        text: async () => JSON.stringify({ detail: 'request.text is required' }),
+      }),
+    )
+
+    await expect(runAudioTask({ modelId: 'tts-demo', task: 'tts', input: {} })).rejects.toThrow(
+      'request.text is required',
+    )
+  })
+
+  it('refuses to run a task when the contract does not declare generic execution', async () => {
+    const payload = audioContractFixture()
+    delete payload.execution
+    audioContract.value = payload
+    const fetchMock = vi.fn()
+    vi.stubGlobal('fetch', fetchMock)
+
+    await expect(
+      runAudioTask({ modelId: 'tts-demo', task: 'tts', input: { text: 'hi' } }),
+    ).rejects.toThrow(/generic task execution/)
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+
+  it('streams a generic task through POST /v1/tasks/stream', async () => {
+    vi.stubGlobal('window', { location: { origin: 'http://studio.test' } })
+    const wavBytes = new Uint8Array([0x52, 0x49, 0x46, 0x46])
+    const audio = base64Of(wavBytes)
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValue(
+        sseResponse([
+          'data: {"type":"task.stream.event","event":{"partial_text":{"text":"Hel"}}}\n\n',
+          'data: {"type":"task.stream.event","event":{"partial_text_snapshot":{"text":"Hello "}}}\n\n',
+          'data: {"type":"task.stream.event","event":{"partial_text":{"text":"world"}}}\n\n',
+          `data: {"type":"task.stream.event","event":{"audio":"${audio}"}}\n\n`,
+          `data: {"type":"task.stream.done","result":{"audio":"${audio}","timing":{"ttft_ms":9}}}\n\n`,
+          'data: [DONE]\n\n',
+        ]),
+      )
+    vi.stubGlobal('fetch', fetchMock)
+    const signal = new AbortController().signal
+    const events = []
+    const deltas = []
+    const audioFrames = []
+    let timing = null
+
+    const streamed = await streamAudioTask({
+      modelId: 'tts-demo',
+      task: 'tts',
+      input: { model: 'stale-model', busy_timeout_ms: 1, text: 'Hello world' },
+      busyTimeoutMs: 1500,
+      signal,
+      onEvent: (event) => events.push(event),
+      onText: (delta) => deltas.push(delta),
+      onAudio: (bytes) => audioFrames.push(Array.from(bytes)),
+      onTiming: (value) => {
+        timing = value
+      },
+    })
+
+    expect(fetchMock.mock.calls[0][0]).toBe('http://studio.test/v1/tasks/stream')
+    expect(fetchMock.mock.calls[0][1]).toMatchObject({ method: 'POST', signal })
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({
+      model: 'tts-demo',
+      busy_timeout_ms: 1500,
+      request: { text: 'Hello world' },
+      stream_format: 'sse',
+    })
+    expect(fetchMock.mock.calls[0][1].headers.get('Accept')).toBe('text/event-stream')
+    expect(events).toHaveLength(4)
+    // partial_text appends; partial_text_snapshot replaces the running text.
+    expect(deltas).toEqual(['Hel', 'world'])
+    expect(streamed.text).toBe('Hello world')
+    expect(audioFrames).toEqual([Array.from(wavBytes)])
+    expect(timing).toEqual({ ttft_ms: 9 })
+    expect(streamed.result).toEqual({ audio, timing: { ttft_ms: 9 } })
+    expect(streamed.audioBase64).toBe(audio)
+  })
+
+  it('returns the last event audio when the done result carries none', async () => {
+    vi.stubGlobal('window', { location: { origin: 'http://studio.test' } })
+    const firstAudio = base64Of(new Uint8Array([1, 2]))
+    const lastAudio = base64Of(new Uint8Array([3, 4]))
+    vi.stubGlobal(
+      'fetch',
+      vi
+        .fn()
+        .mockResolvedValue(
+          sseResponse([
+            `data: {"type":"task.stream.event","event":{"audio":"${firstAudio}"}}\n\n`,
+            `data: {"type":"task.stream.event","event":{"audio":"${lastAudio}"}}\n\n`,
+            'data: {"type":"task.stream.done","result":{"timing":{"wall_ms":12}}}\n\n',
+            'data: [DONE]\n\n',
+          ]),
+        ),
+    )
+
+    const streamed = await streamAudioTask({
+      modelId: 'music-demo',
+      task: 'gen',
+      input: { text: 'lofi' },
+    })
+
+    expect(streamed.events).toHaveLength(2)
+    expect(streamed.result).toEqual({ timing: { wall_ms: 12 } })
+    expect(streamed.audioBase64).toBe(lastAudio)
+  })
+
+  it('ignores unknown or malformed task stream frames', async () => {
+    vi.stubGlobal('window', { location: { origin: 'http://studio.test' } })
+    vi.stubGlobal(
+      'fetch',
+      vi
+        .fn()
+        .mockResolvedValue(
+          sseResponse([
+            'data: {"type":"task.stream.heartbeat","sequence":3}\n\n',
+            'data: not-json\n\n',
+            'data: {"type":"task.stream.event"}\n\n',
+            'data: {"type":"task.stream.event","event":{"future_field":true}}\n\n',
+            'data: {"type":"task.stream.done"}\n\n',
+            'data: [DONE]\n\n',
+          ]),
+        ),
+    )
+
+    const streamed = await streamAudioTask({
+      modelId: 'vad-demo',
+      task: 'vad',
+      input: { audio: '/a.wav' },
+    })
+
+    expect(streamed.events).toEqual([{ future_field: true }])
+    expect(streamed.text).toBe('')
+    expect(streamed.result).toBeNull()
+    expect(streamed.audioBase64).toBe('')
+  })
+
+  it('fails the task stream on an SSE error frame', async () => {
+    vi.stubGlobal('window', { location: { origin: 'http://studio.test' } })
+    vi.stubGlobal(
+      'fetch',
+      vi
+        .fn()
+        .mockResolvedValue(
+          sseResponse([
+            'data: {"type":"error","message":"model is not loaded"}\n\n',
+            'data: [DONE]\n\n',
+          ]),
+        ),
+    )
+
+    await expect(
+      streamAudioTask({ modelId: 'tts-demo', task: 'tts', input: { text: 'hi' } }),
+    ).rejects.toThrow('model is not loaded')
+  })
+
+  it('surfaces the HTTP detail for a rejected task stream', async () => {
+    vi.stubGlobal('window', { location: { origin: 'http://studio.test' } })
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue({
+        ok: false,
+        status: 422,
+        text: async () => JSON.stringify({ detail: 'request.text is required' }),
+      }),
+    )
+
+    await expect(streamAudioTask({ modelId: 'tts-demo', task: 'tts', input: {} })).rejects.toThrow(
+      'request.text is required',
+    )
+  })
+
+  it('accepts a single JSON task body when the engine does not stream', async () => {
+    vi.stubGlobal('window', { location: { origin: 'http://studio.test' } })
+    const audio = base64Of(new Uint8Array([82, 73, 70, 70]))
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      headers: { get: () => 'application/json' },
+      json: async () => ({ audio, timing: { wall_ms: 5 } }),
+    })
+    vi.stubGlobal('fetch', fetchMock)
+    let timing = null
+
+    const streamed = await streamAudioTask({
+      modelId: 'tts-demo',
+      task: 'tts',
+      input: { text: 'hi' },
+      onTiming: (value) => {
+        timing = value
+      },
+    })
+
+    expect(fetchMock.mock.calls[0][0]).toBe('http://studio.test/v1/tasks/stream')
+    expect(streamed.events).toEqual([])
+    expect(streamed.result).toEqual({ audio, timing: { wall_ms: 5 } })
+    expect(streamed.audioBase64).toBe(audio)
+    expect(timing).toEqual({ wall_ms: 5 })
+  })
+
+  it('refuses to stream a task when the contract has no stream operation', async () => {
+    audioContract.value = contractWithoutStream()
+    const fetchMock = vi.fn()
+    vi.stubGlobal('fetch', fetchMock)
+
+    await expect(
+      streamAudioTask({ modelId: 'tts-demo', task: 'tts', input: { text: 'hi' } }),
+    ).rejects.toThrow(/\/v1\/tasks\/stream/)
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+
+  it('refuses to stream when the contract does not declare generic execution', async () => {
+    const payload = audioContractFixture()
+    delete payload.execution
+    audioContract.value = payload
+    const fetchMock = vi.fn()
+    vi.stubGlobal('fetch', fetchMock)
+
+    await expect(
+      streamAudioTask({ modelId: 'tts-demo', task: 'tts', input: { text: 'hi' } }),
+    ).rejects.toThrow(/generic task execution/)
+    expect(fetchMock).not.toHaveBeenCalled()
   })
 
   it('preserves engine input names without inventing conversion aliases', () => {
@@ -457,6 +408,56 @@ describe('useAudioInferenceClient', () => {
       source_audio: '/data/src.wav',
       target_voice: '/data/ref.wav',
     })
+  })
+
+  it('filters the inner request with the contract envelope fields', () => {
+    const envelopeFields = ['busy_timeout_ms', 'model', 'request']
+
+    // Flat input: only the contract's envelope keys are stripped.
+    expect(
+      tasksRunRequestObject(
+        { model: 'stale-model', busy_timeout_ms: 2500, text: 'hello', voice: 'alba' },
+        envelopeFields,
+      ),
+    ).toEqual({ text: 'hello', voice: 'alba' })
+
+    // A nested request object is still unwrapped first, then filtered.
+    expect(
+      tasksRunRequestObject(
+        {
+          model: 'stale-model',
+          busy_timeout_ms: 2500,
+          request: { model: 'inner-model', text: 'hello', temperature: 0.5 },
+        },
+        envelopeFields,
+      ),
+    ).toEqual({ text: 'hello', temperature: 0.5 })
+
+    // The supplied list is authoritative, not merged with the fallback.
+    expect(
+      tasksRunRequestObject(
+        { model: 'stale-model', task: 'kept', busy_timeout_ms: 2500, text: 'hello' },
+        ['model'],
+      ),
+    ).toEqual({ task: 'kept', busy_timeout_ms: 2500, text: 'hello' })
+  })
+
+  it('keeps the literal reserved keys when the contract publishes no envelope fields', () => {
+    const input = {
+      model: 'stale-model',
+      task: 'tts',
+      busy_timeout_ms: 2500,
+      text: 'hello',
+      voice: 'alba',
+    }
+
+    // Omitted, null, and empty metadata all keep the historical fallback list.
+    for (const reservedKeys of [undefined, null, []]) {
+      expect(tasksRunRequestObject(input, reservedKeys)).toEqual({
+        text: 'hello',
+        voice: 'alba',
+      })
+    }
   })
 
   it('decodes base64 WAV task results into playable blobs', async () => {
@@ -502,7 +503,7 @@ describe('useAudioInferenceClient', () => {
     })
   })
 
-  it('accepts a direct blob payload from speech-like callers', () => {
+  it('accepts a direct blob payload from audio task callers', () => {
     const blob = new Blob([new Uint8Array([1, 2])], { type: 'audio/wav' })
     const { clips, meta } = extractAudioClipsFromTaskResult({ blob })
     expect(meta).toBeNull()

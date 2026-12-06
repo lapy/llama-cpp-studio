@@ -111,7 +111,7 @@ def test_request_defaults_validate_discovered_schema(spec_tree, options, message
         task="tts",
         family="future_synth",
         source_path=str(root),
-        config={"speech_defaults": {"options": options}},
+        config={"task_defaults": {"options": options}},
     )
     assert any(message in error for error in errors)
 
@@ -123,7 +123,7 @@ def test_request_defaults_remain_partial_and_preserve_unknown_options(spec_tree)
             task="tts",
             family="future_synth",
             source_path=str(root),
-            config={"speech_defaults": {"options": {"sample": False, "variance": 0, "future": 42}}},
+            config={"task_defaults": {"options": {"sample": False, "variance": 0, "future": 42}}},
         )
         == []
     )
@@ -131,7 +131,7 @@ def test_request_defaults_remain_partial_and_preserve_unknown_options(spec_tree)
 
 def test_request_numeric_strings_follow_schema_not_option_name(spec_tree):
     root, _, _ = spec_tree
-    config = {"speech_defaults": {"options": {"variance": "1.25"}}}
+    config = {"task_defaults": {"options": {"variance": "1.25"}}}
     assert (
         validate_saved_request_defaults(
             task="tts",
@@ -141,7 +141,7 @@ def test_request_numeric_strings_follow_schema_not_option_name(spec_tree):
         )
         == []
     )
-    assert config["speech_defaults"]["options"]["variance"] == 1.25
+    assert config["task_defaults"]["options"]["variance"] == 1.25
 
 
 def test_profile_cache_tracks_specs_ui_and_load_configuration(spec_tree):
@@ -476,7 +476,9 @@ def test_non_speech_route_never_gets_streaming_group(tmp_path):
     assert "streaming" not in {group["id"] for group in groups}
 
 
-def test_stream_default_requires_streaming_model_mode(tmp_path, monkeypatch):
+def test_legacy_speech_stream_default_is_mode_gated_and_task_defaults_are_accepted(
+    tmp_path, monkeypatch
+):
     from backend.audio.model_config import validate_audio_model_config
     from backend.models.config import normalize_model_config
 
@@ -541,6 +543,8 @@ def test_stream_default_requires_streaming_model_mode(tmp_path, monkeypatch):
     with pytest.raises(ValueError, match="mode=streaming"):
         validate_audio_model_config(store, model, config)
 
+    # task_defaults is the only bucket the OpenAPI-derived contract exposes;
+    # it is accepted for a streaming model.
     streaming_config = normalize_model_config(
         {
             "engine": "audio_cpp",
@@ -552,7 +556,7 @@ def test_stream_default_requires_streaming_model_mode(tmp_path, monkeypatch):
                     "backend": "cpu",
                     "config": "main",
                     "weight": "default",
-                    "speech_defaults": {"stream": True, "stream_format": "sse"},
+                    "task_defaults": {"stream": True, "stream_format": "sse"},
                 }
             },
         }

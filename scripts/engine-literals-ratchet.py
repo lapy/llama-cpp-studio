@@ -29,7 +29,9 @@ ROOT = Path(__file__).resolve().parent.parent
 # area requires editing this table (an explicit, reviewed diff), which is the
 # plan's "architecture check against engine-ID dispatch outside definitions".
 AREA_CAPS: Dict[str, int] = {
-    "backend/": 11,
+    # 2026-12-06: 11 -> 5. The venv compatibility modules, the llama-named
+    # route mount and the audio router mount are gone; engines are generic-only.
+    "backend/": 5,
     "backend/audio/": 2,
     "backend/model_catalog/": 5,
     "backend/models/": 10,
@@ -45,22 +47,33 @@ AREA_CAPS: Dict[str, int] = {
     # supplies only the URL prefix through the definition-derived router.
     # 2026-11-21: 91 -> 90. Audio version-row serialization moved to
     # routes/audio_cpp_versions.py, which takes the engine id as a parameter.
-    "backend/routes/": 90,
+    # 2026-12-06: 90 -> 8. Every per-engine compatibility module, the
+    # llama-named router and the audio router are gone; the two implementation
+    # libraries moved into their domain packages, leaving routes engine-neutral.
+    "backend/routes/": 8,
     "backend/services/": 7,
-    "frontend/e2e/": 21,
+    # 2026-12-06: 22 -> 24. The browser fixture serves the migrated venv,
+    # release-only and native engines so their generic dialog variants are
+    # exercised end to end. Test fixture only; no production dispatch.
+    "frontend/e2e/": 24,
     # 2026-11-15: new test-only contract fixtures reference three engine ids
     # in UI shape descriptors; no production dispatch was added.
-    "frontend/src/api/": 3,
+    # 2026-12-06: 3 -> 1. The retired llama-named paths left the API tests.
+    "frontend/src/api/": 1,
     # 2026-11-15: 72 -> 73. The extracted launch-settings test pins one
     # engine id; the view itself shed the same literals.
     # 2026-11-15: 73 -> 69. Extracting FirstModelPanel moved the first-run
     # empty state out of ModelLibrary and removed four engine-ID literal sites.
-    "frontend/src/components/": 68,
+    # 2026-12-06: 68 -> 53. Deleting the retired installer panel and the five
+    # migrated engines' pinned-card presentation branches removed its literals.
+    "frontend/src/components/": 53,
     # 2026-11-15: 58 -> 59. Prettier split one line in
     # engineReadiness.test.js, putting a second id literal on its own line.
     # 2026-11-21: 59 -> 58. The audio workspace/contract composables now derive
     # the audio engine id from engines/registry.js instead of restating it.
-    "frontend/src/composables/": 58,
+    # 2026-12-06: 58 -> 53. Native build UI extraction and the generic routes
+    # removed the remaining per-engine literal call sites.
+    "frontend/src/composables/": 53,
     # R95 raised this 42 -> 44: the frontend descriptors now declare the
     # build-options catalog endpoint (one per catalog-bearing engine) instead of
     # the views branching on engine ids — reviewed diff.
@@ -73,14 +86,26 @@ AREA_CAPS: Dict[str, int] = {
     # 2026-11-11: 68 -> 69. The third SM70 fork joined as one descriptor reusing
     # the SM70 panel variant — one identity site; its versionsKey/managerKey
     # derive from the id.
-    "frontend/src/engines/": 68,
+    # 2026-12-06: 68 -> 65. The version-identity fallback reads the declared
+    # untagged owner and the build-options paths moved to engine-scoped URLs.
+    # 65 -> 67 reviewed: the audio descriptor declares its engine-scoped
+    # build-options/cancel and audio-extension paths (legacy prefix retired).
+    "frontend/src/engines/": 67,
     # 2026-11-15: 323 -> 325. CUDA activation adds one reviewed API endpoint
     # call site in engines.js; the ratchet's token set matches the shared
     # versions URL prefix for two engine ids.
     # 2026-11-15: 325 -> 327. Installer-cache cleanup adds one more reviewed
     # versions-URL call site in engines.js (counted for both engine ids).
-    "frontend/src/stores/": 327,
-    "frontend/src/test-fixtures/": 43,
+    # 2026-12-06: 327 -> 324. The LMDeploy legacy-path assertion moved to an
+    # engine that still has a compatibility prefix, and native UI helpers left
+    # the view for the generic panel/composable.
+    # 2026-12-06: 324 -> 258. Version/CUDA/build-options/scan moved to
+    # engine-scoped and canonical routes; the audio build/status helpers and the
+    # last llama-named fallbacks left the store.
+    "frontend/src/stores/": 258,
+    # 2026-12-06: 43 -> 38. CUDA cancel and metadata-less build cancel moved
+    # to canonical/generic routes.
+    "frontend/src/test-fixtures/": 38,
     # R90 raised this 6 -> 7: the audio-package predicate now lives once in
     # frontend/src/utils/audioModel.js (four duplicated checks across views and
     # components were removed); the one marker constant is the reviewed diff.
@@ -96,13 +121,18 @@ AREA_CAPS: Dict[str, int] = {
     # 2026-11-21: 261 -> 237. The audio workspace/tests import the registry's
     # audio engine id and contract path/schema constants instead of restating
     # them (24 literal sites removed, no UI control flow added).
-    "frontend/src/views/": 237,
+    # 2026-12-06: 237 -> 60. All bespoke engine dialogs/state are deleted from
+    # EnginesView; curated audio packages and missing-config defaults infer
+    # their engines from the descriptor registry instead of literals.
+    "frontend/src/views/": 60,
     # Every engine conversion tightened this as recipes/constants moved out of
     # the exporter into authoritative definitions; deleting the exporter after
     # the final conversion took it to 40.
     # The build-default exporter now reads both catalogs through
     # backend/engines/build_defaults.py, so its own engine-id literal is gone: 40 -> 39.
-    "scripts/": 39,
+    # 39 -> 41 reviewed: the module-size/coverage floors name the moved
+    # llama-family service path (domain package, not a route).
+    "scripts/": 41,
 }
 
 

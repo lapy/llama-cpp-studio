@@ -6,7 +6,7 @@ import {
 } from '@/engines/audioParamValues'
 import {
   audioContract,
-  audioOperationForTask,
+  audioExecutionPolicy,
   audioTaskBodyShape,
   audioTaskDefaultsKey,
   audioTaskEndpoint,
@@ -494,8 +494,7 @@ export function useAudioModelConfig(config, paramRegistry, enginesStore, stableM
 
   // Per-model composition rides the param-registry payload; the shared
   // contract fills the gap while a scan is still pending.
-  const requestPolicy = computed(() => paramRegistry.value?.request_policy || null)
-
+  const requestPolicy = computed(() => audioExecutionPolicy(paramRegistry.value?.request_policy))
   const requestDefaultsKey = computed(
     () =>
       paramRegistry.value?.request_defaults_key ||
@@ -505,23 +504,12 @@ export function useAudioModelConfig(config, paramRegistry, enginesStore, stableM
   const requestOperationId = computed(() => requestPolicy.value?.operation_id || null)
 
   const apiEndpoint = computed(
-    () =>
-      paramRegistry.value?.api_endpoint ||
-      requestPolicy.value?.api_endpoint ||
-      audioTaskEndpoint(paramRegistry.value?.policy_task || config.value?.task),
+    () => requestPolicy.value?.api_endpoint || audioTaskEndpoint(paramRegistry.value?.policy_task),
   )
 
-  const requestBodyShape = computed(() => {
-    if (requestPolicy.value?.body_shape) return requestPolicy.value.body_shape
-    // Label the payload-provided endpoint via contract operations, then via
-    // the Studio-owned defaults bucket. No task/family string heuristics.
-    const endpoint = apiEndpoint.value
-    const byPath = (audioContract.value.operations || []).find((op) => op.studio_path === endpoint)
-    if (byPath?.body_shape) return byPath.body_shape
-    if (requestDefaultsKey.value === 'speech_defaults') return 'openai-json'
-    if (requestDefaultsKey.value === 'transcription_defaults') return 'multipart-form'
-    return audioTaskBodyShape(paramRegistry.value?.policy_task || config.value?.task)
-  })
+  const requestBodyShape = computed(
+    () => requestPolicy.value?.body_shape || audioTaskBodyShape(paramRegistry.value?.policy_task),
+  )
 
   const apiExampleHint = computed(() => paramRegistry.value?.api_example_hint || '')
 
@@ -534,24 +522,10 @@ export function useAudioModelConfig(config, paramRegistry, enginesStore, stableM
     }),
   )
 
-  const requestDefaultsSectionTitle = computed(() => {
-    const key = requestDefaultsKey.value
-    if (key === 'speech_defaults') return 'Speech synthesis defaults'
-    if (key === 'transcription_defaults') return 'Transcription defaults'
-    return 'Task request defaults'
-  })
+  const requestDefaultsSectionTitle = computed(() => 'Task request defaults')
 
-  // Display kind straight from the contract operation id (no endpoint matching).
-  const audioTaskKind = computed(() => {
-    const opId = requestOperationId.value
-    if (opId === 'speech') return 'tts'
-    if (opId === 'transcriptions' || opId === 'transcriptions_details') return 'asr'
-    if (opId) return 'task'
-    const key = requestDefaultsKey.value
-    if (key === 'speech_defaults') return 'tts'
-    if (key === 'transcription_defaults') return 'asr'
-    return 'task'
-  })
+  // Generic execution has one task surface: there is no speech/ASR variant.
+  const audioTaskKind = computed(() => 'task')
 
   const taskKindMeta = computed(() => {
     const kind = audioTaskKind.value
@@ -597,18 +571,6 @@ export function useAudioModelConfig(config, paramRegistry, enginesStore, stableM
 
   const defaultsApplyHint = computed(() => {
     const endpoint = apiEndpoint.value
-    if (audioTaskKind.value === 'asr') {
-      return (
-        `Saved transcription defaults are filled into ${endpoint} requests when you Apply. ` +
-        'Audio file paths are still sent per request.'
-      )
-    }
-    if (audioTaskKind.value === 'tts') {
-      return (
-        `Saved speech defaults are filled into ${endpoint} requests when you Apply. ` +
-        'Voice presets are stored with the model instead.'
-      )
-    }
     return (
       `Saved request defaults are filled into ${endpoint} requests when you Apply. ` +
       'Some inputs remain per-request only.'
@@ -624,10 +586,7 @@ export function useAudioModelConfig(config, paramRegistry, enginesStore, stableM
 
   const supportsVoicePresets = computed(() => {
     if (!isProfiledAudioModel.value) return false
-    if (typeof paramRegistry.value?.supports_voice_presets === 'boolean') {
-      return paramRegistry.value.supports_voice_presets
-    }
-    return requestDefaultsKey.value === 'speech_defaults'
+    return paramRegistry.value?.supports_voice_presets === true
   })
 
   const requiresSessionVoice = computed(() => Boolean(taskProfile.value?.requires_session_voice))
@@ -648,12 +607,14 @@ export function useAudioModelConfig(config, paramRegistry, enginesStore, stableM
     } else if (presetHasVoice(defaultPreset)) {
       return true
     }
-    const speech =
-      cfg.speech_defaults && typeof cfg.speech_defaults === 'object' ? cfg.speech_defaults : {}
+    const defaults =
+      cfg[requestDefaultsKey.value] && typeof cfg[requestDefaultsKey.value] === 'object'
+        ? cfg[requestDefaultsKey.value]
+        : {}
     return Boolean(
-      String(speech.voice || '').trim() ||
-      String(speech.voice_id || '').trim() ||
-      String(speech.voice_ref || '').trim(),
+      String(defaults.voice || '').trim() ||
+      String(defaults.voice_id || '').trim() ||
+      String(defaults.voice_ref || '').trim(),
     )
   })
 
@@ -1256,83 +1217,35 @@ export function useAudioModelConfig(config, paramRegistry, enginesStore, stableM
   const requestApiExample = computed(() => {
     const modelId = config.value?.model_alias || stableModelId?.value || 'your-model-id'
     const endpoint = apiEndpoint.value
-    const shape = requestBodyShape.value
-    const operationId =
-      requestOperationId.value ||
-      audioOperationForTask(paramRegistry.value?.policy_task || config.value?.task)?.id
     const defaultsKey = requestDefaultsKey.value
     const defaults = config.value?.[defaultsKey]
     const body = { model: modelId }
 
-    if (shape === 'tasks-run') {
-      // Studio proxy generic route → audio.cpp {"model","request":{...}}
-      const request = {
-        text: 'Example prompt text.',
-        audio: '/path/to/input.wav',
-      }
-      if (defaults && typeof defaults === 'object') {
-        for (const [key, value] of Object.entries(defaults)) {
-          if (key === 'options') continue
-          if (value != null && value !== '') request[key] = value
-        }
-        if (
-          defaults.options &&
-          typeof defaults.options === 'object' &&
-          Object.keys(defaults.options).length
-        ) {
-          request.options = { ...defaults.options }
-        }
-      }
-      body.request = request
-    } else if (shape === 'multipart-form') {
-      body.audio = '/path/to/speech.wav'
-    } else {
-      body.input = 'Hello from audio.cpp.'
+    // Studio proxy generic route → audio.cpp {"model","request":{...}}
+    const request = {
+      text: 'Example prompt text.',
+      audio: '/path/to/input.wav',
     }
-
-    if (defaults && typeof defaults === 'object' && shape !== 'tasks-run') {
+    if (defaults && typeof defaults === 'object') {
       for (const [key, value] of Object.entries(defaults)) {
         if (key === 'options') continue
-        if (key === 'prompt' && shape === 'multipart-form') continue
-        if (value != null && value !== '') body[key] = value
-      }
-      if (defaults.prompt && shape === 'multipart-form') {
-        body.options = { ...(body.options || {}), text: defaults.prompt }
+        if (value != null && value !== '') request[key] = value
       }
       if (
         defaults.options &&
         typeof defaults.options === 'object' &&
         Object.keys(defaults.options).length
       ) {
-        body.options = { ...(body.options || {}), ...defaults.options }
+        request.options = { ...defaults.options }
       }
     }
-
-    // Operation id when the payload carries it; the Studio defaults bucket is
-    // the equivalent signal for payload-only renders.
-    const isSpeech = operationId ? operationId === 'speech' : defaultsKey === 'speech_defaults'
-    if (isSpeech) {
-      const defaultPreset = config.value?.default_voice_preset
-      if (typeof defaultPreset === 'string' && defaultPreset && !body.voice) {
-        body.voice = defaultPreset
-      }
-    }
+    body.request = request
 
     const lines = [
       `curl http://localhost:2000${endpoint} \\`,
       "  -H 'Content-Type: application/json' \\",
+      "  -d '" + JSON.stringify(body, null, 2).replace(/'/g, "'\\''") + "'",
     ]
-    if (isSpeech) {
-      lines.push('  -o speech.wav \\')
-    }
-    lines.push("  -d '" + JSON.stringify(body, null, 2).replace(/'/g, "'\\''") + "'")
-    if (shape === 'multipart-form') {
-      lines.push('')
-      lines.push('# Multipart (OpenAI-compatible upload):')
-      lines.push(`curl http://localhost:2000${endpoint} \\`)
-      lines.push(`  -F "model=${modelId}" \\`)
-      lines.push('  -F "file=@speech.wav"')
-    }
     return lines.join('\n')
   })
 

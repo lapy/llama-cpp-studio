@@ -220,6 +220,15 @@ def build() -> str:
         "| --- | --- | --- | --- | --- | --- | --- |",
     ]
     rows_written = 0
+    if not modules:
+        lines.extend(
+            [
+                "",
+                "**No legacy per-engine route modules remain.** Every engine is",
+                "served by `/api/engines/{engine_id}` only; this table is kept as a",
+                "guard so a new compatibility prefix has to appear here explicitly.",
+            ]
+        )
     for module_name, mounts in modules.items():
         for mount in mounts:
             prefix = mount["prefix"]

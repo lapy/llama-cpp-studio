@@ -443,7 +443,7 @@ def test_confirmed_retirement_drops_the_generation_and_allows_deletion(tmp_path,
     store.publish("model-a", referenced["revision"])
     store.stage("model-a", kept)
     store.publish("model-a", kept["revision"])
-    from backend.routes.llama_versions import _launch_hold_refusal, _retire_launch_hold
+    from backend.engines.llama_cpp.build_service import _launch_hold_refusal, _retire_launch_hold
 
     refusal = _launch_hold_refusal(str(binary.parent), confirmed=False)
     assert refusal["code"] == "RETAINED_LAUNCH_REFERENCE"
@@ -500,7 +500,7 @@ def test_running_launch_reference_is_not_retired(tmp_path, monkeypatch):
         pid=os.getpid(),
         start_ticks=_ticks(os.getpid()),
     )
-    from backend.routes.llama_versions import VersionDeletionRejected, _retire_launch_hold
+    from backend.engines.llama_cpp.build_service import VersionDeletionRejected, _retire_launch_hold
 
     with pytest.raises(VersionDeletionRejected, match="Stop model-a"):
         _retire_launch_hold(str(binary.parent), confirmed=True)

@@ -8,6 +8,7 @@ capabilities. Anything else builds that release tag from source.
 from __future__ import annotations
 
 import hashlib
+import json
 import os
 import platform
 import re
@@ -15,9 +16,10 @@ import shutil
 import subprocess
 import sys
 import tarfile
+import tempfile
 from dataclasses import dataclass
 from typing import Any, Dict, Iterable, List, Optional, Sequence, Tuple
-from urllib.parse import urlparse
+from urllib.parse import quote, urlparse
 
 import httpx
 
@@ -27,6 +29,25 @@ logger = get_logger(__name__)
 
 RELEASES_API = "https://api.github.com/repos/0xShug0/audio.cpp/releases"
 GITHUB_ACCEPT = "application/vnd.github+json"
+
+#: A release archive ships the binaries but not the source-only OpenAPI
+#: document (``app/server/server_contract.json``), so a prebuilt install writes
+#: the release tag's copy here and the post-install scan discovers it exactly
+#: like a source checkout's file.
+RELEASE_CONTRACT_FILENAME = "server_contract.json"
+
+_RELEASE_CONTRACT_SOURCE_PATH = "app/server/server_contract.json"
+_RELEASE_CONTRACT_TIMEOUT_SECONDS = 10
+
+#: GitHub clone URL forms accepted for contract acquisition: ``https://``,
+#: scp-like ``git@github.com:owner/repo``, and ``ssh://git@``. Other hosts are
+#: unparseable for this purpose (no GitHub API/raw endpoint), so they skip the
+#: fetch instead of guessing a URL.
+_GITHUB_REPOSITORY = re.compile(
+    r"^(?:(?:https?|ssh)://)?(?:git@)?(?:www\.)?github\.com[/:]"
+    r"(?P<owner>[^/]+)/(?P<repo>[^/#?]+?)(?:\.git)?/?(?:[?#].*)?$",
+    re.IGNORECASE,
+)
 
 # The Ubuntu CUDA 12.8 "colab" archive is built with these architectures.
 _KNOWN_CUDA_ARCHITECTURES = {
@@ -542,6 +563,133 @@ async def choose_release_prebuilt(tag: str) -> Tuple[Optional[PrebuiltPlan], str
     if plan is None:
         return None, prebuilt_skip_reason(assets, host)
     return plan, ""
+
+
+def _github_repository_slug(repository_url: str) -> Optional[Tuple[str, str]]:
+    """Return ``(owner, repo)`` for a GitHub clone URL, else ``None``.
+
+    An empty URL means the default upstream (``AUDIO_CPP_REPOSITORY``). A
+    non-GitHub or malformed URL returns ``None`` so the caller skips the fetch
+    instead of guessing a location the default branch cannot serve.
+    """
+    value = str(repository_url or "").strip()
+    if not value:
+        from backend.engines.audio_cpp.manager import AUDIO_CPP_REPOSITORY
+
+        value = str(AUDIO_CPP_REPOSITORY or "").strip()
+    match = _GITHUB_REPOSITORY.match(value)
+    if not match:
+        return None
+    owner = match.group("owner").strip()
+    repo = match.group("repo").strip()
+    if not owner or not repo:
+        return None
+    return owner, repo
+
+
+def _is_release_server_contract(payload: Any) -> bool:
+    """Whether *payload* is a usable OpenAPI document for the scan.
+
+    The same usability rule the discovery adapter applies: a mapping with a
+    non-empty ``openapi`` version string and a non-empty ``paths`` mapping.
+    Anything else would be written and then ignored (or misread) by the scan,
+    so it is rejected before the install dir is touched.
+    """
+    if not isinstance(payload, dict):
+        return False
+    openapi = payload.get("openapi")
+    paths = payload.get("paths")
+    return (
+        isinstance(openapi, str)
+        and bool(openapi.strip())
+        and isinstance(paths, dict)
+        and bool(paths)
+    )
+
+
+def _write_release_server_contract(install_dir: str, payload: Dict[str, Any]) -> str:
+    """Write *payload* to ``<install_dir>/server_contract.json`` atomically.
+
+    The scan may run concurrently with (or immediately after) this write, so a
+    reader must see either the old file or the complete new one: write a temp
+    file in the same directory, flush it, then ``os.replace`` it.
+    """
+    os.makedirs(install_dir, exist_ok=True)
+    destination = os.path.join(install_dir, RELEASE_CONTRACT_FILENAME)
+    file_descriptor, temp_path = tempfile.mkstemp(
+        prefix=".server_contract.", suffix=".tmp", dir=install_dir
+    )
+    try:
+        with os.fdopen(file_descriptor, "w", encoding="utf-8") as handle:
+            json.dump(payload, handle, ensure_ascii=False)
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.replace(temp_path, destination)
+    except BaseException:
+        try:
+            os.remove(temp_path)
+        except OSError:
+            pass
+        raise
+    return destination
+
+
+async def fetch_release_server_contract(
+    repository_url: str, source_ref: str, install_dir: str
+) -> str | None:
+    """Fetch the OpenAPI contract for one release tag into *install_dir*.
+
+    audio.cpp publishes the document in the source tree
+    (``app/server/server_contract.json``) but not inside the release archives,
+    so a prebuilt install asks GitHub's raw endpoint for the *exact* tag before
+    the recipe's scan runs. The scan then finds ``server_contract.json`` in the
+    install dir and composes the same contract (including generic execution)
+    that a source checkout of that tag provides.
+
+    Best-effort by contract: an unsupported remote, an empty ref, a non-200
+    response, a timeout, malformed JSON, an unusable document, or a filesystem
+    error logs at debug and returns ``None``. It never raises (cancellation
+    still propagates), never retries, and never issues more than one request.
+    """
+    ref = str(source_ref or "").strip()
+    target_dir = str(install_dir or "").strip()
+    if not ref or not target_dir:
+        logger.debug("audio.cpp release contract skipped (ref=%r, install_dir=%r)", ref, target_dir)
+        return None
+    try:
+        slug = _github_repository_slug(repository_url)
+        if slug is None:
+            logger.debug(
+                "audio.cpp release contract skipped: no GitHub repository in %r", repository_url
+            )
+            return None
+        owner, repo = slug
+        url = (
+            f"https://raw.githubusercontent.com/{owner}/{repo}/"
+            f"{quote(ref, safe='')}/{_RELEASE_CONTRACT_SOURCE_PATH}"
+        )
+        async with httpx.AsyncClient(
+            timeout=_RELEASE_CONTRACT_TIMEOUT_SECONDS, follow_redirects=True
+        ) as client:
+            response = await client.get(url, headers=_headers())
+            if response.status_code != 200:
+                logger.debug(
+                    "audio.cpp release contract unavailable for %s (HTTP %s)",
+                    ref,
+                    response.status_code,
+                )
+                return None
+            payload = response.json()
+        if not _is_release_server_contract(payload):
+            logger.debug("audio.cpp release contract for %s is not a usable OpenAPI document", ref)
+            return None
+        path = _write_release_server_contract(target_dir, payload)
+    except Exception as exc:
+        # Never fail an install over an optional discovery artifact.
+        logger.debug("audio.cpp release contract fetch failed for %s: %s", ref, exc)
+        return None
+    logger.debug("Stored audio.cpp release contract for %s at %s", ref, path)
+    return path
 
 
 def _safe_extract_tar(archive: tarfile.TarFile, dest: str) -> None:

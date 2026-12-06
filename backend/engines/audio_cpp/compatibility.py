@@ -1,20 +1,23 @@
-"""audio.cpp engine-version compatibility ceiling.
+"""audio.cpp engine-version compatibility floor and ceiling.
 
-Studio can install and run audio.cpp releases newer than the newest one its
-integration surface was validated against, but it must not imply that newer
-surface is supported. This module maps a Studio version label (``v0.9.5``,
-``release-0.9.4``, ``0.9.3``, a source build of a branch or commit, ...) to one
-of three states:
+Studio requires every audio.cpp version it runs to publish an OpenAPI 3.1
+contract with a usable ``POST /v1/tasks/run``. The first release line that ships
+that document is ``0.9.8``, so it is both the advertised minimum and the
+currently validated release: earlier engines cannot scan or activate at all, and
+newer releases remain outside the validated set until they are exercised.
 
-* ``supported`` - a release within the validated range;
+This module maps a Studio version label (``v0.9.8``, ``release-0.9.8``,
+``0.9.8``, a source build of a branch or commit, ...) to one of three states:
+
+* ``supported`` - a release within the validated range (``0.9.8``);
 * ``unsupported`` - a release outside it (newer than the ceiling, or older than
-  the minimum build Studio can activate);
+  the OpenAPI-capable minimum);
 * ``unknown`` - not a release spelling (branch, commit, local build), so Studio
   makes no claim either way.
 
-Nothing here blocks an install or an activation. The backend reports the
-ceiling; the UI and docs decide how loudly to say it. The durable matrix lives
-in ``docs/audio-cpp-compatibility.md``.
+The classification is advisory. It never re-enables a version the OpenAPI
+contract seam rejects; the durable matrix lives in
+``docs/audio-cpp-compatibility.md``.
 """
 
 from __future__ import annotations
@@ -22,18 +25,14 @@ from __future__ import annotations
 import re
 from typing import Any, Dict, Optional, Tuple
 
-# The newest upstream release whose Linux prebuilt and loader/inspect surface
-# were actually exercised against Studio. v0.9.5 was validated end-to-end on a
-# source build and its Linux prebuilt was exercised on the Ubuntu 26.04 image
-# (glibc 2.43); v0.9.4 remains inside that range. Release 0.9.6 and later stay
-# outside the validated set until they are exercised the same way.
-VALIDATED_ENGINE_VERSION = "0.9.5"
+# The first upstream release line that ships the OpenAPI 3.1 document
+# (``app/server/server_contract.json``) with ``POST /v1/tasks/run``. It is both
+# the minimum build Studio can activate and the currently validated release.
+VALIDATED_ENGINE_VERSION = "0.9.8"
 
-# Studio activation hard-requires ``--list-loaders --json``
-# (``activation.assert_activation_supported``), which upstream added in 0.9.1.
-# Older releases cannot activate at all, so they are reported unsupported
-# rather than "below the ceiling".
-MINIMUM_ENGINE_VERSION = "0.9.1"
+# Earlier releases cannot scan or activate: they publish no OpenAPI contract and
+# there is no v0/custom fallback.
+MINIMUM_ENGINE_VERSION = "0.9.8"
 
 # Release spellings upstream/Studio use: ``v0.9.5``, ``release-0.9.4``,
 # ``0.9.3``, with an optional ``-cuda``/``+local`` build suffix. A bare
@@ -47,8 +46,8 @@ _RELEASE_VERSION_RE = re.compile(
 def parse_engine_version(value: Any) -> Optional[str]:
     """Return the canonical ``major.minor.patch`` release for *value*.
 
-    ``v0.9.5``, ``release-0.9.4``, ``0.9.3``, ``v0.9.5-cuda`` and
-    ``release-0.9.4+local`` all parse. A bare commit, a branch, a source-build
+    ``v0.9.8``, ``release-0.9.8``, ``0.9.8``, ``v0.9.8-cuda`` and
+    ``release-0.9.8+local`` all parse. A bare commit, a branch, a source-build
     label (``source-main-...``), or anything else returns ``None`` - the caller
     must not infer compatibility from it.
     """
@@ -95,7 +94,8 @@ def engine_compatibility(version: Any) -> Dict[str, Any]:
             False,
             "unsupported",
             f"audio.cpp {parsed} is newer than the newest validated release ({validated}); "
-            "runs unblocked, but its surface has not been validated by Studio.",
+            "it must still publish the OpenAPI 3.1 contract, but its surface has not "
+            "been validated by Studio.",
         )
     if number < _version_tuple(MINIMUM_ENGINE_VERSION):
         return _result(
@@ -103,16 +103,16 @@ def engine_compatibility(version: Any) -> Dict[str, Any]:
             validated,
             False,
             "unsupported",
-            f"audio.cpp {parsed} predates the minimum build Studio can activate "
-            f"({MINIMUM_ENGINE_VERSION}, structured loader JSON).",
+            f"audio.cpp {parsed} predates the minimum OpenAPI-capable release Studio "
+            f"can activate ({MINIMUM_ENGINE_VERSION}, OpenAPI 3.1 POST /v1/tasks/run).",
         )
-    return _result(
-        parsed,
-        validated,
-        True,
-        "supported",
-        f"audio.cpp {parsed} is within the validated range ({MINIMUM_ENGINE_VERSION}-{validated}).",
+    note = (
+        f"audio.cpp {parsed} is the validated OpenAPI-capable release ({MINIMUM_ENGINE_VERSION})."
+        if MINIMUM_ENGINE_VERSION == validated
+        else f"audio.cpp {parsed} is within the validated range "
+        f"({MINIMUM_ENGINE_VERSION}-{validated})."
     )
+    return _result(parsed, validated, True, "supported", note)
 
 
 def compatibility_fields(version: Any) -> Dict[str, Any]:

@@ -15,32 +15,28 @@ from contextlib import asynccontextmanager
 import asyncio
 
 from backend.data_store import get_store
-from backend.engines.audio_cpp.identity import audio_engine_ids
 from backend.routes import (
-    audio_cpp_versions,
     audio_openai_proxy,
     config_backup,
     config_history,
     benchmarks,
+    cuda,
     engines,
+    engine_audio_extensions,
     engine_lifecycle,
+    engine_version_store,
     model_catalog,
     model_config_templates,
     models,
-    llama_versions,
     metrics,
     status,
     gpu_info,
-    lmdeploy_versions,
-    onecat_vllm_versions,
-    sglang_versions,
-    unsloth_llama_versions,
-    vllm_versions,
     runtime,
     inference_keys,
     proxy_admin,
     storage,
 )
+from backend.engines.audio_cpp import service as audio_cpp_service
 from backend.models.hub import set_huggingface_token
 from backend.logging_config import describe_error, get_logger, log_api_error, setup_logging
 from backend.operations.action_recovery import ActionAdmissionError
@@ -166,17 +162,20 @@ async def lifespan(app: FastAPI):
 
     verify_engine_definitions()
 
-    # YAML campaign S3: authoritative (YAML-only) engines get their generic
-    # lifecycle from their definition's lifecycle section (empty in the
-    # shipped tree until a YAML-onboarded engine is added).
+    # Definition-driven lifecycle: every engine with a ``lifecycle`` section
+    # has a generic lifecycle record and install-settings defaults. The
+    # module-level registration (bottom of this file) already created them, so
+    # this pass normally only re-registers the declared settings defaults.
     from backend.routes.engine_versions import register_definition_lifecycles
 
     onboarded = register_definition_lifecycles()
     if onboarded:
         logger.info("Registered YAML-onboarded engines: %s", ", ".join(onboarded))
-        # R75: the registration added engines (and their declared data_dirs)
-        # after the initial directory pass — idempotently create those too.
-        ensure_data_directories()
+    # R75: definition verification adds the authoritative engines to the
+    # registry after the initial directory pass, and registration may add more;
+    # the declared data_dirs of those engines still belong at startup. The
+    # pass is idempotent, so it runs after both gates on every startup.
+    ensure_data_directories()
 
     from backend.services.model_metadata import warm_gpu_list_cache
 
@@ -338,12 +337,12 @@ class AudioEngineExtensionContextMiddleware:
         if scope.get("type") != "http":
             await self.app(scope, receive, send)
             return
-        engine_id = audio_cpp_versions.engine_for_path(str(scope.get("path") or ""))
-        token = audio_cpp_versions.set_engine_context(engine_id)
+        engine_id = audio_cpp_service.engine_for_path(str(scope.get("path") or ""))
+        token = audio_cpp_service.set_engine_context(engine_id)
         try:
             await self.app(scope, receive, send)
         finally:
-            audio_cpp_versions.reset_engine_context(token)
+            audio_cpp_service.reset_engine_context(token)
 
 
 app.add_middleware(AudioEngineExtensionContextMiddleware)
@@ -475,13 +474,11 @@ async def redirect_collection_trailing_slash(request: Request, call_next):
 # Include routers
 app.include_router(engines.router, prefix="/api/engines", tags=["engines"])
 app.include_router(engine_lifecycle.router, prefix="/api/engines", tags=["engine-lifecycle"])
-
-for _audio_engine_id in audio_engine_ids():
-    app.include_router(
-        audio_cpp_versions.router,
-        prefix=f"/api/{audio_cpp_versions.segment_for_engine(_audio_engine_id)}",
-        tags=["audio.cpp"],
-    )
+app.include_router(
+    engine_audio_extensions.router,
+    prefix="/api/engines",
+    tags=["engine-extensions"],
+)
 app.include_router(
     model_catalog.router,
     prefix="/api/model-catalog",
@@ -493,18 +490,18 @@ app.include_router(
     prefix="/api/model-config-templates",
     tags=["model-config-templates"],
 )
-app.include_router(llama_versions.router, prefix="/api/llama-versions", tags=["llama-versions"])
+app.include_router(
+    engine_version_store.router,
+    prefix="/api/engine-versions",
+    tags=["engine-versions"],
+)
+app.include_router(cuda.router, prefix="/api/cuda", tags=["cuda"])
 app.include_router(status.router, prefix="/api", tags=["status"])
 app.include_router(metrics.router, prefix="/api", tags=["observability"])
 app.include_router(config_backup.router, prefix="/api", tags=["config-backup"])
 app.include_router(config_history.router, prefix="/api", tags=["config-history"])
 app.include_router(benchmarks.router, prefix="/api", tags=["benchmarks"])
 app.include_router(gpu_info.router, prefix="/api", tags=["gpu"])
-app.include_router(lmdeploy_versions.router, prefix="/api", tags=["lmdeploy"])
-app.include_router(onecat_vllm_versions.router, prefix="/api", tags=["1cat-vllm"])
-app.include_router(vllm_versions.router, prefix="/api", tags=["vllm"])
-app.include_router(sglang_versions.router, prefix="/api", tags=["sglang"])
-app.include_router(unsloth_llama_versions.router, prefix="/api", tags=["unsloth-llama"])
 app.include_router(runtime.router, prefix="/api/runtime", tags=["runtime"])
 app.include_router(runtime.compatibility_router, prefix="/api", tags=["runtime"])
 app.include_router(
@@ -664,6 +661,25 @@ if os.path.exists("frontend/dist"):
 </html>""",
             headers={"Cache-Control": "no-cache"},
         )
+
+
+# Python-venv engines register their definition-derived lifecycle at import,
+# exactly as their deleted compatibility modules used to. The app lifespan
+# repeats this idempotently (it also refreshes declared settings defaults);
+# TestClient does not enter the lifespan, so without this every venv engine
+# would answer 404 on /api/engines/{id} in tests.
+from backend.routes.engine_versions import register_definition_lifecycles
+
+register_definition_lifecycles()
+
+# Audio's implementation library is not mounted at a legacy prefix any more;
+# register the matching generic ``/api/engines/{id}`` lifecycle record here so
+# importing the app (TestClient) sees it without entering the lifespan. The
+# contract/community-voice extensions are mounted above as an engine-scoped
+# router. Idempotent, and skipped entirely when AUDIO_CPP_ENABLED is off.
+from backend.engines.audio_cpp.generic_lifecycle import register_audio_lifecycle
+
+register_audio_lifecycle()
 
 
 if __name__ == "__main__":
