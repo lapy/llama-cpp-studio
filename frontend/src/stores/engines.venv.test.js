@@ -123,7 +123,7 @@ describe('engines/registry', () => {
   it('keeps the legacy prefix segments as the rollback path', () => {
     expect(legacyVenvApiPath('sglang_v100', 'status')).toBe('/api/sglang-v100/status')
     expect(legacyVenvApiPath('1cat_vllm', 'install')).toBe('/api/1cat-vllm/install')
-    expect(legacyVenvApiPath('lmdeploy', 'check-updates')).toBe('/api/lmdeploy/check-updates')
+    expect(legacyVenvApiPath('sglang_sxm2', 'status')).toBe('/api/sglang-sxm2/status')
     expect(legacyVenvApiPath('vllm', 'status')).toBe('/api/vllm/status')
     expect(legacyVenvApiPath('sglang', 'cancel')).toBe('/api/sglang/cancel')
   })
@@ -192,7 +192,7 @@ describe('engines/registry', () => {
     expect([...CMAKE_ENGINE_IDS].sort()).toEqual(['audio_cpp', 'ik_llama', 'llama_cpp'].sort())
     // repoSource — the repository_source display names (second identity
     // system) now owned by the registry, incl. the llama.cpp untagged-row
-    // fallback that partitions GET /api/llama-versions
+    // fallback that partitions GET /api/engine-versions
     expect(
       Object.fromEntries(Object.entries(ENGINE_DESCRIPTORS).map(([id, d]) => [id, d.repoSource])),
     ).toEqual({
@@ -262,25 +262,33 @@ describe('version status refresh fan-out (activate/delete)', () => {
     '/api/engines/sglang_sxm2/status',
     '/api/engines/sglang/status',
     '/api/engines/vllm/status',
-    '/api/audio-cpp/status',
+    '/api/engines/audio_cpp/status',
   ]
 
   function mockGraph() {
     const statusCalls = []
+    const actionCalls = []
     setActivePinia(createPinia())
-    axios.post.mockResolvedValue({ data: { ok: true } })
-    axios.delete.mockResolvedValue({ data: { ok: true } })
+    axios.post.mockImplementation(async (url) => {
+      actionCalls.push(`post ${url}`)
+      return { data: { ok: true } }
+    })
+    axios.delete.mockImplementation(async (url) => {
+      actionCalls.push(`delete ${url}`)
+      return { data: { ok: true } }
+    })
     axios.get.mockImplementation(async (url) => {
       if (STATUS_URLS.includes(url)) statusCalls.push(url)
-      return { data: url === '/api/llama-versions' ? [] : {} }
+      return { data: url === '/api/engine-versions' ? [] : {} }
     })
-    return statusCalls
+    return { statusCalls, actionCalls }
   }
 
   const CASES = [
-    ['lmdeploy-v1', ['/api/engines/lmdeploy/status'], ['/api/engines/lmdeploy/status']],
+    ['lmdeploy:v1', 'lmdeploy', ['/api/engines/lmdeploy/status'], ['/api/engines/lmdeploy/status']],
     [
       '1cat_vllm:v1',
+      '1cat_vllm',
       // The quirk: 1Cat status first, then the vllm branch of the exclusive
       // chain also matches the same id.
       ['/api/engines/1cat_vllm/status', '/api/engines/vllm/status'],
@@ -288,30 +296,35 @@ describe('version status refresh fan-out (activate/delete)', () => {
     ],
     [
       'sglang_v100:2026-01-02',
+      'sglang_v100',
       ['/api/engines/sglang_v100/status'],
       ['/api/engines/sglang_v100/status'],
     ],
     [
       'sglang_sxm2:2026-01-02',
+      'sglang_sxm2',
       ['/api/engines/sglang_sxm2/status'],
       ['/api/engines/sglang_sxm2/status'],
     ],
-    ['sglang:abc', ['/api/engines/sglang/status'], ['/api/engines/sglang/status']],
-    ['vllm:0.17.0', ['/api/engines/vllm/status'], ['/api/engines/vllm/status']],
-    ['llama_cpp:b7600', [], []],
-    ['audio_cpp:source-main', ['/api/audio-cpp/status'], []],
+    ['sglang:abc', 'sglang', ['/api/engines/sglang/status'], ['/api/engines/sglang/status']],
+    ['vllm:0.17.0', 'vllm', ['/api/engines/vllm/status'], ['/api/engines/vllm/status']],
+    ['llama_cpp:b7600', 'llama_cpp', [], []],
+    ['audio_cpp:source-main', 'audio_cpp', ['/api/engines/audio_cpp/status'], []],
   ]
 
-  for (const [versionId, activateExpected, deleteExpected] of CASES) {
+  for (const [versionId, engineId, activateExpected, deleteExpected] of CASES) {
+    const versionPath = `/api/engines/${engineId}/versions/${encodeURIComponent(versionId)}`
     it(`activate ${versionId} refreshes exactly the pinned statuses`, async () => {
-      const calls = mockGraph()
+      const { statusCalls, actionCalls } = mockGraph()
       await useEnginesStore().activateVersion(versionId)
-      expect(calls).toEqual(activateExpected)
+      expect(statusCalls).toEqual(activateExpected)
+      expect(actionCalls).toEqual([`post ${versionPath}/activate`])
     })
     it(`delete ${versionId} refreshes exactly the pinned statuses`, async () => {
-      const calls = mockGraph()
+      const { statusCalls, actionCalls } = mockGraph()
       await useEnginesStore().deleteVersion(versionId)
-      expect(calls).toEqual(deleteExpected)
+      expect(statusCalls).toEqual(deleteExpected)
+      expect(actionCalls).toEqual([`delete ${versionPath}`])
     })
   }
 })
@@ -381,7 +394,7 @@ describe('venv store lifecycle parity', () => {
         expect(calls).toEqual([
           `post ${venvApiPath(engine, 'remove')}`,
           `get ${venvApiPath(engine, 'status')}`,
-          'get /api/llama-versions',
+          'get /api/engine-versions',
         ])
       })
     }
@@ -433,23 +446,24 @@ describe('native read verbs on the generic router', () => {
     })
   })
 
-  it('keeps the fallback for engines without a generic build-settings verb', async () => {
-    // Callers only ever pass llama_cpp/ik_llama today; any other engine id
-    // must still ride the legacy engine-parameter route unchanged.
+  it('uses the engine-scoped build-settings route for every engine', async () => {
+    // The llama-named build-settings surface is retired; the engine path is
+    // the only route, including for audio.cpp on the generic lifecycle.
     mockOk({})
     const store = useEnginesStore()
     await store.fetchBuildSettings('audio_cpp')
-    expect(axios.get).toHaveBeenLastCalledWith('/api/llama-versions/build-settings', {
-      params: { engine: 'audio_cpp' },
-    })
+    expect(axios.get).toHaveBeenLastCalledWith('/api/engines/audio_cpp/build-settings')
     await store.saveBuildSettings('audio_cpp', { x: 1 })
-    expect(axios.put).toHaveBeenLastCalledWith(
-      '/api/llama-versions/build-settings',
-      { x: 1 },
-      {
-        params: { engine: 'audio_cpp' },
-      },
-    )
+    expect(axios.put).toHaveBeenLastCalledWith('/api/engines/audio_cpp/build-settings', {
+      x: 1,
+    })
+  })
+
+  it('routes audio.cpp check-updates through its engine-scoped route', async () => {
+    mockOk({ latest_version: '0.9.6' })
+    const store = useEnginesStore()
+    await expect(store.checkAudioCppUpdates()).resolves.toEqual({ latest_version: '0.9.6' })
+    expect(axios.get).toHaveBeenLastCalledWith('/api/engines/audio_cpp/check-updates')
   })
 
   it('write verbs ride the generic router (deliberate flip)', async () => {
@@ -460,7 +474,7 @@ describe('native read verbs on the generic router', () => {
     expect(axios.post).toHaveBeenLastCalledWith('/api/engines/ik_llama/install', {
       engine: 'ik_llama',
     })
-    expect(axios.get).toHaveBeenLastCalledWith('/api/llama-versions') // refresh unchanged
+    expect(axios.get).toHaveBeenLastCalledWith('/api/engine-versions') // refresh unchanged
     await store.buildSource({ commit_sha: 'x', repository_source: 'llama.cpp' })
     expect(axios.post).toHaveBeenLastCalledWith('/api/engines/llama_cpp/install-source', {
       commit_sha: 'x',

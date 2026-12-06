@@ -741,7 +741,7 @@ describe('AudioModelConfig reference audio', () => {
     await flushPromises()
     await openDefaultsTab(wrapper)
 
-    expect(wrapper.text()).toContain('/v1/audio/speech')
+    expect(wrapper.text()).toContain('/audioapi/v1/tasks/run')
     expect(wrapper.text()).toContain('comma-separated voice attributes')
   })
 
@@ -834,7 +834,7 @@ describe('AudioModelConfig reference audio', () => {
     await flushPromises()
     await openDefaultsTab(wrapper)
 
-    expect(wrapper.text()).toContain('Speech synthesis defaults')
+    expect(wrapper.text()).toContain('Task request defaults')
     expect(wrapper.text()).toContain('Temperature')
     expect(wrapper.text()).toContain('Request-only parameters')
     expect(wrapper.text()).toContain('API example')

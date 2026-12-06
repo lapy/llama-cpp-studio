@@ -14,11 +14,6 @@ const getModelConfig = vi.fn()
 const listReferenceAudio = vi.fn()
 const startModel = vi.fn()
 const runAudioTask = vi.fn()
-const synthesizeSpeech = vi.fn()
-const streamSpeech = vi.fn()
-const transcribeAudio = vi.fn()
-const transcribeAudioBatch = vi.fn()
-const fetchAudioVoices = vi.fn()
 const routeQuery = { model: undefined, tab: undefined }
 
 vi.mock('vue-router', () => ({
@@ -70,18 +65,14 @@ vi.mock('@/composables/useAudioInferenceClient', async (importOriginal) => {
   return {
     ...actual,
     runAudioTask: (...args) => runAudioTask(...args),
-    synthesizeSpeech: (...args) => synthesizeSpeech(...args),
-    streamSpeech: (...args) => streamSpeech(...args),
-    transcribeAudio: (...args) => transcribeAudio(...args),
-    transcribeAudioBatch: (...args) => transcribeAudioBatch(...args),
-    fetchAudioVoices: (...args) => fetchAudioVoices(...args),
   }
 })
 
 import AudioWorkspace from './AudioWorkspace.vue'
 import {
-  AUDIO_CONTRACT_PATH,
   AUDIO_CONTRACT_SCHEMA,
+  audioContractPath,
+  audioTaskRequestPath,
   resetAudioContract,
 } from '@/composables/useAudioContract'
 
@@ -140,7 +131,6 @@ let paramRegistryFor
 let createObjectURL
 let revokeObjectURL
 let urlCounter
-let microphoneStub
 
 function jsonResponse(data) {
   return { ok: true, status: 200, json: async () => data }
@@ -153,7 +143,7 @@ function errorResponse(status, detail) {
 function installFetchStub() {
   const fetchMock = vi.fn((input) => {
     const url = typeof input === 'string' ? input : input?.url || ''
-    if (url === AUDIO_CONTRACT_PATH) {
+    if (url === audioContractPath()) {
       return Promise.resolve(contractFailure || jsonResponse(contractPayload))
     }
     if (url.startsWith('/api/models/param-registry')) {
@@ -165,43 +155,6 @@ function installFetchStub() {
   })
   vi.stubGlobal('fetch', fetchMock)
   return fetchMock
-}
-
-function stubMicrophone() {
-  const track = { stop: vi.fn() }
-  const stream = { getTracks: () => [track] }
-  const getUserMedia = vi.fn().mockResolvedValue(stream)
-  const descriptor = Object.getOwnPropertyDescriptor(navigator, 'mediaDevices')
-  Object.defineProperty(navigator, 'mediaDevices', {
-    configurable: true,
-    value: { getUserMedia },
-  })
-  class FakeMediaRecorder {
-    constructor(mediaStream) {
-      this.stream = mediaStream
-      this.mimeType = 'audio/webm'
-      this.state = 'inactive'
-      FakeMediaRecorder.instances.push(this)
-    }
-    start() {
-      this.state = 'recording'
-    }
-    stop() {
-      this.state = 'inactive'
-      this.onstop?.()
-    }
-  }
-  FakeMediaRecorder.instances = []
-  vi.stubGlobal('MediaRecorder', FakeMediaRecorder)
-  microphoneStub = {
-    getUserMedia,
-    track,
-    restore: () => {
-      if (descriptor) Object.defineProperty(navigator, 'mediaDevices', descriptor)
-      else delete navigator.mediaDevices
-    },
-  }
-  return microphoneStub
 }
 
 const mountStubs = {
@@ -315,13 +268,6 @@ function abortableDeferred() {
   }
 }
 
-async function selectAsrFile(wrapper, file) {
-  const input = wrapper.get('#audio-asr-file')
-  Object.defineProperty(input.element, 'files', { configurable: true, value: [file] })
-  await input.trigger('change')
-  await flushPromises()
-}
-
 describe('AudioWorkspace', () => {
   beforeEach(() => {
     routeQuery.model = undefined
@@ -344,19 +290,11 @@ describe('AudioWorkspace', () => {
     listReferenceAudio.mockReset().mockResolvedValue([])
     startModel.mockReset()
     runAudioTask.mockReset()
-    synthesizeSpeech.mockReset()
-    streamSpeech.mockReset()
-    transcribeAudio.mockReset()
-    transcribeAudioBatch.mockReset()
-    fetchAudioVoices.mockReset().mockResolvedValue([])
-    microphoneStub = null
     installFetchStub()
     vi.stubGlobal('URL', { createObjectURL, revokeObjectURL })
   })
 
   afterEach(() => {
-    microphoneStub?.restore()
-    delete window.AudioContext
     resetAudioContract()
     vi.unstubAllGlobals()
   })
@@ -372,46 +310,23 @@ describe('AudioWorkspace', () => {
     expect(wrapper.find('button[data-label="Retry configuration"]').exists()).toBe(true)
   })
 
-  it('renders Transcribe for an ASR model', async () => {
-    routeQuery.model = 'audio/asr'
-    routeQuery.tab = 'transcribe'
-    getModelConfig.mockResolvedValue({
-      family: 'qwen3-asr',
-      task: 'asr',
-      model_alias: 'asr-demo',
-      transcription_defaults: { language: 'en' },
-    })
+  it('renders the generic Run task surface for speech and ASR task models', async () => {
+    for (const [modelId, task] of [
+      ['audio/tts', 'tts'],
+      ['audio/asr', 'asr'],
+    ]) {
+      routeQuery.model = modelId
+      getModelConfig.mockResolvedValue({ family: 'qwen3_asr', task, model_alias: 'demo' })
+      const wrapper = mountWorkspace()
+      await flushPromises()
 
-    const wrapper = mountWorkspace()
-    await flushPromises()
-
-    expect(wrapper.text()).toContain('Audio')
-    expect(fetchModels).toHaveBeenCalled()
-    expect(fetchSystemStatus).toHaveBeenCalled()
-    expect(fetchEngineDescriptors).toHaveBeenCalled()
-    expect(getModelConfig).toHaveBeenCalledWith('audio/asr')
-    const tabLabels = wrapper.findAll('.section-tabs__tab').map((node) => node.text())
-    expect(tabLabels.some((label) => label.includes('Transcribe'))).toBe(true)
-    expect(tabLabels.some((label) => label.includes('Speech'))).toBe(false)
-    expect(wrapper.text()).toContain('Non-WAV formats are converted to WAV')
-  })
-
-  it('derives the Transcribe tab from contract task_routing for a details task', async () => {
-    routeQuery.model = 'audio/asr'
-    getModelConfig.mockResolvedValue({
-      family: 'parakeet',
-      task: 'transcribe_details',
-      model_alias: 'parakeet-demo',
-    })
-
-    const wrapper = mountWorkspace()
-    await flushPromises()
-
-    // The local presentation table has no transcribe_details row; only the
-    // contract's task_routing -> transcriptions_details operation maps it.
-    const tabLabels = wrapper.findAll('.section-tabs__tab').map((node) => node.text())
-    expect(tabLabels).toEqual(['Transcribe'])
-    expect(wrapper.find('#audio-speech-text').exists()).toBe(false)
+      const tabLabels = wrapper.findAll('.section-tabs__tab').map((node) => node.text())
+      expect(tabLabels).toEqual(['Run task'])
+      expect(wrapper.find('#audio-speech-text').exists()).toBe(false)
+      expect(wrapper.find('#audio-asr-file').exists()).toBe(false)
+      expect(wrapper.find('#audio-task-text').exists()).toBe(true)
+      wrapper.unmount()
+    }
   })
 
   it('derives the tab from contract family routing when the config has no task', async () => {
@@ -425,10 +340,10 @@ describe('AudioWorkspace', () => {
     await flushPromises()
 
     const tabLabels = wrapper.findAll('.section-tabs__tab').map((node) => node.text())
-    expect(tabLabels).toEqual(['Transcribe'])
+    expect(tabLabels).toEqual(['Run task'])
   })
 
-  it('keeps the schema-driven Design form for a vdes task even though it uses speech', async () => {
+  it('keeps the schema-driven Design form for a vdes task', async () => {
     routeQuery.model = 'audio/tts'
     getModelConfig.mockResolvedValue({
       family: 'omnivoice',
@@ -448,7 +363,6 @@ describe('AudioWorkspace', () => {
     const tabLabels = wrapper.findAll('.section-tabs__tab').map((node) => node.text())
     expect(tabLabels).toEqual(['Design'])
     expect(wrapper.find('#audio-task-text').exists()).toBe(true)
-    expect(wrapper.find('#audio-speech-text').exists()).toBe(false)
   })
 
   it('shows playable music result with download after generate', async () => {
@@ -528,169 +442,6 @@ describe('AudioWorkspace', () => {
         }),
       }),
     )
-  })
-
-  it('shows playable speech result after synthesize', async () => {
-    routeQuery.model = 'audio/tts'
-    routeQuery.tab = 'speech'
-    getModelConfig.mockResolvedValue({
-      family: 'omnivoice',
-      task: 'tts',
-      model_alias: 'tts-demo',
-      speech_defaults: {},
-    })
-    synthesizeSpeech.mockResolvedValue({
-      blob: new Blob([new Uint8Array([1, 2, 3])], { type: 'audio/wav' }),
-      contentType: 'audio/wav',
-    })
-
-    const wrapper = mountWorkspace()
-    await flushPromises()
-
-    await wrapper.find('#audio-speech-text').setValue('Hello from Studio')
-    await wrapper.find('button[data-label="Generate"]').trigger('click')
-    await flushPromises()
-
-    expect(synthesizeSpeech).toHaveBeenCalledWith(
-      expect.objectContaining({
-        task: 'tts',
-        modelId: 'tts-demo',
-        input: 'Hello from Studio',
-        signal: expect.any(AbortSignal),
-      }),
-    )
-    expect(wrapper.find('audio.audio-player').exists()).toBe(true)
-    expect(wrapper.find('button[data-label="Download WAV"]').exists()).toBe(true)
-  })
-
-  it('sends scanned speech speed on the speech body', async () => {
-    routeQuery.model = 'audio/tts'
-    routeQuery.tab = 'speech'
-    paramRegistryFor = () =>
-      audioParamRegistryFixture({
-        sections: [
-          {
-            params: [
-              { scope: 'request_option', key: 'speed' },
-              { scope: 'session_option', key: 'speaking_rate' },
-            ],
-          },
-        ],
-        workspace_request_fields: [],
-      })
-    getModelConfig.mockResolvedValue({
-      family: 'omnivoice',
-      task: 'tts',
-      model_alias: 'tts-demo',
-      speech_defaults: { options: { speed: '1.1', speaking_rate: '0.9' } },
-    })
-    synthesizeSpeech.mockResolvedValue({
-      blob: new Blob([new Uint8Array([1])], { type: 'audio/wav' }),
-      contentType: 'audio/wav',
-    })
-
-    const wrapper = mountWorkspace()
-    await flushPromises()
-    await wrapper.find('#audio-speech-text').setValue('Hello')
-    await wrapper.find('button[data-label="Generate"]').trigger('click')
-    await flushPromises()
-
-    const extras = synthesizeSpeech.mock.calls[0][0].extras
-    expect(extras).toEqual({ speed: 1.1 })
-  })
-
-  it('streams speech through native PCM deltas when the model runs in streaming mode', async () => {
-    class FakeAudioContext {
-      constructor() {
-        FakeAudioContext.instances.push(this)
-        this.currentTime = 0
-      }
-      createBuffer(_channels, length, sampleRate) {
-        return {
-          length,
-          sampleRate,
-          duration: length / sampleRate,
-          getChannelData: () => new Float32Array(length),
-        }
-      }
-      createBufferSource() {
-        const source = {
-          connect: vi.fn(),
-          start: vi.fn(() => {
-            if (source.onended) source.onended()
-          }),
-          onended: null,
-        }
-        return source
-      }
-      close() {
-        return Promise.resolve()
-      }
-    }
-    FakeAudioContext.instances = []
-    window.AudioContext = FakeAudioContext
-
-    routeQuery.model = 'audio/tts'
-    routeQuery.tab = 'speech'
-    getModelConfig.mockResolvedValue({
-      family: 'pocket_tts',
-      task: 'tts',
-      mode: 'streaming',
-      model_alias: 'pocket-stream',
-      speech_defaults: {},
-    })
-    streamSpeech.mockImplementation(async ({ onAudio }) => {
-      onAudio(new Uint8Array([1, 0, 2, 0]), 0)
-      return {
-        blob: new Blob([new Uint8Array([1, 2])], { type: 'audio/wav' }),
-        timing: { ttft_ms: 137 },
-        text: '',
-        fellBack: false,
-      }
-    })
-
-    const wrapper = mountWorkspace()
-    await flushPromises()
-
-    const toggle = wrapper.findComponent({ name: 'ToggleSwitch' })
-    expect(toggle.exists()).toBe(true)
-    toggle.vm.$emit('update:modelValue', true)
-    await flushPromises()
-
-    await wrapper.find('#audio-speech-text').setValue('Streaming hello')
-    await wrapper.find('button[data-label="Speak"]').trigger('click')
-    await flushPromises()
-
-    expect(streamSpeech).toHaveBeenCalledWith(
-      expect.objectContaining({
-        task: 'tts',
-        modelId: 'pocket-stream',
-        input: 'Streaming hello',
-        sampleRate: 24000,
-        signal: expect.any(AbortSignal),
-      }),
-    )
-    expect(synthesizeSpeech).not.toHaveBeenCalled()
-    expect(wrapper.text()).toContain('First audio in 137 ms')
-    expect(wrapper.find('audio.audio-player').exists()).toBe(true)
-  })
-
-  it('does not add family-specific duration fields on the speech form', async () => {
-    routeQuery.model = 'audio/tts'
-    routeQuery.tab = 'speech'
-    getModelConfig.mockResolvedValue({
-      family: 'echo_tts',
-      task: 'clon',
-      model_alias: 'echo-demo',
-      session_options: { 'echo_tts.reference_duration_sec': '15' },
-      speech_defaults: {},
-    })
-
-    const wrapper = mountWorkspace()
-    await flushPromises()
-
-    expect(wrapper.find('#audio-speech-ref-duration').exists()).toBe(false)
-    expect(wrapper.text()).not.toContain('Max generation duration (seconds)')
   })
 
   it('renders separation stems as multiple players', async () => {
@@ -787,15 +538,16 @@ describe('AudioWorkspace', () => {
     })
   })
 
-  it('honors an engine tasks endpoint for a selected speech task', async () => {
+  it('ignores a stale specialized policy and keeps the generic task surface', async () => {
     routeQuery.model = 'audio/tts'
     paramRegistryFor = () =>
       audioParamRegistryFixture({
-        api_endpoint: '/audioapi/v1/tasks/run',
+        api_endpoint: '/v1/audio/speech',
+        request_defaults_key: 'speech_defaults',
         request_policy: {
-          operation_id: 'tasks_run',
-          api_endpoint: '/audioapi/v1/tasks/run',
-          body_shape: 'tasks-run',
+          operation_id: 'speech',
+          api_endpoint: '/v1/audio/speech',
+          body_shape: 'openai-json',
         },
         workspace_request_fields: [
           { key: 'text', label: 'Engine text', type: 'string', nested: false },
@@ -805,32 +557,11 @@ describe('AudioWorkspace', () => {
     const wrapper = mountWorkspace()
     await flushPromises()
 
+    expect(audioTaskRequestPath('tts')).toBe('/v1/tasks/run')
+    const tabLabels = wrapper.findAll('.section-tabs__tab').map((node) => node.text())
+    expect(tabLabels).toEqual(['Run task'])
     expect(wrapper.find('#audio-task-text').exists()).toBe(true)
     expect(wrapper.find('#audio-speech-text').exists()).toBe(false)
-  })
-
-  it('cancels an in-flight speech run and ignores its rejection', async () => {
-    routeQuery.model = 'audio/tts'
-    routeQuery.tab = 'speech'
-    getModelConfig.mockResolvedValue({ task: 'tts', model_alias: 'tts-demo' })
-    const run = abortableDeferred()
-    synthesizeSpeech.mockImplementation(run.run)
-
-    const wrapper = mountWorkspace()
-    await flushPromises()
-    await wrapper.find('#audio-speech-text').setValue('Hello')
-    await wrapper.find('button[data-label="Generate"]').trigger('click')
-    await flushPromises()
-
-    expect(run.signal).toBeInstanceOf(AbortSignal)
-    expect(wrapper.find('button[data-label="Cancel"]').exists()).toBe(true)
-    await wrapper.find('button[data-label="Cancel"]').trigger('click')
-    await flushPromises()
-
-    expect(run.signal.aborted).toBe(true)
-    expect(wrapper.find('button[data-label="Cancel"]').exists()).toBe(false)
-    expect(wrapper.text()).not.toContain('The operation was aborted')
-    expect(wrapper.find('audio.audio-player').exists()).toBe(false)
   })
 
   it('cancels an in-flight generic task run', async () => {
@@ -854,37 +585,33 @@ describe('AudioWorkspace', () => {
     expect(wrapper.find('audio.audio-player').exists()).toBe(false)
   })
 
-  it('ignores a late speech result after unmount', async () => {
-    routeQuery.model = 'audio/tts'
-    routeQuery.tab = 'speech'
-    getModelConfig.mockResolvedValue({ task: 'tts', model_alias: 'tts-demo' })
+  it('ignores a late task result after unmount', async () => {
+    routeQuery.model = 'audio/ace'
+    getModelConfig.mockResolvedValue({ task: 'gen', model_alias: 'ace-demo' })
     const gate = deferred()
-    synthesizeSpeech.mockImplementation(() => gate.promise)
+    runAudioTask.mockImplementation(() => gate.promise)
 
     const wrapper = mountWorkspace()
     await flushPromises()
-    await wrapper.find('#audio-speech-text').setValue('Hello')
+    await wrapper.find('textarea').setValue('lofi beat')
     await wrapper.find('button[data-label="Generate"]').trigger('click')
     await flushPromises()
 
     wrapper.unmount()
-    gate.resolve({ blob: new Blob([new Uint8Array([1])], { type: 'audio/wav' }) })
+    gate.resolve({ audio: wavBase64() })
     await flushPromises()
 
     expect(createObjectURL).not.toHaveBeenCalled()
   })
 
   it('revokes object URLs when a result is replaced and on unmount', async () => {
-    routeQuery.model = 'audio/tts'
-    routeQuery.tab = 'speech'
-    getModelConfig.mockResolvedValue({ task: 'tts', model_alias: 'tts-demo' })
-    synthesizeSpeech.mockResolvedValue({
-      blob: new Blob([new Uint8Array([1])], { type: 'audio/wav' }),
-    })
+    routeQuery.model = 'audio/ace'
+    getModelConfig.mockResolvedValue({ task: 'gen', model_alias: 'ace-demo' })
+    runAudioTask.mockResolvedValue({ audio: wavBase64() })
 
     const wrapper = mountWorkspace()
     await flushPromises()
-    await wrapper.find('#audio-speech-text').setValue('Hello')
+    await wrapper.find('textarea').setValue('lofi beat')
     await wrapper.find('button[data-label="Generate"]').trigger('click')
     await flushPromises()
     expect(createObjectURL).toHaveBeenCalledTimes(1)
@@ -907,7 +634,6 @@ describe('AudioWorkspace', () => {
       validated_through: 'v0.9.5',
     })
     routeQuery.model = 'audio/tts'
-    routeQuery.tab = 'speech'
     getModelConfig.mockResolvedValue({ task: 'tts', model_alias: 'tts-demo' })
 
     const wrapper = mountWorkspace()
@@ -950,7 +676,6 @@ describe('AudioWorkspace', () => {
   it('renders a 409 contract failure without claiming the workspace can run', async () => {
     contractFailure = errorResponse(409, 'No composed audio.cpp contract is available.')
     routeQuery.model = 'audio/tts'
-    routeQuery.tab = 'speech'
     getModelConfig.mockResolvedValue({ task: 'tts', model_alias: 'tts-demo' })
 
     const wrapper = mountWorkspace()
@@ -958,12 +683,12 @@ describe('AudioWorkspace', () => {
 
     expect(wrapper.text()).toContain('No composed audio.cpp contract is available')
     expect(wrapper.find('button[data-label="Retry capabilities"]').exists()).toBe(true)
-    expect(wrapper.find('button[data-label="Generate"]').element.disabled).toBe(true)
+    expect(wrapper.find('button[data-label="Run task"]').element.disabled).toBe(true)
   })
 
-  it('renders an explicit contract schema mismatch', async () => {
-    const mismatchedSchema = `${AUDIO_CONTRACT_SCHEMA}-v99`
-    contractPayload = { ...audioContractFixture(), schema: mismatchedSchema }
+  it('renders a v0 contract as an explicit schema mismatch', async () => {
+    const legacySchema = AUDIO_CONTRACT_SCHEMA.replace('/v1', '/v0')
+    contractPayload = { ...audioContractFixture(), schema: legacySchema }
     routeQuery.model = 'audio/tts'
     getModelConfig.mockResolvedValue({ task: 'tts', model_alias: 'tts-demo' })
 
@@ -971,12 +696,12 @@ describe('AudioWorkspace', () => {
     await flushPromises()
 
     expect(wrapper.text()).toContain('Audio contract schema mismatch')
-    expect(wrapper.text()).toContain(mismatchedSchema)
+    expect(wrapper.text()).toContain(legacySchema)
+    expect(wrapper.text()).toContain(AUDIO_CONTRACT_SCHEMA)
   })
 
-  it('renders the shared page header, one model-context section, and pill task tabs', async () => {
+  it('renders the shared page header, model context, and the generic task tab', async () => {
     routeQuery.model = 'audio/tts'
-    routeQuery.tab = 'speech'
     getModelConfig.mockResolvedValue({ task: 'tts', model_alias: 'tts-demo' })
 
     const wrapper = mountWorkspace()
@@ -990,97 +715,49 @@ describe('AudioWorkspace', () => {
       .findAll('.page-section')
       .find((node) => node.text().includes('Model context'))
     expect(modelContext).toBeTruthy()
-    expect(modelContext.find('.page-toolbar').exists()).toBe(true)
 
     const tablist = wrapper.get('[role="tablist"]')
     expect(tablist.attributes('aria-label')).toBe('Audio tasks')
     expect(tablist.classes()).toContain('section-tabs--pills')
-    const tab = wrapper.get('[role="tab"]')
-    expect(tab.attributes('aria-selected')).toBe('true')
-    expect(tab.attributes('aria-controls')).toBe('audio-panel-speech')
+    const tabs = wrapper.findAll('[role="tab"]')
+    expect(tabs).toHaveLength(1)
+    expect(tabs[0].text()).toBe('Run task')
+    expect(tabs[0].attributes('aria-selected')).toBe('true')
+    expect(tabs[0].attributes('aria-controls')).toBe('audio-panel-task')
 
-    // Task panels are shared sections with a real heading hierarchy.
-    const speechPanel = wrapper.get('#audio-panel-speech')
-    expect(speechPanel.get('h2').text()).toBe('Speech')
+    const panel = wrapper.get('#audio-panel-task')
+    expect(panel.get('h2').text()).toBe('Run task')
   })
 
   it('wires tab aria-controls to the rendered panel and announces results', async () => {
-    routeQuery.model = 'audio/tts'
-    routeQuery.tab = 'speech'
-    getModelConfig.mockResolvedValue({ task: 'tts', model_alias: 'tts-demo' })
+    routeQuery.model = 'audio/ace'
+    getModelConfig.mockResolvedValue({ task: 'gen', model_alias: 'ace-demo' })
     const gate = deferred()
-    synthesizeSpeech.mockImplementation(() => gate.promise)
+    runAudioTask.mockImplementation(() => gate.promise)
 
     const wrapper = mountWorkspace()
     await flushPromises()
 
     const tab = wrapper.get('[role="tab"]')
     const controls = tab.attributes('aria-controls')
-    expect(controls).toBe('audio-panel-speech')
+    expect(controls).toBe('audio-panel-music')
     expect(document.getElementById(controls)).not.toBeNull()
     const panel = document.getElementById(controls)
     expect(panel.getAttribute('role')).toBe('tabpanel')
-    expect(panel.getAttribute('aria-labelledby')).toBe('audio-tab-speech')
+    expect(panel.getAttribute('aria-labelledby')).toBe('audio-tab-music')
 
     const resultRegion = wrapper.get('.audio-result-region')
     expect(resultRegion.attributes('role')).toBe('status')
     expect(resultRegion.attributes('aria-live')).toBe('polite')
 
-    await wrapper.find('#audio-speech-text').setValue('Hello')
+    await wrapper.find('textarea').setValue('lofi beat')
     await wrapper.find('button[data-label="Generate"]').trigger('click')
     await flushPromises()
     expect(resultRegion.attributes('aria-busy')).toBe('true')
 
-    gate.resolve({ blob: new Blob([new Uint8Array([1])], { type: 'audio/wav' }) })
+    gate.resolve({ audio: wavBase64() })
     await flushPromises()
     expect(resultRegion.attributes('aria-busy')).toBe('false')
-  })
-
-  it('labels the ASR file input and exposes the record toggle pressed state', async () => {
-    routeQuery.model = 'audio/asr'
-    routeQuery.tab = 'transcribe'
-    getModelConfig.mockResolvedValue({ task: 'asr', model_alias: 'asr-demo' })
-    const microphone = stubMicrophone()
-
-    const wrapper = mountWorkspace()
-    await flushPromises()
-
-    const label = wrapper.get('label[for="audio-asr-file"]')
-    const input = document.getElementById(label.attributes('for'))
-    expect(input).not.toBeNull()
-    expect(input.classList.contains('sr-only')).toBe(true)
-    expect(input.classList.contains('audio-file-input')).toBe(false)
-
-    const record = wrapper.get('button[data-label="Record"]')
-    expect(record.attributes('aria-pressed')).toBe('false')
-    await record.trigger('click')
-    await flushPromises()
-    expect(wrapper.get('button[data-label="Stop"]').attributes('aria-pressed')).toBe('true')
-    expect(microphone.getUserMedia).toHaveBeenCalledWith({ audio: true })
-
-    await wrapper.get('button[data-label="Stop"]').trigger('click')
-    await flushPromises()
-    expect(microphone.track.stop).toHaveBeenCalled()
-  })
-
-  it('cancels an in-flight transcription', async () => {
-    routeQuery.model = 'audio/asr'
-    routeQuery.tab = 'transcribe'
-    getModelConfig.mockResolvedValue({ task: 'asr', model_alias: 'asr-demo' })
-    const run = abortableDeferred()
-    transcribeAudio.mockImplementation(run.run)
-
-    const wrapper = mountWorkspace()
-    await flushPromises()
-    await selectAsrFile(wrapper, new File([new Uint8Array([1])], 'memo.wav', { type: 'audio/wav' }))
-    await wrapper.find('button[data-label="Transcribe"]').trigger('click')
-    await flushPromises()
-
-    await wrapper.find('button[data-label="Cancel"]').trigger('click')
-    await flushPromises()
-
-    expect(run.signal.aborted).toBe(true)
-    expect(wrapper.text()).not.toContain('The operation was aborted')
   })
 
   it('confirms and retries a start withheld by unresolved prior work', async () => {

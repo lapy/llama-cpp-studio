@@ -4,16 +4,18 @@ import axios from 'axios'
 import {
   applyServerDescriptors,
   ENGINE_DESCRIPTORS,
-  NATIVE_GENERIC_VERBS,
   SG_PANEL_ENGINE_IDS,
   nativeGenericApiPath,
   serverBackedApiPath,
   serverBackedDescriptor,
   serverBackedEngines,
+  versionRowBelongsTo,
   venvApiPath,
   venvDescriptor,
   buildOptionsPath,
 } from '../engines/registry.js'
+import { engineVersionUrl } from '../engines/versionIdentity.js'
+import { useCudaActions } from './cudaActions.js'
 
 export const useEnginesStore = defineStore('engines', () => {
   const engineDescriptors = ref([])
@@ -31,7 +33,6 @@ export const useEnginesStore = defineStore('engines', () => {
    *  one named ref per engine; `nullSafeStatus` still decides whether a null
    *  payload becomes `{}`). */
   const engineStatusById = ref({})
-  const cudaStatus = ref({})
   const gpuInfo = ref({})
   const systemStatus = ref({})
   const loading = ref(false)
@@ -51,7 +52,22 @@ export const useEnginesStore = defineStore('engines', () => {
   let runtimePlanStateEpoch = 0
   let gpuInfoRequest = null
 
-  // --- llama.cpp versions ---
+  const {
+    cudaStatus,
+    fetchCudaStatus,
+    installCuda,
+    activateCuda,
+    uninstallCuda,
+    cleanupCudaInstallers,
+  } = useCudaActions()
+
+  // --- engine versions ---
+
+  const versionContext = () => ({
+    serverDescriptors: engineDescriptors.value,
+    localVersions: engineVersionsById.value,
+    serverVersions: serverVersions.value,
+  })
 
   async function fetchEngineDescriptors() {
     const { data } = await axios.get('/api/engines')
@@ -64,14 +80,16 @@ export const useEnginesStore = defineStore('engines', () => {
   }
 
   async function verifyLlamaVersion(versionId) {
-    const raw = String(versionId || '')
-    const name = raw.includes(':') ? raw.split(':').slice(1).join(':') : raw
-    const { data } = await axios.get(`/api/llama-versions/verify/${encodeURIComponent(name)}`)
+    // The generic verify takes the full `<engine>:<version>` id; the old
+    // name-only route dropped the engine prefix.
+    const { data } = await axios.get(engineVersionUrl(versionId, '/verify', versionContext()))
     return data
   }
 
-  async function fetchBuildCapabilities() {
-    const { data } = await axios.get('/api/llama-versions/build-capabilities')
+  async function fetchBuildCapabilities(engine) {
+    const { data } = await axios.get(
+      `/api/engines/${encodeURIComponent(engine)}/build-capabilities`,
+    )
     return data
   }
 
@@ -99,23 +117,24 @@ export const useEnginesStore = defineStore('engines', () => {
   }
 
   async function fetchLlamaVersions() {
-    const { data } = await axios.get('/api/llama-versions')
+    // Canonical cross-engine list (same row shape as the retired
+    // `/api/engine-versions`); the partition below is unchanged.
+    const { data } = await axios.get('/api/engine-versions')
     const all = Array.isArray(data) ? data : []
     for (const [engineId, descriptor] of Object.entries(ENGINE_DESCRIPTORS)) {
       if (!descriptor.versionsKey) continue
       engineVersionsById.value[engineId] = all.filter((v) =>
-        descriptor.untaggedSourceOwner
-          ? !v.repository_source || v.repository_source === descriptor.repoSource
-          : v.repository_source === descriptor.repoSource,
+        versionRowBelongsTo(v, descriptor, descriptor.repoSource),
       )
     }
-    // YAML campaign S5: server-backed (YAML-onboarded) engines get their
-    // row partition from the server descriptor's repository_source —
-    // id-keyed dynamic map, no named refs, no local table entry.
+    // YAML campaign S5: server-backed (YAML-onboarded) engines reuse the same
+    // partition rule, so a local `untaggedSourceOwner` engine (llama.cpp) keeps
+    // its legacy untagged rows in the map the generic panel reads.
     const nextServerVersions = { ...serverVersions.value }
     for (const descriptor of serverBackedEngines(engineDescriptors.value)) {
       const source = descriptor.repository_source || descriptor.id
-      nextServerVersions[descriptor.id] = all.filter((v) => v.repository_source === source)
+      const local = ENGINE_DESCRIPTORS[descriptor.id]
+      nextServerVersions[descriptor.id] = all.filter((v) => versionRowBelongsTo(v, local, source))
     }
     serverVersions.value = nextServerVersions
   }
@@ -157,75 +176,52 @@ export const useEnginesStore = defineStore('engines', () => {
   }
 
   async function checkAudioCppUpdates() {
-    const { data } = await axios.get('/api/audio-cpp/check-updates')
+    const { data } = await axios.get('/api/engines/audio_cpp/check-updates')
     return data
   }
 
   async function fetchAudioCppStatus() {
-    const { data } = await axios.get('/api/audio-cpp/status')
+    const { data } = await axios.get('/api/engines/audio_cpp/status')
     const value = data || {}
     engineStatusById.value = { ...engineStatusById.value, audio_cpp: value }
     return value
-  }
-
-  async function fetchAudioCppBuildSettings() {
-    const { data } = await axios.get('/api/audio-cpp/build-settings')
-    return data
   }
 
   async function fetchAudioCppBuildOptions() {
     return fetchBuildOptionsForEngine('audio_cpp')
   }
 
-  /** R95: catalog fetch dispatched on the engine's DECLARED `buildOptionsPath`. */
+  /** R95: catalog fetch dispatched on the engine's DECLARED `buildOptionsPath`.
+   *  Engines already rendered by the generic panel read the engine-scoped
+   *  generic catalog; only engines without that surface (audio.cpp) keep the
+   *  path their descriptor declares. Response shape is identical. */
   async function fetchBuildOptionsForEngine(engineId) {
+    const local = Object.hasOwn(ENGINE_DESCRIPTORS, engineId) ? ENGINE_DESCRIPTORS[engineId] : null
+    if (local?.genericPanel === true) {
+      const { data } = await axios.get(`/api/engines/${encodeURIComponent(engineId)}/build-options`)
+      return data
+    }
     const path = buildOptionsPath(engineId)
     if (!path) return fetchBuildOptions(engineId)
     const { data } = await axios.get(path, { params: { engine: engineId } })
     return data
   }
 
-  async function saveAudioCppBuildSettings(settings) {
-    const { data } = await axios.put('/api/audio-cpp/build-settings', settings)
-    return data
-  }
-
-  async function buildAudioCppSource(params = {}) {
-    const { data } = await axios.post('/api/audio-cpp/build-source', params)
-    return data
-  }
-
-  async function updateAudioCpp(params = {}) {
-    const { data } = await axios.post('/api/audio-cpp/update', params)
-    return data
-  }
-
   async function fetchBuildSettings(engine) {
-    if (NATIVE_GENERIC_VERBS[engine]?.includes('build-settings')) {
-      const { data } = await axios.get(nativeGenericApiPath(engine, 'build-settings'))
-      return data
-    }
-    const { data } = await axios.get('/api/llama-versions/build-settings', {
-      params: { engine },
-    })
+    const { data } = await axios.get(`/api/engines/${encodeURIComponent(engine)}/build-settings`)
     return data
   }
 
   async function fetchBuildOptions(engine) {
-    const { data } = await axios.get('/api/llama-versions/build-options', {
-      params: engine ? { engine } : {},
-    })
+    const { data } = await axios.get(`/api/engines/${encodeURIComponent(engine)}/build-options`)
     return data
   }
 
   async function saveBuildSettings(engine, settings) {
-    if (NATIVE_GENERIC_VERBS[engine]?.includes('build-settings')) {
-      const { data } = await axios.put(nativeGenericApiPath(engine, 'build-settings'), settings)
-      return data
-    }
-    const { data } = await axios.put('/api/llama-versions/build-settings', settings, {
-      params: { engine },
-    })
+    const { data } = await axios.put(
+      `/api/engines/${encodeURIComponent(engine)}/build-settings`,
+      settings,
+    )
     return data
   }
 
@@ -261,34 +257,36 @@ export const useEnginesStore = defineStore('engines', () => {
   }
 
   async function syncVersion(versionId) {
-    const { data } = await axios.post('/api/llama-versions/versions/sync', {
-      version_id: versionId,
-    })
+    const { data } = await axios.post(engineVersionUrl(versionId, '/sync', versionContext()))
     return data
   }
 
   async function retryVersion(versionId) {
-    const { data } = await axios.post('/api/llama-versions/versions/retry', {
-      version_id: versionId,
-    })
+    const { data } = await axios.post(engineVersionUrl(versionId, '/retry', versionContext()))
     await fetchLlamaVersions()
     return data
   }
 
   async function saveVersionBuildConfig(versionId, buildConfig) {
-    const { data } = await axios.put('/api/llama-versions/versions/build-config', {
-      version_id: versionId,
-      build_config: buildConfig,
-    })
+    const { data } = await axios.put(
+      engineVersionUrl(versionId, '/build-config', versionContext()),
+      {
+        build_config: buildConfig,
+      },
+    )
     await fetchLlamaVersions()
     return data
   }
 
   async function scanEngineParams(engine, version = null, options = {}) {
-    const body = { engine }
+    const body = {}
     if (version) body.version = version
     if (options?.modelId) body.model_id = options.modelId
-    const { data } = await axios.post('/api/llama-versions/scan-engine-params', body)
+    // The path engine is authoritative; the body only names the version/model.
+    const { data } = await axios.post(
+      `/api/engines/${encodeURIComponent(engine)}/scan-params`,
+      body,
+    )
     return data
   }
 
@@ -331,9 +329,7 @@ export const useEnginesStore = defineStore('engines', () => {
   }
 
   async function activateVersion(versionId, { onStage } = {}) {
-    const { data } = await axios.post('/api/llama-versions/versions/activate', {
-      version_id: versionId,
-    })
+    const { data } = await axios.post(engineVersionUrl(versionId, '/activate', versionContext()))
     if (data?.background && data?.operation_id) {
       // audio.cpp activation re-probes binaries in the background; the active
       // switch is already applied. Wait for the scan/refresh to finish so the
@@ -362,41 +358,10 @@ export const useEnginesStore = defineStore('engines', () => {
         ([, value]) => value !== undefined && value !== null && value !== '',
       ),
     )
-    await axios.delete(`/api/llama-versions/${encodeURIComponent(versionId)}`, { params: query })
+    await axios.delete(engineVersionUrl(versionId, '', versionContext()), { params: query })
     await fetchLlamaVersions()
     await refreshStatusesForVersion(versionId)
     fetchRuntimePlanState()
-  }
-
-  // --- CUDA ---
-
-  async function fetchCudaStatus() {
-    const { data } = await axios.get('/api/llama-versions/cuda-status')
-    cudaStatus.value = data
-    return data
-  }
-
-  async function installCuda(params) {
-    const { data } = await axios.post('/api/llama-versions/cuda-install', params)
-    return data
-  }
-
-  async function activateCuda(params) {
-    const { data } = await axios.post('/api/llama-versions/cuda-activate', params)
-    await fetchCudaStatus()
-    return data
-  }
-
-  async function uninstallCuda(params = {}) {
-    const { data } = await axios.post('/api/llama-versions/cuda-uninstall', params)
-    await fetchCudaStatus()
-    return data
-  }
-
-  async function cleanupCudaInstallers() {
-    const { data } = await axios.post('/api/llama-versions/cuda-cleanup')
-    await fetchCudaStatus()
-    return data
   }
 
   // --- venv lifecycle (registry-driven) -----------------------------------
@@ -465,6 +430,21 @@ export const useEnginesStore = defineStore('engines', () => {
 
   async function venvSaveBuildSettings(engine, settings) {
     const { data } = await axios.put(venvApiPathFor(engine, 'build-settings'), settings)
+    return data
+  }
+
+  /** Declared install-settings schema: field order, types and display groups.
+   *  Engines without installer settings answer `kind: 'none'`. */
+  async function fetchEngineSettingsSchema(engine) {
+    const { data } = await axios.get(`/api/engines/${encodeURIComponent(engine)}/settings/schema`)
+    return data
+  }
+
+  /** Tail of the engine's installer log; 405 when the engine has no installer. */
+  async function fetchEngineLog(engine, maxBytes = 16384) {
+    const { data } = await axios.get(`/api/engines/${encodeURIComponent(engine)}/logs`, {
+      params: { max_bytes: maxBytes },
+    })
     return data
   }
 
@@ -688,7 +668,7 @@ export const useEnginesStore = defineStore('engines', () => {
     // (YAML-onboarded) engines are polled from the descriptor list, not a
     // hardcoded id list, so onboarding one needs zero frontend edits.
     // (Descriptors must have arrived first; row partitioning re-runs over
-    // the shared /api/llama-versions list.)
+    // the shared /api/engine-versions list.)
     if (serverBackedEngines(engineDescriptors.value).length) {
       await Promise.allSettled([fetchLlamaVersions(), fetchServerBackedStatuses()])
     }
@@ -706,6 +686,8 @@ export const useEnginesStore = defineStore('engines', () => {
     venvFetchStatus,
     venvGetBuildSettings,
     venvSaveBuildSettings,
+    fetchEngineSettingsSchema,
+    fetchEngineLog,
     venvInstall,
     venvInstallFromSource,
     venvRemove,
@@ -776,11 +758,7 @@ export const useEnginesStore = defineStore('engines', () => {
     installSglangFromSource,
 
     fetchAudioCppStatus,
-    fetchAudioCppBuildSettings,
     fetchAudioCppBuildOptions,
-    saveAudioCppBuildSettings,
-    buildAudioCppSource,
-    updateAudioCpp,
 
     fetchGpuList,
     fetchSystemStats,
