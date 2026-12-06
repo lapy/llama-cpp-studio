@@ -33,9 +33,9 @@ export async function installWorkspaceApi(
       url = new URL(request.url()),
       path = url.pathname
     if (path.startsWith('/v1/')) {
-      // The Audio workspace asks the native origin for voices; without this the
-      // request falls through Vite's dev proxy to a backend that Playwright
-      // does not start, producing ECONNREFUSED noise in CI logs.
+      // Keep native-origin inference calls off Vite's dev proxy: Playwright does
+      // not start that backend, and the fallthrough produces ECONNREFUSED noise
+      // in CI logs.
       return route.fulfill({
         status: 200,
         contentType: 'application/json',

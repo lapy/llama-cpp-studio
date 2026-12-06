@@ -6,7 +6,7 @@ behavior migration. Inputs to the parity checklist for
 for machine consumption.
 
 - Engines: 11
-- `/api` routes: 182
+- `/api` routes: 128
 - Scanner kinds dispatched: audio_cpp, llama_help
 - Shadow definitions loaded: 11
 
@@ -19,17 +19,17 @@ where a specialized id nests in a family id (`sglang_v100` also matches
 
 | Engine | Out-of-home literals | Files | Top files |
 | --- | --- | --- | --- |
-| `1cat_vllm` | 72 | 13 | `frontend/src/stores/engines.venv.test.js` (17), `frontend/src/test-fixtures/taskFixtures.js` (12), `frontend/src/stores/engines.js` (8), `frontend/src/views/EnginesView.vue` (8) |
-| `audio_cpp` | 156 | 41 | `frontend/src/stores/engines.venv.test.js` (13), `frontend/src/views/ModelConfig.audioProfiles.test.js` (11), `frontend/src/views/EnginesView.tasks.test.js` (10), `backend/routes/llama_versions.py` (9) |
-| `ik_llama` | 185 | 24 | `frontend/src/views/EnginesView.vue` (41), `frontend/src/stores/engines.venv.test.js` (27), `backend/routes/llama_versions.py` (22), `frontend/src/stores/engines.js` (22) |
-| `llama_cpp` | 246 | 42 | `frontend/src/stores/engines.test.js` (25), `frontend/src/views/EnginesView.vue` (24), `backend/routes/llama_versions.py` (23), `frontend/src/stores/engines.venv.test.js` (22) |
-| `lmdeploy` | 92 | 20 | `frontend/src/views/EnginesView.vue` (15), `frontend/src/stores/engines.venv.test.js` (13), `frontend/src/test-fixtures/taskFixtures.js` (12), `frontend/src/views/EnginesView.tasks.test.js` (11) |
+| `1cat_vllm` | 54 | 9 | `frontend/src/stores/engines.venv.test.js` (18), `frontend/src/test-fixtures/taskFixtures.js` (12), `frontend/src/stores/engines.js` (8), `frontend/src/engines/registry.js` (5) |
+| `audio_cpp` | 133 | 36 | `frontend/src/stores/engines.venv.test.js` (14), `frontend/src/views/ModelConfig.audioProfiles.test.js` (11), `frontend/src/components/audio/AudioModelConfig.test.js` (9), `frontend/src/composables/useAudioModelConfig.test.js` (7) |
+| `ik_llama` | 66 | 18 | `frontend/src/stores/engines.venv.test.js` (20), `frontend/src/engines/registry.js` (8), `scripts/parity-inventory.py` (5), `backend/proxy/commands.py` (4) |
+| `llama_cpp` | 148 | 38 | `frontend/src/components/system/VersionTable.test.js` (20), `frontend/src/stores/engines.test.js` (20), `frontend/src/stores/engines.venv.test.js` (15), `frontend/src/views/ModelConfig.test.js` (15) |
+| `lmdeploy` | 68 | 17 | `frontend/src/stores/engines.venv.test.js` (12), `frontend/src/test-fixtures/taskFixtures.js` (12), `frontend/src/stores/engines.js` (9), `frontend/src/engines/registry.js` (7) |
 | `revolta` | 0 | 0 |  |
-| `sglang` | 69 | 19 | `frontend/src/stores/engines.venv.test.js` (15), `frontend/src/engines/registry.js` (13), `frontend/src/stores/engines.js` (8), `frontend/src/views/EnginesView.tasks.test.js` (6) |
+| `sglang` | 53 | 14 | `frontend/src/stores/engines.venv.test.js` (15), `frontend/src/engines/registry.js` (13), `frontend/src/stores/engines.js` (8), `scripts/parity-inventory.py` (5) |
 | `sglang_sxm2` | 0 | 0 |  |
-| `sglang_v100` | 59 | 13 | `frontend/src/stores/engines.venv.test.js` (19), `frontend/src/components/system/SglangEnginePanel.test.js` (7), `frontend/src/views/EnginesView.tasks.test.js` (5), `frontend/src/views/EnginesView.vue` (5) |
-| `unsloth_llama` | 54 | 11 | `frontend/src/stores/engines.venv.test.js` (16), `frontend/src/views/EnginesView.tasks.test.js` (8), `frontend/src/engines/registry.js` (7), `frontend/src/views/EnginesView.vue` (7) |
-| `vllm` | 89 | 20 | `frontend/src/stores/engines.venv.test.js` (19), `frontend/src/engines/registry.js` (12), `frontend/src/composables/engineReadiness.test.js` (10), `frontend/src/views/EnginesView.tasks.test.js` (7) |
+| `sglang_v100` | 42 | 8 | `frontend/src/stores/engines.venv.test.js` (20), `frontend/src/stores/engines.test.js` (6), `scripts/parity-inventory.py` (5), `frontend/src/engines/registry.js` (4) |
+| `unsloth_llama` | 37 | 9 | `frontend/src/stores/engines.venv.test.js` (16), `frontend/src/engines/registry.js` (7), `frontend/src/stores/engines.js` (3), `frontend/src/test-fixtures/taskFixtures.js` (3) |
+| `vllm` | 64 | 14 | `frontend/src/stores/engines.venv.test.js` (19), `frontend/src/engines/registry.js` (11), `frontend/src/composables/engineReadiness.test.js` (10), `frontend/src/stores/engines.test.js` (6) |
 
 ## Per-engine operation endpoints
 
@@ -39,17 +39,17 @@ difference) before its legacy router can retire.
 
 | Engine | install | source | retry | sync | updates | activate | delete | status | logs | cancel | scan | other |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| `1cat_vllm` | 1 | 1 | 0 | 0 | 1 | 0 | 1 | 1 | 0 | 1 | 0 | settings |
-| `audio_cpp` | 1 | 1 | 0 | 0 | 2 | 0 | 0 | 1 | 0 | 1 | 0 | contract, settings |
-| `ik_llama` | 0 | 1 | 1 | 1 | 2 | 1 | 0 | 0 | 0 | 1 | 1 | settings |
-| `llama_cpp` | 0 | 1 | 1 | 1 | 2 | 1 | 0 | 0 | 0 | 1 | 1 | settings |
-| `lmdeploy` | 1 | 1 | 0 | 0 | 1 | 0 | 1 | 1 | 0 | 1 | 0 | settings |
+| `1cat_vllm` | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| `audio_cpp` | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| `ik_llama` | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| `llama_cpp` | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| `lmdeploy` | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 | `revolta` | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
-| `sglang` | 3 | 3 | 0 | 0 | 3 | 0 | 3 | 3 | 0 | 3 | 0 | settings |
+| `sglang` | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 | `sglang_sxm2` | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
-| `sglang_v100` | 1 | 1 | 0 | 0 | 1 | 0 | 1 | 1 | 0 | 1 | 0 | settings |
-| `unsloth_llama` | 1 | 0 | 0 | 0 | 1 | 0 | 0 | 0 | 0 | 1 | 0 | 0 |
-| `vllm` | 2 | 2 | 0 | 0 | 2 | 0 | 2 | 2 | 0 | 2 | 0 | settings |
+| `sglang_v100` | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| `unsloth_llama` | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| `vllm` | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 
 ## Response-shape divergences (adapter unification inputs)
 
@@ -58,17 +58,17 @@ before legacy routers retire; today they differ per engine.
 
 | Engine | update-check | status | install | contract |
 | --- | --- | --- | --- | --- |
-| `1cat_vllm` | `GET /api/1cat-vllm/check-updates -> object` | `GET /api/1cat-vllm/status -> object` | `POST /api/1cat-vllm/install -> object` | — |
-| `audio_cpp` | `GET /api/audio-cpp/check-updates -> unknown` | `GET /api/audio-cpp/status -> unknown` | `POST /api/audio-cpp/community-voices/install -> unknown` | `GET /api/audio-cpp/contract -> unknown` |
-| `ik_llama` | `GET /api/llama-versions/check-updates -> UpdateCheckResponse` | — | — | — |
-| `llama_cpp` | `GET /api/llama-versions/check-updates -> UpdateCheckResponse` | — | — | — |
-| `lmdeploy` | `GET /api/lmdeploy/check-updates -> object` | `GET /api/lmdeploy/status -> object` | `POST /api/lmdeploy/install -> object` | — |
+| `1cat_vllm` | — | — | — | — |
+| `audio_cpp` | — | — | — | — |
+| `ik_llama` | — | — | — | — |
+| `llama_cpp` | — | — | — | — |
+| `lmdeploy` | — | — | — | — |
 | `revolta` | — | — | — | — |
-| `sglang` | `GET /api/sglang/check-updates -> object` | `GET /api/sglang/status -> object` | `POST /api/sglang/install -> object` | — |
+| `sglang` | — | — | — | — |
 | `sglang_sxm2` | — | — | — | — |
-| `sglang_v100` | `GET /api/sglang-v100/check-updates -> object` | `GET /api/sglang-v100/status -> object` | `POST /api/sglang-v100/install -> object` | — |
-| `unsloth_llama` | `GET /api/unsloth-llama/check-updates -> object` | — | `POST /api/unsloth-llama/install -> object` | — |
-| `vllm` | `GET /api/vllm/check-updates -> object` | `GET /api/vllm/status -> object` | `POST /api/vllm/install -> object` | — |
+| `sglang_v100` | — | — | — | — |
+| `unsloth_llama` | — | — | — | — |
+| `vllm` | — | — | — | — |
 
 ## Install/build default surfaces
 
@@ -93,24 +93,7 @@ Persisted defaults each engine must keep producing after migration
 
 | Path | Methods → success schema | Attributed engines |
 | --- | --- | --- |
-| `/api/1cat-vllm/build-settings` | GET → object, PUT → object | 1cat_vllm, vllm |
-| `/api/1cat-vllm/cancel` | POST → object | 1cat_vllm, vllm |
-| `/api/1cat-vllm/check-updates` | GET → object | 1cat_vllm, vllm |
-| `/api/1cat-vllm/install` | POST → object | 1cat_vllm, vllm |
-| `/api/1cat-vllm/install-source` | POST → object | 1cat_vllm, vllm |
-| `/api/1cat-vllm/remove` | POST → object | 1cat_vllm, vllm |
-| `/api/1cat-vllm/status` | GET → object | 1cat_vllm, vllm |
 | `/api/access` | GET → unknown | — |
-| `/api/audio-cpp/build-options` | GET → unknown | audio_cpp |
-| `/api/audio-cpp/build-settings` | GET → unknown, PUT → unknown | audio_cpp |
-| `/api/audio-cpp/build-source` | POST → unknown | audio_cpp |
-| `/api/audio-cpp/cancel` | POST → unknown | audio_cpp |
-| `/api/audio-cpp/check-updates` | GET → unknown | audio_cpp |
-| `/api/audio-cpp/community-voices` | DELETE → unknown, GET → unknown | audio_cpp |
-| `/api/audio-cpp/community-voices/install` | POST → unknown | audio_cpp |
-| `/api/audio-cpp/contract` | GET → unknown | audio_cpp |
-| `/api/audio-cpp/status` | GET → unknown | audio_cpp |
-| `/api/audio-cpp/update` | POST → unknown | audio_cpp |
 | `/api/benchmarks/run` | POST → BenchmarkResponse | — |
 | `/api/benchmarks/{model_id}` | GET → BenchmarkResponse[] | — |
 | `/api/config-backup` | GET → unknown | — |
@@ -120,15 +103,38 @@ Persisted defaults each engine must keep producing after migration
 | `/api/config-history` | GET → HistoryEntryResponse[] | — |
 | `/api/config-history/{entry_id}` | GET → HistoryDiffResponse | — |
 | `/api/config-history/{entry_id}/restore` | POST → HistoryRestoreResponse | — |
+| `/api/cuda/activate` | POST → unknown | — |
+| `/api/cuda/cancel` | POST → unknown | — |
+| `/api/cuda/cleanup` | POST → unknown | — |
+| `/api/cuda/install` | POST → unknown | — |
+| `/api/cuda/logs` | GET → unknown | — |
+| `/api/cuda/status` | GET → unknown | — |
+| `/api/cuda/uninstall` | POST → unknown | — |
 | `/api/diagnostics/bundle` | GET → unknown | — |
+| `/api/engine-versions` | GET → unknown | — |
 | `/api/engines` | GET → unknown | — |
+| `/api/engines/{engine_id}/audio/community-voices` | DELETE → object, GET → object | — |
+| `/api/engines/{engine_id}/audio/community-voices/install` | POST → object | — |
+| `/api/engines/{engine_id}/audio/contract` | GET → object | — |
+| `/api/engines/{engine_id}/build-capabilities` | GET → object | — |
+| `/api/engines/{engine_id}/build-options` | GET → object | — |
 | `/api/engines/{engine_id}/build-settings` | GET → object, PUT → object | — |
 | `/api/engines/{engine_id}/cancel` | POST → CancelAccepted | — |
 | `/api/engines/{engine_id}/check-updates` | GET → object | — |
 | `/api/engines/{engine_id}/install` | POST → InstallAccepted | — |
 | `/api/engines/{engine_id}/install-source` | POST → InstallAccepted | — |
+| `/api/engines/{engine_id}/logs` | GET → object | — |
 | `/api/engines/{engine_id}/remove` | POST → InstallAccepted | — |
+| `/api/engines/{engine_id}/scan-params` | POST → object | — |
+| `/api/engines/{engine_id}/settings/schema` | GET → object | — |
 | `/api/engines/{engine_id}/status` | GET → VenvEngineStatus | — |
+| `/api/engines/{engine_id}/versions` | GET → object[] | — |
+| `/api/engines/{engine_id}/versions/{version_id}` | DELETE → object | — |
+| `/api/engines/{engine_id}/versions/{version_id}/activate` | POST → object | — |
+| `/api/engines/{engine_id}/versions/{version_id}/build-config` | PUT → object | — |
+| `/api/engines/{engine_id}/versions/{version_id}/retry` | POST → object | — |
+| `/api/engines/{engine_id}/versions/{version_id}/sync` | POST → object | — |
+| `/api/engines/{engine_id}/versions/{version_id}/verify` | GET → object | — |
 | `/api/events` | GET → unknown | — |
 | `/api/gpu-info` | GET → unknown | — |
 | `/api/gpu-list` | GET → unknown | — |
@@ -136,35 +142,6 @@ Persisted defaults each engine must keep producing after migration
 | `/api/inference/keys/{key_id}` | DELETE → empty, PATCH → unknown | — |
 | `/api/inference/keys/{key_id}/rotate` | POST → unknown | — |
 | `/api/live` | GET → unknown | — |
-| `/api/llama-versions` | GET → unknown | ik_llama, llama_cpp |
-| `/api/llama-versions/build-cancel` | POST → unknown | ik_llama, llama_cpp |
-| `/api/llama-versions/build-capabilities` | GET → unknown | ik_llama, llama_cpp |
-| `/api/llama-versions/build-options` | GET → unknown | ik_llama, llama_cpp |
-| `/api/llama-versions/build-settings` | GET → unknown, PUT → unknown | ik_llama, llama_cpp |
-| `/api/llama-versions/build-source` | POST → unknown | ik_llama, llama_cpp |
-| `/api/llama-versions/check-updates` | GET → UpdateCheckResponse | ik_llama, llama_cpp |
-| `/api/llama-versions/cuda-activate` | POST → unknown | ik_llama, llama_cpp |
-| `/api/llama-versions/cuda-cleanup` | POST → unknown | ik_llama, llama_cpp |
-| `/api/llama-versions/cuda-install` | POST → unknown | ik_llama, llama_cpp |
-| `/api/llama-versions/cuda-logs` | GET → unknown | ik_llama, llama_cpp |
-| `/api/llama-versions/cuda-status` | GET → unknown | ik_llama, llama_cpp |
-| `/api/llama-versions/cuda-uninstall` | POST → unknown | ik_llama, llama_cpp |
-| `/api/llama-versions/cuda/cancel` | POST → unknown | ik_llama, llama_cpp |
-| `/api/llama-versions/scan-engine-params` | POST → unknown | ik_llama, llama_cpp |
-| `/api/llama-versions/update` | POST → unknown | ik_llama, llama_cpp |
-| `/api/llama-versions/verify/{version}` | GET → unknown | ik_llama, llama_cpp |
-| `/api/llama-versions/versions/activate` | POST → unknown | ik_llama, llama_cpp |
-| `/api/llama-versions/versions/build-config` | PUT → unknown | ik_llama, llama_cpp |
-| `/api/llama-versions/versions/retry` | POST → unknown | ik_llama, llama_cpp |
-| `/api/llama-versions/versions/sync` | POST → unknown | ik_llama, llama_cpp |
-| `/api/llama-versions/{version_id}` | DELETE → unknown | ik_llama, llama_cpp |
-| `/api/lmdeploy/build-settings` | GET → object, PUT → object | lmdeploy |
-| `/api/lmdeploy/cancel` | POST → object | lmdeploy |
-| `/api/lmdeploy/check-updates` | GET → object | lmdeploy |
-| `/api/lmdeploy/install` | POST → object | lmdeploy |
-| `/api/lmdeploy/install-source` | POST → object | lmdeploy |
-| `/api/lmdeploy/remove` | POST → object | lmdeploy |
-| `/api/lmdeploy/status` | GET → object | lmdeploy |
 | `/api/metrics` | GET → string | — |
 | `/api/model-catalog/import` | POST → unknown | — |
 | `/api/model-catalog/install` | POST → unknown | — |
@@ -227,43 +204,12 @@ Persisted defaults each engine must keep producing after migration
 | `/api/runtime/stale` | GET → unknown | — |
 | `/api/session` | POST → unknown | — |
 | `/api/settings/inference` | GET → unknown, PUT → unknown | — |
-| `/api/sglang-sxm2/build-settings` | GET → object, PUT → object | sglang |
-| `/api/sglang-sxm2/cancel` | POST → object | sglang |
-| `/api/sglang-sxm2/check-updates` | GET → object | sglang |
-| `/api/sglang-sxm2/install` | POST → object | sglang |
-| `/api/sglang-sxm2/install-source` | POST → object | sglang |
-| `/api/sglang-sxm2/remove` | POST → object | sglang |
-| `/api/sglang-sxm2/status` | GET → object | sglang |
-| `/api/sglang-v100/build-settings` | GET → object, PUT → object | sglang, sglang_v100 |
-| `/api/sglang-v100/cancel` | POST → object | sglang, sglang_v100 |
-| `/api/sglang-v100/check-updates` | GET → object | sglang, sglang_v100 |
-| `/api/sglang-v100/install` | POST → object | sglang, sglang_v100 |
-| `/api/sglang-v100/install-source` | POST → object | sglang, sglang_v100 |
-| `/api/sglang-v100/remove` | POST → object | sglang, sglang_v100 |
-| `/api/sglang-v100/status` | GET → object | sglang, sglang_v100 |
-| `/api/sglang/build-settings` | GET → object, PUT → object | sglang |
-| `/api/sglang/cancel` | POST → object | sglang |
-| `/api/sglang/check-updates` | GET → object | sglang |
-| `/api/sglang/install` | POST → object | sglang |
-| `/api/sglang/install-source` | POST → object | sglang |
-| `/api/sglang/remove` | POST → object | sglang |
-| `/api/sglang/status` | GET → object | sglang |
 | `/api/status` | GET → unknown | — |
 | `/api/storage/cleanup/apply` | POST → unknown | — |
 | `/api/storage/cleanup/preview` | POST → unknown | — |
 | `/api/storage/inventory` | GET → unknown | — |
 | `/api/system-stats` | GET → unknown | — |
 | `/api/tasks/dismiss` | POST → unknown | — |
-| `/api/unsloth-llama/cancel` | POST → object | unsloth_llama |
-| `/api/unsloth-llama/check-updates` | GET → object | unsloth_llama |
-| `/api/unsloth-llama/install` | POST → object | unsloth_llama |
-| `/api/vllm/build-settings` | GET → object, PUT → object | vllm |
-| `/api/vllm/cancel` | POST → object | vllm |
-| `/api/vllm/check-updates` | GET → object | vllm |
-| `/api/vllm/install` | POST → object | vllm |
-| `/api/vllm/install-source` | POST → object | vllm |
-| `/api/vllm/remove` | POST → object | vllm |
-| `/api/vllm/status` | GET → object | vllm |
 | `/v1/audio/alignments` | POST → unknown | — |
 | `/v1/audio/speech` | POST → unknown | — |
 | `/v1/audio/transcriptions` | POST → unknown | — |

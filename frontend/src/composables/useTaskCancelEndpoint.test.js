@@ -13,21 +13,23 @@ describe('cancelEndpointForTask', () => {
     expect(cancelEndpointForTask(null)).toBeNull()
   })
 
-  it('declares bespoke cancel APIs on the descriptor, not in the composable', () => {
-    // R79: audio.cpp is the only engine with its own cancel endpoint.
+  it('declares the audio.cpp cancel path on the descriptor, not in the composable', () => {
+    // R79: audio.cpp declares its own engine-scoped cancel endpoint (the
+    // generic lifecycle route) rather than relying on the legacy build
+    // fallback; the declaration stays descriptor data.
     expect(DECLARED_CANCEL_ENDPOINTS_BY_ENGINE).toEqual({
-      audio_cpp: '/api/audio-cpp/cancel',
+      audio_cpp: '/api/engines/audio_cpp/cancel',
     })
     expect(cancelEndpointForTask({ type: 'build', metadata: { engine: 'audio_cpp' } })).toBe(
-      '/api/audio-cpp/cancel',
+      '/api/engines/audio_cpp/cancel',
     )
     // An engine with no declaration and no generic verb falls back to the
     // type-level legacy endpoint; a custom manager has no cancel URL at all.
     expect(cancelEndpointForTask({ type: 'build', metadata: { engine: 'custom_engine' } })).toBe(
-      '/api/llama-versions/build-cancel',
+      '/api/engines/llama_cpp/cancel',
     )
     expect(cancelEndpointForTask({ type: 'build', metadata: { manager: 'custom_manager' } })).toBe(
-      '/api/llama-versions/build-cancel',
+      '/api/engines/llama_cpp/cancel',
     )
   })
 })

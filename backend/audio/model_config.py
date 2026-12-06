@@ -13,7 +13,7 @@ from backend.engines.audio_cpp.artifact import (
     resolve_audio_bundle_root,
     resolve_audio_model_path,
 )
-from backend.engines.audio_cpp.integration import STUDIO_OWNED_FLAGS
+from backend.engines.audio_cpp.integration.constants import STUDIO_OWNED_FLAGS
 from backend.engines.params import get_model_profile_entry
 from backend.engines.scan.scanner import (
     audio_cpp_model_profile_fingerprint,

@@ -161,16 +161,118 @@ def test_status_route_uses_configured_proxy_port(client, monkeypatch, tmp_path):
     assert "endpoint" not in payload["proxy_status"]
 
 
-def test_llama_versions_list(client):
-    r = client.get("/api/llama-versions")
+def test_engine_versions_list(client):
+    r = client.get("/api/engine-versions")
     assert r.status_code == 200
     assert isinstance(r.json(), list)
 
 
 def test_lmdeploy_status_route(client):
-    r = client.get("/api/lmdeploy/status")
+    r = client.get("/api/engines/lmdeploy/status")
     assert r.status_code == 200
     assert isinstance(r.json(), dict)
+
+
+def test_removed_llama_versions_prefix_is_unmounted(client):
+    """The llama-named version surface is gone from the route table.
+
+    ``backend/engines/llama_cpp/build_service.py`` stays importable as a library (other suites
+    patch its callables), but no HTTP URL under the retired prefix may be
+    registered or answer: the canonical surface is ``/api/engine-versions``
+    for the shared list, ``/api/engines/{engine}/...`` for engine actions and
+    ``/api/cuda/...`` for the host toolkit.
+    """
+    from backend.main import app
+
+    openapi_paths = client.get("/openapi.json").json()["paths"]
+    assert [path for path in openapi_paths if path.startswith("/api/llama-versions")] == []
+    mounted = [
+        str(getattr(route, "path", ""))
+        for route in app.routes
+        if str(getattr(route, "path", "")).startswith("/api/llama-versions")
+    ]
+    assert mounted == []
+
+    # Canonical replacements are the documented surface.
+    for canonical in (
+        "/api/engine-versions",
+        "/api/engines/{engine_id}/build-settings",
+        "/api/engines/{engine_id}/versions/{version_id}/activate",
+        "/api/cuda/status",
+    ):
+        assert canonical in openapi_paths, canonical
+
+    # GET is asserted over HTTP: an unmatched API path is a 404 whether or not
+    # the built SPA catch-all is mounted (it 404s api/ prefixes explicitly).
+    for path in (
+        "/api/llama-versions",
+        "/api/llama-versions/check-updates",
+        "/api/llama-versions/build-settings",
+        "/api/llama-versions/build-options",
+        "/api/llama-versions/build-capabilities",
+        "/api/llama-versions/update",
+        "/api/llama-versions/build-source",
+        "/api/llama-versions/build-cancel",
+        "/api/llama-versions/scan-engine-params",
+        "/api/llama-versions/versions/activate",
+        "/api/llama-versions/versions/sync",
+        "/api/llama-versions/versions/retry",
+        "/api/llama-versions/versions/build-config",
+        "/api/llama-versions/verify/source-main",
+        "/api/llama-versions/llama_cpp:v1",
+        "/api/llama-versions/cuda-status",
+        "/api/llama-versions/cuda-logs",
+        "/api/llama-versions/cuda-install",
+        "/api/llama-versions/cuda-activate",
+        "/api/llama-versions/cuda-uninstall",
+        "/api/llama-versions/cuda-cleanup",
+        "/api/llama-versions/cuda/cancel",
+    ):
+        response = client.get(path)
+        assert response.status_code == 404, (path, response.status_code)
+
+
+def test_cuda_host_surface(client):
+    response = client.get("/api/cuda/status")
+    assert response.status_code == 200
+    body = response.json()
+    assert {
+        "installed",
+        "version",
+        "cuda_path",
+        "installed_versions",
+        "available_versions",
+        "installer_cache",
+    } <= set(body)
+    assert isinstance(body["installed_versions"], list)
+    assert isinstance(body["installer_cache"], dict)
+
+
+def test_engine_descriptors_declare_source_preference(client):
+    engines = {entry["id"]: entry for entry in client.get("/api/engines").json()["engines"]}
+    # The SM70 fork serves `install` as a source build; the UI must not offer a
+    # release install it cannot perform.
+    assert engines["sglang_v100"]["prefer_source_install"] is True
+    assert engines["lmdeploy"]["prefer_source_install"] is False
+
+
+def test_engine_descriptors_declare_version_actions_and_build_options(client):
+    engines = {entry["id"]: entry for entry in client.get("/api/engines").json()["engines"]}
+
+    assert engines["llama_cpp"]["version_actions"] == [
+        "activate",
+        "delete",
+        "sync",
+        "retry",
+        "verify",
+        "build-config",
+    ]
+    assert engines["llama_cpp"]["build_options"] is True
+    assert engines["lmdeploy"]["version_actions"] == ["activate", "delete", "sync", "retry"]
+    assert engines["lmdeploy"]["build_options"] is False
+    assert engines["lmdeploy"]["update_kind"] == "pypi"
+    assert engines["unsloth_llama"]["version_actions"] == ["activate", "delete"]
+    assert engines["unsloth_llama"]["build_options"] is False
 
 
 def test_preview_command_unknown_model(client):
@@ -638,13 +740,13 @@ def test_model_stop_route_passthroughs_native_proxy_response(client, monkeypatch
 
 
 def test_build_cancel_requires_task_id(client):
-    r = client.post("/api/llama-versions/build-cancel", json={})
+    r = client.post("/api/engines/llama_cpp/cancel", json={})
     assert r.status_code == 400
 
 
 def test_build_cancel_unknown_task(client):
     r = client.post(
-        "/api/llama-versions/build-cancel",
+        "/api/engines/llama_cpp/cancel",
         json={"task_id": "nonexistent-task-id-xyz"},
     )
     assert r.status_code == 200
@@ -664,7 +766,7 @@ def test_tasks_cancel_unknown_task(client):
 
 
 def test_cuda_cancel_unknown_task(client):
-    r = client.post("/api/llama-versions/cuda/cancel", json={"task_id": "missing-cuda-task"})
+    r = client.post("/api/cuda/cancel", json={"task_id": "missing-cuda-task"})
     assert r.status_code == 200
     assert r.json().get("ok") is False
 
@@ -685,7 +787,7 @@ def test_sync_branch_source_version_schedules_incremental_build(client, monkeypa
         },
     )
 
-    from backend.routes import llama_versions as llama_routes
+    from backend.engines.llama_cpp import build_service as llama_routes
 
     called = {}
 
@@ -696,8 +798,7 @@ def test_sync_branch_source_version_schedules_incremental_build(client, monkeypa
     monkeypatch.setattr(llama_routes, "_schedule_source_sync", fake_schedule)
 
     r = client.post(
-        "/api/llama-versions/versions/sync",
-        json={"version_id": "llama_cpp:source-main"},
+        "/api/engines/llama_cpp/versions/source-main/sync",
     )
 
     assert r.status_code == 200
@@ -727,7 +828,7 @@ def test_sync_audio_cpp_branch_source_version_schedules_rebuild(client, monkeypa
         },
     )
 
-    from backend.routes import audio_cpp_versions as audio_routes
+    from backend.engines.audio_cpp import service as audio_routes
 
     called = {}
 
@@ -740,8 +841,7 @@ def test_sync_audio_cpp_branch_source_version_schedules_rebuild(client, monkeypa
     monkeypatch.setattr(audio_routes, "schedule_audio_cpp_sync", fake_schedule)
 
     r = client.post(
-        "/api/llama-versions/versions/sync",
-        json={"version_id": "audio_cpp:source-release-0.2"},
+        "/api/engines/audio_cpp/versions/source-release-0.2/sync",
     )
 
     assert r.status_code == 200
@@ -765,8 +865,7 @@ def test_sync_non_branch_source_version_rejected(client, monkeypatch, tmp_path):
     )
 
     r = client.post(
-        "/api/llama-versions/versions/sync",
-        json={"version_id": "llama_cpp:source-deadbee"},
+        "/api/engines/llama_cpp/versions/source-deadbee/sync",
     )
 
     assert r.status_code == 400
@@ -793,9 +892,8 @@ def test_update_version_build_config_freezes_per_build_settings(client, monkeypa
     )
 
     r = client.put(
-        "/api/llama-versions/versions/build-config",
+        "/api/engines/llama_cpp/versions/source-main/build-config",
         json={
-            "version_id": "llama_cpp:source-main",
             "build_config": {"cuda": True, "flash_attention": True, "build_type": "Debug"},
         },
     )
@@ -811,7 +909,7 @@ def test_update_version_build_config_freezes_per_build_settings(client, monkeypa
     global_settings = store.get_engine_build_settings("llama_cpp")
     assert global_settings.get("flash_attention") is not True
 
-    listed = client.get("/api/llama-versions")
+    listed = client.get("/api/engine-versions")
     assert listed.status_code == 200
     row = next(item for item in listed.json() if item["version"] == "source-main")
     assert row["cmake_editable"] is True
@@ -833,9 +931,8 @@ def test_update_audio_version_build_config(client, monkeypatch, tmp_path):
         },
     )
     r = client.put(
-        "/api/llama-versions/versions/build-config",
+        "/api/engines/audio_cpp/versions/source-main/build-config",
         json={
-            "version_id": "audio_cpp:source-main",
             "build_config": {"cuda": True, "build_type": "RelWithDebInfo"},
         },
     )
@@ -857,9 +954,8 @@ def test_update_version_build_config_rejects_python_engines(client, monkeypatch,
         },
     )
     r = client.put(
-        "/api/llama-versions/versions/build-config",
+        "/api/engines/lmdeploy/versions/pip-latest/build-config",
         json={
-            "version_id": "lmdeploy:pip-latest",
             "build_config": {"cuda": True},
         },
     )
@@ -988,10 +1084,10 @@ def test_param_registry_audio_cpp_with_model_id(client, monkeypatch, tmp_path):
     assert r.status_code == 200
     data = r.json()
     assert data["task_profile"]["label"] == "OmniVoice"
-    assert data["request_defaults_key"] == "speech_defaults"
-    assert data["api_endpoint"] == "/v1/audio/speech"
+    assert data["request_defaults_key"] == "task_defaults"
+    assert data["api_endpoint"] == "/v1/tasks/run"
     assert data["request_field_groups"]
-    assert data["supports_voice_presets"] is True
+    assert data["supports_voice_presets"] is False
     assert data["instructions_policy"]
 
 
@@ -1065,7 +1161,7 @@ def test_param_registry_http_accepts_draft_family_task_query(client, monkeypatch
     assert data["policy_family"] == "ace_step"
     assert data["policy_task"] == "gen"
     assert data["request_defaults_key"] == "task_defaults"
-    assert data["api_endpoint"] == "/audioapi/v1/tasks/run"
+    assert data["api_endpoint"] == "/v1/tasks/run"
     assert data["supports_voice_presets"] is False
 
 
@@ -1140,8 +1236,7 @@ def test_activate_version_scans_when_catalog_missing(
     )
 
     r = client.post(
-        "/api/llama-versions/versions/activate",
-        json={"version_id": "llama_cpp:test-build"},
+        "/api/engines/llama_cpp/versions/test-build/activate",
     )
     assert r.status_code == 200
     assert scanned["called"] is True

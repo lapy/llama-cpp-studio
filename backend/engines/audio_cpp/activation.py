@@ -221,14 +221,14 @@ def _binary_identity(row: dict) -> str:
 
 
 def assert_activation_supported(store, row: dict) -> None:
-    """Route gate: audio.cpp builds must answer ``--list-loaders --json``.
+    """Route gate: the build must publish OpenAPI 3.1 and answer loader JSON.
 
-    Studio hard-requires modern engine builds (v0.9.1+): the composed contract
-    is derived from JSON probes only, so an old build must be refused *before*
-    it becomes active. A cached successful JSON scan for identical binaries
-    skips the probe. A binary that cannot execute at all (e.g. a prebuilt
-    linked against a newer glibc) gets the ABI explanation, not the
-    "update audio.cpp" advice that only fits an old-but-runnable build.
+    Studio only supports OpenAPI-capable audio.cpp (v0.9.8+): the composed
+    contract is derived from the document's ``POST /v1/tasks/run`` and JSON
+    loader metadata, so an old build is refused *before* it becomes active.
+    A cached successful scan for identical binaries skips the probes. A binary
+    that cannot execute at all (e.g. a prebuilt linked against a newer glibc)
+    gets the ABI explanation instead of the "update audio.cpp" advice.
     """
     from fastapi import HTTPException
 
@@ -274,12 +274,34 @@ def assert_activation_supported(store, row: dict) -> None:
             ),
         )
 
+    # OpenAPI 3.1 is mandatory: without a usable POST /v1/tasks/run there is no
+    # composed contract, so activating would leave a version that cannot serve.
+    from backend.engines.audio_cpp.integration import (
+        AudioContractUnavailable,
+        compose_version_contract,
+        fetch_upstream_contract,
+    )
+
+    try:
+        compose_version_contract(
+            {},
+            upstream=fetch_upstream_contract(row),
+            version=str(row.get("version") or ""),
+        )
+    except AudioContractUnavailable as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
 
 def _scan_can_be_skipped(store, row: dict, previous_entry: Optional[dict]) -> bool:
-    """True when a prior successful scan covers identical binaries and specs."""
+    """True when a prior successful OpenAPI-derived scan covers identical binaries."""
+    from backend.engines.audio_cpp.integration import DYNAMIC_CONTRACT_SCHEMA
+
     if not isinstance(previous_entry, dict) or previous_entry.get("scan_error"):
         return False
     if not (previous_entry.get("capabilities") or {}).get("families"):
+        return False
+    contract = previous_entry.get("contract")
+    if not isinstance(contract, dict) or contract.get("schema") != DYNAMIC_CONTRACT_SCHEMA:
         return False
     stored = str(previous_entry.get("binary_identity") or "").strip()
     return bool(stored) and stored == _binary_identity(row)
@@ -301,6 +323,7 @@ async def finish_audio_activation(store, row: dict, on_stage=None) -> dict:
     )
     scan_entry = None
     skipped_scan = False
+    scan_failure = ""
     try:
         if _scan_can_be_skipped(store, row, previous_entry):
             scan_entry = previous_entry
@@ -333,7 +356,19 @@ async def finish_audio_activation(store, row: dict, on_stage=None) -> dict:
                 except Exception as exc:
                     logger.debug("audio.cpp identity persist failed: %s", exc)
     except Exception as exc:
+        scan_failure = str(exc) or "audio.cpp parameter scan failed"
         logger.warning("audio.cpp parameter scan failed after activation: %s", exc)
+
+    # Activation must never leave a version marked active without a composed
+    # contract. Scan failures are explicit now (AudioContractUnavailable),
+    # so surface them instead of quietly continuing to the proxy restart.
+    if scan_entry is None or (isinstance(scan_entry, dict) and scan_entry.get("scan_error")):
+        message = (
+            str(scan_entry.get("scan_error"))
+            if isinstance(scan_entry, dict)
+            else scan_failure or "audio.cpp parameter scan failed"
+        )
+        raise RuntimeError(message)
 
     delta = (
         (scan_entry or {}).get("capability_delta")

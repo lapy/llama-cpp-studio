@@ -239,7 +239,7 @@ class _FakeProgress:
 
 def test_build_source_task_runs_the_source_recipe_on_the_native_host(monkeypatch, tmp_path):
     """Phase 7 cutover: the route task delegates to the native host's recipe."""
-    from backend.routes import llama_versions as routes
+    from backend.engines.llama_cpp import build_service as routes
 
     seen = {}
 
@@ -280,7 +280,7 @@ def test_build_source_task_runs_the_source_recipe_on_the_native_host(monkeypatch
 
 
 def test_sync_source_build_task_merges_the_row_through_the_host(monkeypatch, tmp_path):
-    from backend.routes import llama_versions as routes
+    from backend.engines.llama_cpp import build_service as routes
 
     seen = {}
 

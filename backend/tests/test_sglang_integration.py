@@ -830,12 +830,12 @@ def test_sglang_build_settings_routes(client, monkeypatch, tmp_path):
     store = data_store.DataStore(config_dir=str(tmp_path / "config"))
     monkeypatch.setattr(data_store, "_store", store)
 
-    response = client.get("/api/sglang/build-settings")
+    response = client.get("/api/engines/sglang/build-settings")
     assert response.status_code == 200
     assert response.json()["source_branch"] == "main"
 
     response = client.put(
-        "/api/sglang-v100/build-settings",
+        "/api/engines/sglang_v100/build-settings",
         json={
             "source_repo": "https://github.com/example/sglang-v100.git",
             "source_branch": "sm70",
@@ -849,14 +849,14 @@ def test_sglang_build_settings_routes(client, monkeypatch, tmp_path):
     ("endpoint", "payload"),
     [
         (
-            "/api/sglang-v100/install",
+            "/api/engines/sglang_v100/install",
             {
                 "source_repo": "https://github.com/third-party/sglang-v100.git",
                 "source_branch": "custom-sm70",
             },
         ),
         (
-            "/api/sglang-v100/install-source",
+            "/api/engines/sglang_v100/install-source",
             {
                 "repository_url": "https://github.com/third-party/sglang-v100.git",
                 "ref": "custom-sm70",
@@ -877,7 +877,8 @@ def test_v100_install_honors_explicit_third_party_fork(client, monkeypatch, endp
             captured.update(repo_url=repo_url, branch=branch)
             return {"started": True}
 
-    # The compatibility prefix is a thin delegate; inject at the lifecycle seam.
+    # The generic surface resolves the shared lifecycle record per request;
+    # inject at that one seam.
     monkeypatch.setitem(
         LIFECYCLE,
         "sglang_v100",

@@ -171,7 +171,7 @@ def old_install(tmp_path, monkeypatch):
 
 
 def test_pre_refactor_rows_list_with_their_paths(old_install, client):
-    response = client.get("/api/llama-versions")
+    response = client.get("/api/engine-versions")
     assert response.status_code == 200
     rows = {row["id"]: row for row in response.json()}
 
@@ -187,20 +187,16 @@ def test_pre_refactor_rows_list_with_their_paths(old_install, client):
     assert not (old_install["config"] / "install_snapshots.yaml").exists()
 
 
-def test_generic_and_compat_status_agree_for_an_old_row(old_install, client):
+def test_generic_status_reads_an_old_row(old_install, client):
     generic = client.get("/api/engines/lmdeploy/status")
-    compat = client.get("/api/lmdeploy/status")
     assert generic.status_code == 200, generic.text
-    assert compat.status_code == 200, compat.text
-    assert generic.json() == compat.json()
     assert generic.json()["installed"] is True
     assert generic.json()["version"] == "0.6.0"
 
 
 def test_activation_and_launch_use_the_old_venv(old_install, client, stub_studio_proxy):
     activated = client.post(
-        "/api/llama-versions/versions/activate",
-        json={"version_id": "lmdeploy:0.6.0"},
+        "/api/engines/lmdeploy/versions/0.6.0/activate",
     )
     assert activated.status_code == 200, activated.text
     assert old_install["store"].get_active_engine_version("lmdeploy")["version"] == "0.6.0"
@@ -216,7 +212,7 @@ def test_activation_and_launch_use_the_old_venv(old_install, client, stub_studio
 
 
 def test_removing_an_inactive_old_version_cleans_the_row(old_install, client):
-    removed = client.delete("/api/llama-versions/vllm:0.8.0")
+    removed = client.delete("/api/engines/vllm/versions/0.8.0")
     assert removed.status_code == 200, removed.text
     assert old_install["store"].get_engine_versions("vllm") == []
     # Other engines' rows are untouched.

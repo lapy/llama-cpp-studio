@@ -1,18 +1,23 @@
 import { sessionFetch } from '@/api/sessionFetch.js'
-import { audioTaskBodyShape, audioTaskRequestPath } from '@/composables/useAudioContract.js'
+import {
+  audioContract,
+  audioStreamEnvelopeFields,
+  audioStreamOperation,
+  audioTaskEnvelopeFields,
+  audioTaskRequestPath,
+  audioTaskStreamRequestPath,
+} from '@/composables/useAudioContract.js'
 
 /**
  * Audio inference through the Studio origin. Studio handles transport and
  * format compatibility; audio.cpp owns request semantics and model behavior.
  *
  * Route/endpoint/defaults-key facts come from the composed integration
- * contract (``useAudioContract``); this module only moves bytes and builds the
- * body shape the contract assigns to the serving operation. The only literal
- * kept here is the UI task→tab presentation map at the bottom, which is not a
- * transport route.
+ * contract (``useAudioContract``), and generic execution is the only execution
+ * mode: every task posts the upstream ``tasks/run`` envelope, and streaming
+ * uses ``POST /v1/tasks/stream``. The only literal kept here is the UI
+ * task→tab presentation map at the bottom, which is not a transport route.
  */
-
-const SPEECH_RATE_KEYS = ['speed', 'speaking_rate']
 
 /** Absolute Studio-origin URL for a browser-safe management path. */
 function studioRequestUrl(path) {
@@ -24,77 +29,45 @@ function studioRequestUrl(path) {
 }
 
 /**
- * Resolve the browser/management path for a task and require the body shape
- * this caller knows how to produce. With no contract loaded the offline floor
- * says ``tasks-run``, so speech/transcription callers fail loudly instead of
- * posting a body the generic route would misinterpret.
+ * Enforce the contract mode this client implements. A payload that omits
+ * ``execution`` is an unavailable contract, never a cue to guess a specialized
+ * speech/transcription route.
  */
-function contractEndpointFor(task, bodyShape, action) {
-  const requestPath = audioTaskRequestPath(task)
-  const actual = audioTaskBodyShape(task)
-  if (actual !== bodyShape) {
+function requireGenericExecution(action) {
+  const execution = String(audioContract.value?.execution || '').trim()
+  if (execution !== 'generic') {
     throw new Error(
-      `${action} needs the audio.cpp integration contract ` +
-        `(expected ${bodyShape}, got ${actual} from ${requestPath}). Reload capabilities.`,
+      `${action} needs the audio.cpp integration contract with generic task execution ` +
+        `(received ${execution || 'no execution mode'}). Reload capabilities.`,
     )
   }
-  return requestPath
-}
-
-/** Request-option keys the model scan advertised as speed controls. */
-export function acceptedSpeechRateKeys(registry) {
-  const keys = []
-  const sections = Array.isArray(registry?.sections) ? registry.sections : []
-  for (const section of sections) {
-    const params = Array.isArray(section?.params) ? section.params : []
-    for (const param of params) {
-      if (param?.scope !== 'request_option') continue
-      const key = String(param?.key || '')
-      if (SPEECH_RATE_KEYS.includes(key) && !keys.includes(key)) keys.push(key)
-    }
-  }
-  return keys
 }
 
 /**
- * Top-level speech fields for rates the scan accepts.
- * audio.cpp reads ``speed`` / ``speaking_rate`` on the speech JSON body and
- * rejects them when the model has no speed control.
+ * Envelope keys that must never appear inside the inner ``request`` object when
+ * the contract publishes no ``request_envelope_fields`` (offline floor).
  */
-export function speechRateRequestFields(defaults, acceptedKeys) {
-  const accepted = new Set(acceptedKeys || [])
-  const options =
-    defaults?.options && typeof defaults.options === 'object' && !Array.isArray(defaults.options)
-      ? defaults.options
-      : {}
-  const fields = {}
-  for (const key of SPEECH_RATE_KEYS) {
-    if (!accepted.has(key)) continue
-    const raw = options[key] != null && options[key] !== '' ? options[key] : defaults?.[key]
-    if (raw == null || raw === '' || typeof raw === 'boolean') continue
-    const value = typeof raw === 'number' ? raw : Number(raw)
-    if (!Number.isFinite(value) || value <= 0) continue
-    fields[key] = value
-  }
-  return fields
-}
+const TASKS_RUN_RESERVED_KEYS = Object.freeze([
+  'model',
+  'task',
+  'input',
+  'request',
+  'busy_timeout_ms',
+])
 
 export function audioInferenceModelId(model, config = null) {
   const cfg = config || model?.config || {}
   return cfg.model_alias || model?.proxy_model_id || model?.proxy_name || model?.id || ''
 }
 
-export function studioAudioBaseUrl() {
-  if (typeof window !== 'undefined' && window.location?.origin) {
-    return `${window.location.origin}/v1/audio`
-  }
-  return '/v1/audio'
-}
-
 /**
  * Normalize Studio/workspace bodies to audio.cpp ``request`` object fields.
+ *
+ * ``reservedKeys`` are the serving operation's envelope keys
+ * (``request_envelope_fields`` from the v1 contract); they are dropped from the
+ * inner object. Without that metadata the literal envelope list applies.
  */
-export function tasksRunRequestObject(input = {}) {
+export function tasksRunRequestObject(input = {}, reservedKeys = null) {
   let requestObj = input
   if (requestObj && typeof requestObj === 'object' && !Array.isArray(requestObj)) {
     if (requestObj.request && typeof requestObj.request === 'object') {
@@ -106,10 +79,12 @@ export function tasksRunRequestObject(input = {}) {
   if (!requestObj || typeof requestObj !== 'object' || Array.isArray(requestObj)) {
     return {}
   }
+  const reserved =
+    Array.isArray(reservedKeys) && reservedKeys.length ? reservedKeys : TASKS_RUN_RESERVED_KEYS
   const normalized = {}
   for (const [key, value] of Object.entries(requestObj)) {
     if (value == null || value === '') continue
-    if (['model', 'task', 'input', 'request', 'busy_timeout_ms'].includes(key)) continue
+    if (reserved.includes(key)) continue
     normalized[key] = value
   }
   return normalized
@@ -130,167 +105,101 @@ async function readErrorDetail(response) {
 }
 
 /**
- * POST the contract's speech route — returns { blob, contentType }
+ * Read an SSE body frame by frame and hand each ``data:`` payload to
+ * ``onPayload``.
+ *
+ * SSE frames end at a blank line; a literal ``[DONE]`` ends the stream. Other
+ * fields (``event:``, ``id:``, comments) are ignored so callers only see the
+ * JSON the route emitted. A trailing frame without its blank line still
+ * counts, so a clipped stream does not drop its last event.
  */
-export async function synthesizeSpeech({
-  task = 'tts',
-  modelId,
-  input,
-  voice,
-  extras = {},
-  signal,
-} = {}) {
-  const body = {
-    model: modelId,
-    input,
-    ...extras,
-  }
-  if (voice != null && voice !== '') body.voice = voice
-  const endpoint = contractEndpointFor(task, 'openai-json', 'Speech synthesis')
-
-  const response = await sessionFetch(studioRequestUrl(endpoint), {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: 'Bearer local',
-    },
-    body: JSON.stringify(body),
-    signal,
-  })
-  if (!response.ok) {
-    throw new Error(await readErrorDetail(response))
-  }
-  const contentType = response.headers.get('content-type') || 'audio/wav'
-  const blob = await response.blob()
-  return { blob, contentType }
-}
-
-/**
- * Read one audio.cpp speech SSE body (speech.audio.delta / speech.text.delta /
- * speech.audio.done / [DONE]). Handlers fire as frames arrive; resolves with
- * the concatenated PCM16LE bytes plus text and timing.
- */
-async function readSpeechSseStream(response, { onAudio, onText, onTiming } = {}) {
-  const chunks = []
-  let pcmBytes = 0
-  let text = ''
-  let timing = null
-  let streamError = ''
-  let buffer = ''
-
-  const decodeBase64 = (value) => {
-    const binary = atob(value)
-    const bytes = new Uint8Array(binary.length)
-    for (let index = 0; index < binary.length; index += 1) bytes[index] = binary.charCodeAt(index)
-    return bytes
-  }
-
-  const handleEvent = (payload) => {
-    let event
-    try {
-      event = JSON.parse(payload)
-    } catch {
-      return
-    }
-    if (event.type === 'speech.audio.delta' && typeof event.audio === 'string') {
-      const bytes = decodeBase64(event.audio)
-      if (bytes.length) {
-        chunks.push(bytes)
-        pcmBytes += bytes.length
-        onAudio?.(bytes, chunks.length - 1)
-      }
-    } else if (event.type === 'speech.text.delta' && typeof event.delta === 'string') {
-      text += event.delta
-      onText?.(event.delta)
-    } else if (event.type === 'speech.text.done' && typeof event.text === 'string') {
-      text = event.text
-    } else if (event.type === 'speech.audio.done') {
-      timing = event.timing || null
-      if (timing) onTiming?.(timing)
-    } else if (event.type === 'error') {
-      streamError = event.message || event.error?.message || 'Speech stream failed'
-    }
-  }
-
+async function readSseDataPayloads(response, onPayload) {
   const reader = response.body.getReader()
   const decoder = new TextDecoder()
+  let buffer = ''
   let ended = false
+
+  const handleFrame = (frame) => {
+    for (const line of frame.split('\n')) {
+      const trimmed = line.trim()
+      if (!trimmed.startsWith('data:')) continue
+      const payload = trimmed.slice('data:'.length).trim()
+      if (!payload) continue
+      if (payload === '[DONE]') return true
+      onPayload(payload)
+    }
+    return false
+  }
+
   while (!ended) {
     const { done, value } = await reader.read()
     if (done) break
     buffer += decoder.decode(value, { stream: true })
     // SSE frames are separated by a blank line; the engine writes "data: <json>\n\n".
     let boundary = buffer.indexOf('\n\n')
-    while (boundary !== -1 && !ended) {
+    while (boundary !== -1) {
       const frame = buffer.slice(0, boundary)
       buffer = buffer.slice(boundary + 2)
-      for (const line of frame.split('\n')) {
-        const trimmed = line.trim()
-        if (!trimmed.startsWith('data:')) continue
-        const payload = trimmed.slice(5).trim()
-        if (!payload) continue
-        if (payload === '[DONE]') {
-          ended = true
-          break
-        }
-        handleEvent(payload)
+      if (handleFrame(frame)) {
+        ended = true
+        break
       }
       boundary = buffer.indexOf('\n\n')
     }
   }
-  if (streamError) throw new Error(streamError)
-
-  const pcm = new Uint8Array(pcmBytes)
-  let offset = 0
-  for (const chunk of chunks) {
-    pcm.set(chunk, offset)
-    offset += chunk.length
-  }
-  return { pcm, text, timing }
+  if (!ended && buffer.trim()) handleFrame(buffer)
 }
 
 /**
- * Native PCM speech streaming (audio.cpp mode=streaming).
+ * Stream a generic audio.cpp task through the contract's
+ * ``POST /v1/tasks/stream`` operation.
  *
- * Sends `stream: true, stream_format: 'sse', response_format: 'pcm'` and reads
- * the OpenAI-shape SSE deltas chunk-by-chunk with no buffering anywhere on the
- * path. SSE is deliberate: it is the only response shape Studio proxy's reverse
- * proxy flushes per event.
+ * The envelope is the one ``runAudioTask`` builds for ``tasks_run`` — the
+ * model id, the contract-filtered ``request`` object, and an optional
+ * ``busy_timeout_ms`` — plus ``stream_format: "sse"``. Frames are reduced to
+ * the audio.cpp task-stream vocabulary:
  *
- * onAudio(pcmBytes, frame) fires per delta so callers can play immediately;
- * onText(textDelta) fires when the model writes text. Resolves with the
- * concatenated PCM16LE bytes, { timing, text } (timing carries ttft_ms), and a
- * wav Blob assembled from the same buffers.
+ * - ``task.stream.event``: ``payload.event`` is the incremental event. It is
+ *   forwarded to ``onEvent``, its ``partial_text`` (``{text}``) is appended to
+ *   the running text (``onText`` receives the delta) and its
+ *   ``partial_text_snapshot`` (``{text}``) replaces the running text. Base64
+ *   ``audio`` is decoded and forwarded to ``onAudio``.
+ * - ``task.stream.done``: ``payload.result`` is remembered, and its ``timing``
+ *   goes to ``onTiming``.
+ * - ``error``: the message is thrown.
+ *
+ * Unknown frame types are ignored so a newer engine can add events without
+ * breaking this client. Resolves with every event, the accumulated text, the
+ * done result (``null`` if the stream closed early) and the finished audio as
+ * base64 (``result.audio``, else the last event audio).
+ *
+ * Event audio here is a task artifact, not a raw-PCM speech delta: callers
+ * must not feed ``onAudio`` bytes to a PCM player without decoding them first.
  */
-export async function streamSpeech({
-  task = 'tts',
+export async function streamAudioTask({
   modelId,
-  input,
-  voice,
-  voiceRef,
-  referenceText,
-  sampleRate = 24000,
-  channels = 1,
-  returnText = false,
-  extras = {},
+  // The stream transport is chosen by the contract operation, not by a task
+  // name: task is accepted for symmetry with runAudioTask and stays unused.
+  task: _task,
+  input = {},
+  busyTimeoutMs,
   signal,
-  onAudio,
+  onEvent,
   onText,
+  onAudio,
   onTiming,
 } = {}) {
-  const body = {
-    model: modelId,
-    input,
-    stream: true,
-    stream_format: 'sse',
-    response_format: 'pcm',
-    ...extras,
+  requireGenericExecution('Task streaming')
+  if (!audioStreamOperation()) {
+    throw new Error(
+      'Task streaming needs the audio.cpp integration contract ' +
+        '(no POST /v1/tasks/stream operation). Reload capabilities.',
+    )
   }
-  if (voice != null && voice !== '') body.voice = voice
-  if (voiceRef != null && voiceRef !== '') body.voice_ref = voiceRef
-  if (referenceText != null && referenceText !== '') body.reference_text = referenceText
-  if (returnText) body.return_text = true
-  const endpoint = contractEndpointFor(task, 'openai-json', 'Streaming speech')
+  const endpoint = audioTaskStreamRequestPath()
+  const request = tasksRunRequestObject(input, audioStreamEnvelopeFields())
+  const envelope = { model: modelId, request, stream_format: 'sse' }
+  if (busyTimeoutMs != null) envelope.busy_timeout_ms = busyTimeoutMs
 
   const response = await sessionFetch(studioRequestUrl(endpoint), {
     method: 'POST',
@@ -299,261 +208,98 @@ export async function streamSpeech({
       Accept: 'text/event-stream',
       Authorization: 'Bearer local',
     },
-    body: JSON.stringify(body),
+    body: JSON.stringify(envelope),
     signal,
   })
   if (!response.ok) {
     throw new Error(await readErrorDetail(response))
   }
-  const contentType = response.headers.get('content-type') || ''
-  if (!contentType.includes('text/event-stream')) {
-    // The engine answered non-streamed (model not running with mode=streaming,
-    // or an older build without stream support). Fall back to one full blob.
-    const blob = await response.blob()
-    return { pcm: new Uint8Array(0), blob, text: '', timing: null, fellBack: true }
-  }
 
-  const { pcm, text, timing } = await readSpeechSseStream(response, { onAudio, onText, onTiming })
-  const wavBlob = pcm.length
-    ? pcmToWavBlob(pcm, { sampleRate, channels })
-    : new Blob([], { type: 'audio/wav' })
-  return { pcm, blob: wavBlob, text, timing, fellBack: false }
-}
+  const events = []
+  let text = ''
+  let result = null
+  let eventAudioBase64 = ''
 
-/** Wrap raw PCM16LE bytes in a WAV header so the result is playable/downloadable. */
-export function pcmToWavBlob(pcm, { sampleRate = 24000, channels = 1, bitsPerSample = 16 } = {}) {
-  const byteRate = (sampleRate * channels * bitsPerSample) / 8
-  const header = new ArrayBuffer(44)
-  const view = new DataView(header)
-  const ascii = (offset, text) => {
-    for (let index = 0; index < text.length; index += 1) {
-      view.setUint8(offset + index, text.charCodeAt(index))
+  const contentType = String(response.headers?.get?.('content-type') || '')
+  if (contentType && !contentType.includes('text/event-stream')) {
+    // The engine answers one JSON body when it did not stream; that body is
+    // the done result, so the caller sees the same shape as an SSE run.
+    const payload = await response.json()
+    if (payload && typeof payload === 'object') {
+      result = payload
+      if (payload.timing) onTiming?.(payload.timing)
     }
+  } else if (!response.body?.getReader) {
+    throw new Error('The task stream response did not include an event stream.')
+  } else {
+    await readSseDataPayloads(response, (rawPayload) => {
+      let frame
+      try {
+        frame = JSON.parse(rawPayload)
+      } catch {
+        return
+      }
+      const type = String(frame?.type || '')
+      if (type === 'task.stream.event') {
+        const event = frame.event
+        if (!event || typeof event !== 'object') return
+        events.push(event)
+        onEvent?.(event)
+        if (typeof event.partial_text_snapshot?.text === 'string') {
+          text = event.partial_text_snapshot.text
+        } else if (typeof event.partial_text?.text === 'string') {
+          text += event.partial_text.text
+          onText?.(event.partial_text.text)
+        }
+        if (typeof event.audio === 'string' && event.audio) {
+          eventAudioBase64 = event.audio
+          const bytes = base64ToUint8Array(event.audio)
+          if (bytes.length) onAudio?.(bytes, event)
+        }
+      } else if (type === 'task.stream.done') {
+        const doneResult = frame.result
+        if (doneResult && typeof doneResult === 'object' && !Array.isArray(doneResult)) {
+          result = doneResult
+          if (doneResult.timing) onTiming?.(doneResult.timing)
+        }
+      } else if (type === 'error') {
+        throw new Error(frame.message || frame.error?.message || 'Task stream failed')
+      }
+      // Any other frame type belongs to a newer engine: ignore it.
+    })
   }
-  ascii(0, 'RIFF')
-  view.setUint32(4, 36 + pcm.byteLength, true)
-  ascii(8, 'WAVE')
-  ascii(12, 'fmt ')
-  view.setUint32(16, 16, true)
-  view.setUint16(20, 1, true)
-  view.setUint16(22, channels, true)
-  view.setUint32(24, sampleRate, true)
-  view.setUint32(28, byteRate, true)
-  view.setUint16(32, (channels * bitsPerSample) / 8, true)
-  view.setUint16(34, bitsPerSample, true)
-  ascii(36, 'data')
-  view.setUint32(40, pcm.byteLength, true)
-  return new Blob([header, pcm], { type: 'audio/wav' })
+
+  const resultAudio = result && typeof result.audio === 'string' && result.audio ? result.audio : ''
+  return {
+    events,
+    text,
+    result,
+    audioBase64: resultAudio || eventAudioBase64,
+  }
 }
 
 /**
- * POST the contract's transcription route (multipart) — returns parsed JSON or { text }
+ * POST the contract's generic ``tasks/run`` operation — returns parsed JSON, or
+ * ``{ blob, contentType }`` when the engine answers with an audio body.
+ *
+ * The operation's ``body_shape`` is always ``tasks-run`` under the v1 contract:
+ * audio.cpp's ``{model, request}`` object, with the contract's envelope fields
+ * filtered out of the inner request.
  */
-export async function transcribeAudio({
-  task = 'asr',
-  modelId,
-  file,
-  filename,
-  language,
-  prompt,
-  details = false,
-  extras = {},
-  signal,
-} = {}) {
-  const form = new FormData()
-  form.append('model', modelId)
-  form.append('file', file, filename || file.name || 'audio.wav')
-  if (language) form.append('language', language)
-  if (prompt) form.append('prompt', prompt)
-  for (const [key, value] of Object.entries(extras)) {
-    if (value == null || value === '') continue
-    form.append(key, typeof value === 'string' ? value : String(value))
-  }
+export async function runAudioTask({ modelId, task, input = {}, busyTimeoutMs, signal } = {}) {
+  requireGenericExecution('Audio task execution')
+  const endpoint = audioTaskRequestPath(task)
+  const request = tasksRunRequestObject(input, audioTaskEnvelopeFields(task))
+  const envelope = { model: modelId, request }
+  if (busyTimeoutMs != null) envelope.busy_timeout_ms = busyTimeoutMs
 
-  const servingTask = details ? 'transcribe_details' : task
-  const endpoint = contractEndpointFor(servingTask, 'multipart-form', 'Transcription')
   const response = await sessionFetch(studioRequestUrl(endpoint), {
     method: 'POST',
     headers: {
+      'Content-Type': 'application/json',
       Authorization: 'Bearer local',
     },
-    body: form,
-    signal,
-  })
-  if (!response.ok) {
-    throw new Error(await readErrorDetail(response))
-  }
-  const contentType = response.headers.get('content-type') || ''
-  if (contentType.includes('application/json')) {
-    return response.json()
-  }
-  const text = await response.text()
-  return { text }
-}
-
-function batchItem(item, index) {
-  if (typeof item === 'string') return { name: `File ${index + 1}`, text: item }
-  if (!item || typeof item !== 'object') {
-    return { name: `File ${index + 1}`, text: String(item ?? '') }
-  }
-  const name = item.filename || item.file || item.name || item.id || `File ${index + 1}`
-  const text = item.text ?? item.transcript ?? item.transcription
-  return {
-    name: String(name),
-    text: typeof text === 'string' ? text : JSON.stringify(item, null, 2),
-  }
-}
-
-export function parseBatchTranscriptionPayload(contentType, bodyText) {
-  const type = String(contentType || '').toLowerCase()
-  const text = String(bodyText || '')
-  const trimmed = text.trim()
-  if (type.includes('application/json') || trimmed.startsWith('{') || trimmed.startsWith('[')) {
-    try {
-      const payload = JSON.parse(trimmed)
-      if (Array.isArray(payload)) return { results: payload.map(batchItem) }
-      if (payload && typeof payload === 'object') {
-        const list = payload.results || payload.transcriptions || payload.files
-        if (Array.isArray(list)) return { ...payload, results: list.map(batchItem) }
-        if (typeof payload.text === 'string') {
-          return { text: payload.text, results: [batchItem(payload, 0)] }
-        }
-      }
-    } catch {
-      /* Fall through to the event-stream and plain-text readers. */
-    }
-  }
-  if (type.includes('text/event-stream') || text.includes('\ndata:') || text.startsWith('data:')) {
-    const events = []
-    for (const line of text.split(/\r?\n/)) {
-      if (!line.startsWith('data:')) continue
-      const data = line.slice(5).trim()
-      if (!data || data === '[DONE]') continue
-      let event
-      try {
-        event = JSON.parse(data)
-      } catch {
-        event = { text: data }
-      }
-      // The native batch route ends with batch.transcription.done (aggregate
-      // timing, no result); it is not a transcription row.
-      if (typeof event?.type === 'string' && event.type.endsWith('.done')) continue
-      events.push(event)
-    }
-    if (events.length) return { results: events.map(batchItem) }
-  }
-  return { text, results: text ? [{ name: 'Batch', text }] : [] }
-}
-
-/**
- * POST the contract's native batch transcription route — one multipart request,
- * up to 32 files. Returns { results: [{ name, text }], text? }.
- */
-export async function transcribeAudioBatch({
-  task = 'batch_transcribe',
-  modelId,
-  files,
-  language,
-  prompt,
-  signal,
-} = {}) {
-  const list = Array.from(files || []).filter(Boolean)
-  if (!list.length) throw new Error('Choose at least one audio file.')
-  if (list.length > 32) throw new Error('Batch transcription accepts at most 32 files.')
-  const form = new FormData()
-  form.append('model', modelId)
-  for (const file of list) {
-    form.append('file', file, file.name || 'audio.wav')
-  }
-  if (language) form.append('language', language)
-  if (prompt) form.append('prompt', prompt)
-  const endpoint = contractEndpointFor(task, 'multipart-form', 'Batch transcription')
-
-  const response = await sessionFetch(studioRequestUrl(endpoint), {
-    method: 'POST',
-    headers: { Authorization: 'Bearer local' },
-    body: form,
-    signal,
-  })
-  if (!response.ok) throw new Error(await readErrorDetail(response))
-  const contentType = response.headers.get('content-type') || ''
-  return parseBatchTranscriptionPayload(contentType, await response.text())
-}
-
-/** Voice ids are resolved by the running engine, including its voice library. */
-export async function fetchAudioVoices({ modelId, signal } = {}) {
-  const response = await sessionFetch(
-    `${studioAudioBaseUrl()}/voices?model=${encodeURIComponent(modelId)}`,
-    { headers: { Authorization: 'Bearer local' }, signal },
-  )
-  if (!response.ok) throw new Error(await readErrorDetail(response))
-  const result = await response.json()
-  return Array.isArray(result.voices) ? result.voices.filter((id) => typeof id === 'string') : []
-}
-
-/** Forced alignment accepts a client upload and the known transcript. */
-export async function alignAudio({ modelId, file, text, language, signal } = {}) {
-  const form = new FormData()
-  form.append('model', modelId)
-  form.append('file', file, file.name || 'audio.wav')
-  form.append('text', text)
-  if (language) form.append('language', language)
-  const endpoint = contractEndpointFor('align', 'multipart-form', 'Forced alignment')
-  const response = await sessionFetch(studioRequestUrl(endpoint), {
-    method: 'POST',
-    headers: { Authorization: 'Bearer local' },
-    body: form,
-    signal,
-  })
-  if (!response.ok) throw new Error(await readErrorDetail(response))
-  return response.json()
-}
-
-function appendMultipartValue(form, key, value) {
-  if (value == null || value === '') return
-  if (Array.isArray(value)) {
-    for (const item of value) appendMultipartValue(form, key, item)
-    return
-  }
-  if (typeof Blob !== 'undefined' && value instanceof Blob) {
-    form.append(key, value, value.name || key)
-    return
-  }
-  form.append(key, typeof value === 'object' ? JSON.stringify(value) : String(value))
-}
-
-/**
- * POST the operation the contract routes ``task`` to. The operation's
- * ``body_shape`` decides the envelope: generic tasks keep audio.cpp's
- * ``{model, request}`` object, OpenAI-shaped operations send flat JSON, and
- * multipart operations send FormData. No task→route table lives here.
- */
-export async function runAudioTask({ modelId, task, input = {}, busyTimeoutMs, signal } = {}) {
-  const endpoint = audioTaskRequestPath(task)
-  const shape = audioTaskBodyShape(task)
-  const request = tasksRunRequestObject(input)
-  let headers = { Authorization: 'Bearer local' }
-  let body
-
-  if (shape === 'multipart-form') {
-    const form = new FormData()
-    form.append('model', modelId)
-    for (const [key, value] of Object.entries(request)) appendMultipartValue(form, key, value)
-    body = form
-  } else if (shape === 'openai-json') {
-    headers = { ...headers, 'Content-Type': 'application/json' }
-    body = JSON.stringify({ model: modelId, ...request })
-  } else {
-    const envelope = { model: modelId, request }
-    if (busyTimeoutMs != null) envelope.busy_timeout_ms = busyTimeoutMs
-    headers = { ...headers, 'Content-Type': 'application/json' }
-    body = JSON.stringify(envelope)
-  }
-
-  const response = await sessionFetch(studioRequestUrl(endpoint), {
-    method: 'POST',
-    headers,
-    body,
+    body: JSON.stringify(envelope),
     signal,
   })
   if (!response.ok) {
@@ -568,10 +314,9 @@ export async function runAudioTask({ modelId, task, input = {}, busyTimeoutMs, s
 
 /**
  * UI presentation only: which workspace tab a configured task opens. Route
- * selection never reads this table; it is the last-resort offline mapping for
- * known task names when no composed contract is loaded. With a contract, the
- * serving operation id decides between Speech/Transcribe/Analyze and the
- * schema-driven generic task form.
+ * selection never reads this table. Speech and transcription remain task
+ * names, but generic execution renders them in the schema-driven task form, so
+ * they map to the generic ``task`` surface.
  */
 export function taskKindFromConfig(config = {}) {
   const task = String(config.task || '').toLowerCase()
@@ -582,14 +327,16 @@ export function taskKindFromConfig(config = {}) {
   if (['vad', 'diar', 'diarization', 'align', 'alignment'].includes(task)) return 'analyze'
   if (['gen', 'music', 'sfx'].includes(task)) return 'music'
   if (['design', 'vdes', 'voice_design'].includes(task)) return 'design'
-  // clon/clone stay on Speech (TTS / clone) — OpenAI speech path
+  // clon/clone are speech tasks (TTS / clone).
   if (['tts', 'speech', 'clon', 'clone'].includes(task) || !task) return 'speech'
   return 'task'
 }
 
 /** Map workspace tab id for deep links from a model config. */
 export function audioTabFromConfig(config = {}) {
-  return taskKindFromConfig(config)
+  const kind = taskKindFromConfig(config)
+  // Generic execution has no dedicated Speech/Transcribe tabs.
+  return ['speech', 'transcribe'].includes(kind) ? 'task' : kind
 }
 
 function base64ToUint8Array(b64) {

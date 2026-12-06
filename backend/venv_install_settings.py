@@ -9,7 +9,7 @@ from their definition's ``settings_defaults`` block.
 
 from __future__ import annotations
 
-from typing import Any, Dict, Optional
+from typing import Any, Dict, List, Optional
 
 # Authoritative (YAML-only) engine registrations. Generated engines never land
 # here: their defaults come from the spec. Kept module-level so startup wiring
@@ -34,6 +34,56 @@ def default_install_settings(engine_id: str) -> Dict[str, Any]:
     if not declared:
         raise ValueError(f"No install settings defaults for engine: {engine_id}")
     return declared
+
+
+# Install-settings field presentation is server-authoritative: the frontend may
+# override a field's copy, but type/order/group come from the declaration.
+_GROUP_BY_KEY_PREFIX = (("source_", "Source"), ("compat_", "Compatibility"))
+_VERSION_GROUP_KEYS = frozenset({"pip_version", "version"})
+
+
+def install_settings_group(key: str) -> str:
+    """UI group label for one install-settings key."""
+    for prefix, label in _GROUP_BY_KEY_PREFIX:
+        if key.startswith(prefix):
+            return label
+    if key in _VERSION_GROUP_KEYS:
+        return "Version"
+    return "Install"
+
+
+def install_settings_field_type(value: Any) -> str:
+    """JSON schema type name for one declared default value."""
+    if isinstance(value, bool):
+        return "boolean"
+    if isinstance(value, str):
+        return "string"
+    if isinstance(value, (int, float)):
+        return "number"
+    return "string"
+
+
+def install_settings_fields(engine_id: str) -> Optional[List[Dict[str, Any]]]:
+    """Server-authoritative field descriptors for declared install settings.
+
+    Returns ``None`` when the engine declares no install-settings defaults, so
+    the caller can distinguish a build-options engine from a release-only one.
+    Field order is the declaration order of the defaults mapping; the value,
+    type and group are derived from the declaration, never from the client.
+    """
+    try:
+        defaults = default_install_settings(engine_id)
+    except ValueError:
+        return None
+    return [
+        {
+            "key": key,
+            "type": install_settings_field_type(value),
+            "default": value,
+            "group": install_settings_group(key),
+        }
+        for key, value in defaults.items()
+    ]
 
 
 def register_engine_install_settings(engine_id: str, defaults: Dict[str, Any]) -> None:

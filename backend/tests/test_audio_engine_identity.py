@@ -73,7 +73,7 @@ def test_catalog_service_accepts_a_declared_audio_provider(monkeypatch):
 
 def test_extension_prefix_and_context_follow_the_declared_engine(monkeypatch):
     import backend.engines.registry as registry
-    from backend.routes import audio_cpp_versions as route
+    from backend.engines.audio_cpp import service as route
 
     monkeypatch.setitem(
         registry.ENGINE_REGISTRY,

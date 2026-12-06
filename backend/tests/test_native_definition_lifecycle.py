@@ -203,6 +203,7 @@ def test_builder_binds_the_declared_native_host_and_caches_it(tmp_path, stub_nat
         "status",
         "build-settings",
         "install",
+        "logs",
         "remove",
         "cancel",
     }

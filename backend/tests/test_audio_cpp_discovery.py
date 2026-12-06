@@ -7,11 +7,7 @@ import pytest
 from backend.engines.audio_cpp.discovery import build_discovery_index
 from backend.engines.audio_cpp.integration import (
     TASKS_RUN_ALIAS,
-    is_generic_route,
-    operation_by_id,
-    operation_for_native_path,
-    operation_for_task,
-    resolve_operation,
+    is_native_api_path,
 )
 from backend.engines.audio_cpp.integration.composer import policy_from_declared_options
 from backend.engines.audio_cpp.tracking import merge_settings, split_settings
@@ -126,38 +122,17 @@ def test_declared_standalone_and_subcomponent_markers():
     assert index.get("voxcpm2_audiovae").standalone is False
 
 
-def test_task_resolution_is_a_deterministic_table():
-    assert operation_for_task("tts").id == "speech"
-    assert operation_for_task("asr").id == "transcriptions"
-    assert operation_for_task("align").id == "alignments"
-    assert operation_for_task("vc").id == "tasks_run"
-    assert operation_for_task("brand-new-task").id == "tasks_run"
-    assert operation_for_task("").id == "tasks_run"
-
-
-def test_resolve_operation_prefers_engine_observed_endpoints():
-    assert resolve_operation(task="vc", preferred_api_endpoint="/v1/audio/speech").id == "speech"
-    assert (
-        resolve_operation(task="tts", family_endpoints=["/v1/audio/transcriptions"]).id
-        == "transcriptions"
-    )
-    assert resolve_operation(preferred_api_endpoint="/v1/tasks/run").id == "tasks_run"
-    # GET-only routes never win a request-resolution lookup.
-    assert resolve_operation(task="tts", family_endpoints=["/v1/models"]).id == "speech"
-
-
-def test_tasks_run_maps_to_native_proxy_audioapi_alias():
-    tasks_run = operation_by_id("tasks_run")
-    assert tasks_run.studio_path == TASKS_RUN_ALIAS == "/audioapi/v1/tasks/run"
-    assert tasks_run.native_path == "/v1/tasks/run"
-    # The upstream-only flag marks routes Studio proxy cannot dispatch directly.
-    assert is_generic_route("/v1/audio/alignments") is True
-    assert is_generic_route("/v1/audio/speech") is False
-
-
-def test_unknown_native_path_resolves_to_no_operation():
-    assert operation_for_native_path("/v1/audio/brand-new") is None
-    assert operation_for_native_path("/v1/audio/speech").id == "speech"
+def test_native_api_path_predicate_accepts_any_safe_v1_path():
+    # The proxy routes the whole /v1 prefix; a new upstream route needs no
+    # Studio operation row.
+    assert is_native_api_path("/v1/audio/brand-new") is True
+    assert is_native_api_path("/v1/recipes") is True
+    assert is_native_api_path("/v1/experimental/widgets") is True
+    assert is_native_api_path("/audioapi/v1/tasks/run") is False
+    assert is_native_api_path("/health") is False
+    assert is_native_api_path("/v1/../etc/passwd") is False
+    assert is_native_api_path("/v1/recipes?x=1") is False
+    assert is_native_api_path("/v1/recipes#fragment") is False
 
 
 def test_instructions_policy_from_declared_options_only():
@@ -194,34 +169,40 @@ def test_upstream_vocabulary_validates_soft_tags():
     )
 
 
-def test_build_request_policy_prefers_inspect_endpoint_and_policy():
+def test_build_request_policy_routes_every_task_through_tasks_run():
     policy = build_request_policy(
         task="tts",
         family="future_tts",
         inspection={
             "family": "future_tts",
             "tasks": [{"task": "tts"}],
+            # Engine-observed specialized endpoints are metadata only: the
+            # OpenAPI generic route is the sole executable surface.
             "preferred_api_endpoint": "/v1/audio/speech",
             "instructions_policy": "soft_tags",
             "instructions_vocabulary": ["calm", "bright"],
         },
     )
-    assert policy["api_endpoint"] == "/v1/audio/speech"
-    assert policy["operation_id"] == "speech"
+    assert policy["api_endpoint"] == "/v1/tasks/run"
+    assert policy["studio_path"] == TASKS_RUN_ALIAS
+    assert policy["operation_id"] == "tasks_run"
+    assert policy["body_shape"] == "tasks-run"
+    assert policy["request_defaults_key"] == "task_defaults"
+    assert policy["endpoint_provenance"] == "upstream-generic"
     assert policy["instructions_policy"] == "soft_tags"
     assert policy["instructions_policy_source"] == "engine"
     assert policy["instructions_vocabulary"] == ["calm", "bright"]
 
 
-def test_build_request_policy_vevo2_like():
+def test_build_request_policy_uses_task_defaults_bucket():
     policy = build_request_policy(
         task="tts",
         family="vevo2",
         inspection={"tasks": [{"task": "tts"}, {"task": "vc"}]},
         help_option_keys=["task-route", "source-audio"],
     )
-    assert policy["api_endpoint"] == "/v1/audio/speech"
-    assert policy["request_defaults_key"] == "speech_defaults"
+    assert policy["api_endpoint"] == "/v1/tasks/run"
+    assert policy["request_defaults_key"] == "task_defaults"
 
 
 def test_build_request_policy_ignores_inspect_tasks_from_other_family():
@@ -233,29 +214,16 @@ def test_build_request_policy_ignores_inspect_tasks_from_other_family():
             "tasks": [{"task": "tts"}],
         },
     )
-    assert policy["api_endpoint"] == TASKS_RUN_ALIAS
+    assert policy["api_endpoint"] == "/v1/tasks/run"
     assert policy["request_defaults_key"] == "task_defaults"
     assert "tts" not in policy["inspection_tasks"]
 
 
-def test_inspected_conversion_task_uses_tasks_run():
-    policy = build_request_policy(
-        task="vc",
-        family="chatterbox",
-        inspection={
-            "family": "chatterbox",
-            "tasks": [{"task": "tts"}, {"task": "vc"}],
-        },
-        model_profile={"sections": []},
-    )
-    assert policy["api_endpoint"] == TASKS_RUN_ALIAS
-    assert policy["request_defaults_key"] == "task_defaults"
-    assert "vc" in policy["inspection_tasks"]
-
-
-def test_build_request_policy_uses_version_descriptor_family_endpoints():
+def test_build_request_policy_ignores_a_stale_family_endpoint_descriptor():
     descriptor = {
-        "schema": "audio-cpp.studio-contract/v0",
+        "schema": "audio-cpp.studio-contract/v1",
+        "execution": "generic",
+        "operations": [],
         "family_routing": {
             "future_tts": {"endpoints": ["/v1/audio/transcriptions"]},
         },
@@ -265,9 +233,9 @@ def test_build_request_policy_uses_version_descriptor_family_endpoints():
         family="future_tts",
         active_version={"contract": descriptor},
     )
-    # Engine-observed family endpoints beat the deterministic task table.
-    assert policy["api_endpoint"] == "/v1/audio/transcriptions"
-    assert policy["endpoint_provenance"] == "loaders-json"
+    # Family endpoint preferences never select the request surface.
+    assert policy["api_endpoint"] == "/v1/tasks/run"
+    assert policy["endpoint_provenance"] == "upstream-generic"
 
 
 def test_tracking_settings_envelope_round_trip():

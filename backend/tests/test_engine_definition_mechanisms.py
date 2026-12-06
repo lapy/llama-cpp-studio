@@ -377,15 +377,15 @@ def test_cancel_after_publish_does_not_fail_the_ready_row(tmp_path):
 async def test_native_rebuild_refuses_a_changed_definition(monkeypatch):
     from fastapi import HTTPException
 
-    from backend.routes import llama_versions
+    from backend.engines.llama_cpp import build_service
 
     class Store:
         def list_install_snapshots(self, engine_id):
             return [{"version": "v1", "definition_digest": "stale-digest"}]
 
-    monkeypatch.setattr(llama_versions, "get_store", lambda: Store())
+    monkeypatch.setattr(build_service, "get_store", lambda: Store())
     with pytest.raises(HTTPException) as raised:
-        await llama_versions._schedule_native_rebuild(
+        await build_service._schedule_native_rebuild(
             {"version": "v1", "source_ref": "main", "source_repo": "https://example.test/x.git"},
             "llama_cpp",
         )
