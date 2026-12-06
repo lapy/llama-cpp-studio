@@ -24,6 +24,15 @@ def store(client, monkeypatch, tmp_path):
     return _install_temp_store(monkeypatch, tmp_path)
 
 
+@pytest.fixture(autouse=True)
+def _openapi_capable_releases(monkeypatch):
+    """Keep release-update tests offline: assume releases publish OpenAPI."""
+    from backend.engines.audio_cpp import service as routes
+
+    routes._OPENAPI_RELEASE_CACHE.clear()
+    monkeypatch.setattr(routes, "_release_has_openapi", lambda *args: True)
+
+
 @pytest.mark.asyncio
 async def test_retry_refuses_a_changed_definition(store, monkeypatch, tmp_path):
     from fastapi import HTTPException
@@ -210,6 +219,50 @@ def test_check_updates_uses_stored_tracking_ref(client, store, monkeypatch):
     assert data["latest_version"].startswith("ffff")
     assert data["update_channel"] == "branch"
     assert data["latest_release"] is None
+
+
+def test_check_updates_falls_back_to_main_for_a_pre_openapi_release(client, store, monkeypatch):
+    store.update_engine_build_settings(
+        "audio_cpp",
+        {
+            "tracking_ref": "v0.9.7",
+            "repository_url": "https://github.com/0xShug0/audio.cpp.git",
+            "backend": "cpu",
+        },
+    )
+    store.add_engine_version(
+        "audio_cpp",
+        {
+            "version": "source-main-old",
+            "source_commit": "old1111",
+            "repository_source": "audio.cpp",
+            "server_binary_path": "/tmp/audiocpp_server",
+            "cli_binary_path": "/tmp/audiocpp_cli",
+        },
+    )
+    store.set_active_engine_version("audio_cpp", "source-main-old")
+
+    from backend.engines.audio_cpp import service as routes
+
+    monkeypatch.setattr(
+        routes,
+        "resolve_latest_github_release",
+        lambda: {"tag_name": "v0.9.7", "name": "v0.9.7"},
+    )
+    monkeypatch.setattr(routes, "_release_has_openapi", lambda *args: False)
+
+    async def fake_latest(ref: str, repository_url: str | None = None):
+        assert ref == "main"
+        return {"sha": "main2222", "ref": "main", "html_url": "https://example/main"}
+
+    monkeypatch.setattr(routes, "_latest_upstream", fake_latest)
+    r = client.get("/api/engines/audio_cpp/check-updates")
+    assert r.status_code == 200
+    body = r.json()
+    assert body["update_channel"] == "branch"
+    assert body["latest_release"] is None
+    assert body["latest_version"] == "main2222"
+    assert body["release_skipped"]["tag"] == "v0.9.7"
 
 
 def test_check_updates_uses_fork_repository_url(client, store, monkeypatch):

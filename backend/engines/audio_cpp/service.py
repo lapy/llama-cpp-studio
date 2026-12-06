@@ -11,11 +11,13 @@ declaration site for the route functions the library exposes.
 from __future__ import annotations
 
 import asyncio
+import json
 import os
 import re
 import time
 from datetime import datetime, timezone
 from typing import Any, Dict, Optional
+from urllib.parse import quote
 
 import requests
 from fastapi import APIRouter, Body, Depends, HTTPException
@@ -1227,6 +1229,19 @@ async def update(payload: dict = Body(default_factory=dict)):
         ref = candidate
         ref_kind = _ref_kind(ref)
 
+    if ref_kind == "release" and not await asyncio.to_thread(
+        _release_has_openapi, ref, repository_url
+    ):
+        # Pre-OpenAPI releases are not installable/activatable. Update follows
+        # the upstream branch instead of rebuilding a version that will fail.
+        logger.warning(
+            "audio.cpp release %s has no OpenAPI contract; updating from main instead",
+            ref,
+        )
+        ref = "main"
+        ref_kind = "branch"
+        want_latest_release = False
+
     build_config = get_audio_cpp_manager().build_config_from_dict(
         payload.get("build_config") or cmake
     )
@@ -1314,6 +1329,47 @@ async def update(payload: dict = Body(default_factory=dict)):
     return scheduled
 
 
+_OPENAPI_RELEASE_CACHE: Dict[tuple, bool] = {}
+
+
+def _release_has_openapi(tag: str, repository_url: str) -> bool:
+    """True when *tag* publishes audio.cpp's OpenAPI contract.
+
+    The update channel must not advertise a release this Studio build cannot
+    activate. One raw GitHub request per tag is cached for the process.
+    """
+    key = (str(tag or ""), str(repository_url or ""))
+    if key in _OPENAPI_RELEASE_CACHE:
+        return _OPENAPI_RELEASE_CACHE[key]
+    try:
+        from backend.engines.audio_cpp.prebuilt import _github_repository_slug
+
+        slug = _github_repository_slug(repository_url)
+        if not slug:
+            _OPENAPI_RELEASE_CACHE[key] = False
+            return False
+        owner, repo = slug
+        url = (
+            f"https://raw.githubusercontent.com/{owner}/{repo}/"
+            f"{quote(str(tag), safe='')}/app/server/server_contract.json"
+        )
+        response = requests.get(url, timeout=10)
+        if response.status_code != 200:
+            _OPENAPI_RELEASE_CACHE[key] = False
+            return False
+        document = response.json()
+        usable = (
+            isinstance(document, dict)
+            and bool(str(document.get("openapi") or "").strip())
+            and isinstance(document.get("paths"), dict)
+            and bool(document["paths"])
+        )
+    except Exception:
+        usable = False
+    _OPENAPI_RELEASE_CACHE[key] = usable
+    return usable
+
+
 @router.get("/check-updates")
 async def check_updates(ref: Optional[str] = None):
     store = get_store()
@@ -1336,21 +1392,36 @@ async def check_updates(ref: Optional[str] = None):
     latest_release = (
         await asyncio.to_thread(resolve_latest_github_release) if release_channel else None
     )
+    release_skipped = None
 
     if release_channel and latest_release and latest_release.get("tag_name"):
         release_tag = str(latest_release["tag_name"])
-        tip = await _latest_upstream(release_tag, repository_url)
-        installed_ref = active_ref or track_ref
-        newer_tag = bool(installed_ref and installed_ref != release_tag)
-        tip_moved = bool(current and tip.get("sha") and current != tip["sha"])
-        update_available = newer_tag or tip_moved
-        latest_version = release_tag
+        if not await asyncio.to_thread(_release_has_openapi, release_tag, repository_url):
+            # Releases before the OpenAPI contract cannot be activated by this
+            # Studio build. Follow the upstream branch instead of advertising an
+            # install that is guaranteed to fail.
+            release_skipped = {
+                "tag": release_tag,
+                "reason": "release does not publish an OpenAPI 3.1 contract",
+            }
+            tip = await _latest_upstream("main", repository_url)
+            update_available = bool(current and tip.get("sha") and current != tip["sha"])
+            latest_version = tip.get("sha")
+            latest_release = None
+            release_channel = False
+        else:
+            tip = await _latest_upstream(release_tag, repository_url)
+            installed_ref = active_ref or track_ref
+            newer_tag = bool(installed_ref and installed_ref != release_tag)
+            tip_moved = bool(current and tip.get("sha") and current != tip["sha"])
+            update_available = newer_tag or tip_moved
+            latest_version = release_tag
     else:
         tip = await _latest_upstream(track_ref, repository_url)
         update_available = bool(current and tip.get("sha") and current != tip["sha"])
         latest_version = tip.get("sha")
 
-    return {
+    payload = {
         "current_version": current,
         "latest_version": latest_version,
         "update_available": update_available,
@@ -1361,6 +1432,9 @@ async def check_updates(ref: Optional[str] = None):
         "repository_url": repository_url,
         "contract_fingerprint": (entry or {}).get("contract_fingerprint"),
     }
+    if release_skipped:
+        payload["release_skipped"] = release_skipped
+    return payload
 
 
 @router.post("/cancel")
