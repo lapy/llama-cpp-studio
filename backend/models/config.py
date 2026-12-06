@@ -83,6 +83,9 @@ def effective_model_config_from_raw(raw: Optional[Any]) -> Dict[str, Any]:
 
 def config_api_response(normalized: Dict[str, Any]) -> Dict[str, Any]:
     """GET/PUT payload: flattened effective params plus `engines` map for the UI."""
+    from backend.audio.model_config import migrate_audio_request_defaults
+
+    normalized = migrate_audio_request_defaults(normalized)
     eff = effective_model_config(normalized)
     engines = {k: dict(v) for k, v in (normalized.get("engines") or {}).items()}
     return {**eff, "engines": engines}
@@ -137,6 +140,9 @@ def merge_model_config_put(
     from body when provided.
     """
     existing = normalize_model_config(existing_raw)
+    from backend.audio.model_config import migrate_audio_request_defaults
+
+    existing = migrate_audio_request_defaults(existing)
     body = body or {}
 
     if isinstance(body.get("engines"), dict):
