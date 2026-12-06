@@ -8,7 +8,7 @@ from backend.engines.llama_cpp.build_options import (
     stored_config_to_settings,
 )
 from backend.engines.llama_cpp.manager import BuildConfig
-from backend.routes.llama_versions import (
+from backend.engines.llama_cpp.build_service import (
     _build_config_from_any,
     _build_config_from_settings,
 )
@@ -148,7 +148,7 @@ def test_llama_cuda_emits_fa_quants():
 
 
 def test_build_options_api(client):
-    r = client.get("/api/llama-versions/build-options", params={"engine": "ik_llama"})
+    r = client.get("/api/engines/ik_llama/build-options")
     assert r.status_code == 200
     body = r.json()
     assert body["engine"] == "ik_llama"

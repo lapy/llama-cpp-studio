@@ -3,16 +3,17 @@
 
 Resolve the latest GitHub release (``--tag`` pins one), download its Linux x64
 CPU prebuilt archive, verify the published ``sha256`` digest when available,
-extract it, and run ``audiocpp_cli --list-loaders --json``. The loader payload
-is composed with
+extract it, load the release's OpenAPI 3.1 contract, and run
+``audiocpp_cli --list-loaders --json``. The loader payload is composed with
 :func:`backend.engines.audio_cpp.integration.composer.compose_version_contract`
 and checked against the assumptions Studio's audio integration depends on:
 
 * loader JSON ``schema_version`` is 1 and parses into at least one family;
-* every advertised ``api_endpoints`` value maps to a registry operation or to
-  the generic ``/v1/tasks/run`` route (unresolved names are listed exactly);
-* the required core operations exist (speech, transcriptions,
-  transcriptions_details, alignments, tasks_run);
+* the release publishes a usable OpenAPI 3.1 document with ``POST
+  /v1/tasks/run`` (``--contract PATH`` overrides the download for offline checks);
+* every advertised ``api_endpoints`` value maps to an operation the document
+  emits (unresolved names are listed exactly);
+* the required core operations exist (speech, transcriptions, tasks_run);
 * contract drift warnings are reported, and unreviewed ones fail the run;
 * when the release ships ``tools/model_manager_v2.py``, its ``list --json``
   catalog returns package rows (a missing script is a warning: binary release
@@ -62,13 +63,12 @@ if str(ROOT) not in sys.path:
 
 import requests
 
-from backend.engines.audio_cpp.integration.composer import compose_version_contract
-from backend.engines.audio_cpp.integration.contract_registry import (
-    CONTRACT_SCHEMA,
-    TASKS_RUN_ALIAS,
-    operation_for_native_path,
-    operation_for_studio_path,
+from backend.engines.audio_cpp.integration.composer import (
+    AudioContractUnavailable,
+    DYNAMIC_CONTRACT_SCHEMA,
+    compose_version_contract,
 )
+from backend.engines.audio_cpp.integration.constants import TASKS_RUN_ALIAS
 from backend.engines.audio_cpp.prebuilt import HostTarget, extract_archive, select_prebuilt
 from backend.engines.scan.help_parsers import (
     parse_audio_cpp_loaders_json,
@@ -80,6 +80,26 @@ RELEASES_API = f"https://api.github.com/repos/{GITHUB_REPOSITORY}/releases"
 RELEASES_PAGE = f"https://github.com/{GITHUB_REPOSITORY}/releases"
 CANARY_REPORT_SCHEMA = "audio-cpp-canary/v1"
 
+#: The embedded OpenAPI source upstream ships in the repository (and embeds in
+#: the server binary). Release archives omit it, so the canary fetches it for the
+#: release tag unless ``--contract`` points at a local copy.
+OPENAPI_CONTRACT_RELATIVE_PATH = "app/server/server_contract.json"
+OPENAPI_CONTRACT_RAW_URL = (
+    f"https://raw.githubusercontent.com/{GITHUB_REPOSITORY}/{{ref}}/"
+    f"{OPENAPI_CONTRACT_RELATIVE_PATH}"
+)
+
+#: Every advertised route is resolved against the document-emitted operation
+#: paths; the Studio proxy alias is accepted for the generic route.
+GENERIC_TASK_ROUTES = frozenset({TASKS_RUN_ALIAS, "/v1/tasks/run"})
+
+#: Core operations every supported OpenAPI document is expected to emit.
+REQUIRED_OPERATIONS = (
+    "speech",
+    "transcriptions",
+    "tasks_run",
+)
+
 FAILURE_KINDS = (
     "contract_drift",
     "abi_unsupported",
@@ -87,24 +107,11 @@ FAILURE_KINDS = (
     "probe_error",
 )
 
-#: The generic task route is the one advertised route allowed to have no
-#: dedicated registry operation; Studio forwards it through the task proxy.
-GENERIC_TASK_ROUTES = frozenset({TASKS_RUN_ALIAS, "/v1/tasks/run"})
-
-#: Operations every Studio consumer expects the composed contract to expose.
-REQUIRED_OPERATIONS = (
-    "speech",
-    "transcriptions",
-    "transcriptions_details",
-    "alignments",
-    "tasks_run",
-)
-
 REQUIRED_LOADER_SCHEMA = 1
 
 #: Reviewed drift warnings tolerated without ``--allow-drift``. Keep empty
-#: unless a warning has been triaged AND the contract registry was updated;
-#: unresolved ``api_endpoints`` still fail the endpoint check regardless.
+#: unless a warning has been triaged; unresolved ``api_endpoints`` still fail
+#: the endpoint check regardless.
 KNOWN_DRIFT_WARNINGS: Tuple[str, ...] = ()
 
 USER_AGENT = "llama-cpp-studio-audio-canary"
@@ -152,6 +159,7 @@ class CanaryOptions:
     tag: str = ""
     asset: str = ""
     report: str = ""
+    contract: str = ""
     allow_drift: bool = False
     keep: bool = False
     http_timeout: float = 20.0
@@ -692,19 +700,141 @@ def _advertised_endpoint_rows(capabilities: dict) -> List[dict]:
     return rows
 
 
-def audit_contract(capabilities: dict, *, allow_drift: bool = False) -> dict:
-    """Compose the contract and return its audit checks plus routing facts."""
-    descriptor = compose_version_contract(capabilities)
-    checks: List[Check] = []
+def _canary_native_path(value: Any) -> str:
+    """Normalize a path for canary endpoint comparison."""
+    text = str(value or "").strip()
+    if not text:
+        return ""
+    if len(text) > 1:
+        text = text.rstrip("/")
+    return text if text.startswith("/") else f"/{text}"
 
-    schema = descriptor.get("schema")
-    operations = descriptor.get("operations") or []
-    if schema != CONTRACT_SCHEMA:
+
+def load_contract_document(path: str) -> dict:
+    """Read an OpenAPI 3.1 document from a local ``--contract`` file."""
+    try:
+        payload = json.loads(Path(path).read_text(encoding="utf-8"))
+    except (OSError, ValueError) as exc:
+        raise CanaryFailure(
+            "contract_drift",
+            f"OpenAPI contract {path} is not readable JSON: {exc}",
+        ) from exc
+    if not isinstance(payload, dict):
+        raise CanaryFailure("contract_drift", f"OpenAPI contract {path} is not a JSON object")
+    return payload
+
+
+def fetch_release_contract(tag: str, timeout: float) -> dict:
+    """Download the release tag's embedded OpenAPI source from GitHub."""
+    ref = quote(str(tag or "").strip(), safe="")
+    if not ref:
+        raise CanaryFailure(
+            "contract_drift",
+            "cannot fetch the OpenAPI contract without a release tag",
+        )
+    url = OPENAPI_CONTRACT_RAW_URL.format(ref=ref)
+    try:
+        response = requests.get(
+            url,
+            timeout=timeout,
+            headers={"User-Agent": USER_AGENT},
+        )
+    except requests.RequestException as exc:
+        raise CanaryFailure(
+            "download_integrity",
+            f"could not download the OpenAPI contract from {url}: {exc}",
+        ) from exc
+    if response.status_code != 200:
+        raise CanaryFailure(
+            "contract_drift",
+            f"release {tag} does not publish {OPENAPI_CONTRACT_RELATIVE_PATH} "
+            f"(HTTP {response.status_code}); this Studio build requires OpenAPI 3.1",
+            details={"url": url, "status_code": response.status_code},
+        )
+    try:
+        payload = response.json()
+    except ValueError as exc:
+        raise CanaryFailure(
+            "contract_drift",
+            f"release {tag} published an OpenAPI contract that is not JSON: {exc}",
+            details={"url": url},
+        ) from exc
+    if not isinstance(payload, dict):
+        raise CanaryFailure(
+            "contract_drift",
+            f"release {tag} published a non-object OpenAPI contract",
+            details={"url": url},
+        )
+    return payload
+
+
+def resolve_contract(options: CanaryOptions, tag: str, extract_dir: str) -> dict:
+    """Return the release's OpenAPI document: ``--contract``, archive, or GitHub."""
+    if options.contract:
+        return load_contract_document(options.contract)
+    for relative in (OPENAPI_CONTRACT_RELATIVE_PATH, "server_contract.json"):
+        candidate = os.path.join(extract_dir, *relative.split("/"))
+        if os.path.isfile(candidate):
+            return load_contract_document(candidate)
+    return fetch_release_contract(tag, options.http_timeout)
+
+
+def audit_contract(
+    capabilities: dict,
+    contract: Optional[dict] = None,
+    *,
+    version: str = "",
+    allow_drift: bool = False,
+) -> dict:
+    """Compose the strict v1 contract and return its audit checks plus routing facts."""
+    checks: List[Check] = []
+    try:
+        descriptor = compose_version_contract(
+            capabilities,
+            upstream=contract,
+            version=version,
+        )
+    except AudioContractUnavailable as exc:
         checks.append(
             Check(
                 "contract_composition",
                 "failed",
-                f"composed contract schema is {schema!r}, expected {CONTRACT_SCHEMA!r}",
+                str(exc),
+                failure="contract_drift",
+                details={"error": str(exc)},
+            )
+        )
+        return {
+            "descriptor": {},
+            "counts": {
+                "families": len(capabilities.get("families") or []),
+                "tasks": len(capabilities.get("tasks") or []),
+                "endpoints": len(
+                    {row["endpoint"] for row in _advertised_endpoint_rows(capabilities)}
+                ),
+                "operations": 0,
+            },
+            "operations": {
+                "required": list(REQUIRED_OPERATIONS),
+                "missing": list(REQUIRED_OPERATIONS),
+                "available": [],
+            },
+            "endpoints": {
+                "advertised": [row["endpoint"] for row in _advertised_endpoint_rows(capabilities)],
+                "unresolved": [],
+            },
+            "drift": {"warnings": [], "unexpected": [], "allow_drift": bool(allow_drift)},
+            "checks": checks,
+        }
+
+    schema = descriptor.get("schema")
+    operations = descriptor.get("operations") or []
+    if schema != DYNAMIC_CONTRACT_SCHEMA:
+        checks.append(
+            Check(
+                "contract_composition",
+                "failed",
+                f"composed contract schema is {schema!r}, expected {DYNAMIC_CONTRACT_SCHEMA!r}",
                 failure="contract_drift",
                 details={"schema": schema},
             )
@@ -723,7 +853,7 @@ def audit_contract(capabilities: dict, *, allow_drift: bool = False) -> dict:
             Check(
                 "contract_composition",
                 "passed",
-                f"composed {CONTRACT_SCHEMA} with {len(operations)} operations",
+                f"composed {DYNAMIC_CONTRACT_SCHEMA} with {len(operations)} operations",
                 details={"schema": schema, "operation_count": len(operations)},
             )
         )
@@ -752,6 +882,12 @@ def audit_contract(capabilities: dict, *, allow_drift: bool = False) -> dict:
         )
 
     endpoint_rows = _advertised_endpoint_rows(capabilities)
+    emitted_paths = {
+        _canary_native_path(op.get("native_path")) for op in operations if op.get("native_path")
+    }
+    emitted_studio_paths = {
+        _canary_native_path(op.get("studio_path")) for op in operations if op.get("studio_path")
+    }
     advertised: List[str] = []
     unresolved: List[dict] = []
     for row in endpoint_rows:
@@ -760,7 +896,8 @@ def audit_contract(capabilities: dict, *, allow_drift: bool = False) -> dict:
             advertised.append(endpoint)
         if endpoint in GENERIC_TASK_ROUTES:
             continue
-        if operation_for_native_path(endpoint) or operation_for_studio_path(endpoint):
+        normalized = _canary_native_path(endpoint)
+        if normalized in emitted_paths or normalized in emitted_studio_paths:
             continue
         unresolved.append(row)
     if unresolved:
@@ -769,8 +906,9 @@ def audit_contract(capabilities: dict, *, allow_drift: bool = False) -> dict:
             Check(
                 "advertised_endpoints",
                 "failed",
-                f"{len(unresolved)} advertised api_endpoints value(s) do not resolve to a "
-                f"Studio operation or the generic {TASKS_RUN_ALIAS} route: {names}",
+                f"{len(unresolved)} advertised api_endpoints value(s) do not resolve to an "
+                f"operation emitted by the OpenAPI document or the generic "
+                f"{TASKS_RUN_ALIAS} route: {names}",
                 failure="contract_drift",
                 details={
                     "advertised": advertised,
@@ -1271,6 +1409,26 @@ def run_canary(options: CanaryOptions, *, release: Optional[dict] = None) -> dic
             _record(checks, _failure_check("loader_json", exc))
             return finish()
 
+        tag = str(release_info.get("tag") or "")
+        try:
+            contract = resolve_contract(options, tag, extract_dir)
+        except CanaryFailure as exc:
+            _record(checks, _failure_check("contract_source", exc))
+            return finish()
+        _record(
+            checks,
+            Check(
+                "contract_source",
+                "passed",
+                "loaded the release OpenAPI 3.1 contract"
+                if not options.contract
+                else f"loaded OpenAPI 3.1 contract from {options.contract}",
+                details={
+                    "source": options.contract or f"{tag}:{OPENAPI_CONTRACT_RELATIVE_PATH}",
+                },
+            ),
+        )
+
         counts = {
             "families": len(capabilities.get("families") or []),
             "tasks": len(capabilities.get("tasks") or []),
@@ -1293,7 +1451,12 @@ def run_canary(options: CanaryOptions, *, release: Optional[dict] = None) -> dic
             ),
         )
 
-        audit = audit_contract(capabilities, allow_drift=options.allow_drift)
+        audit = audit_contract(
+            capabilities,
+            contract,
+            version=tag,
+            allow_drift=options.allow_drift,
+        )
         counts = audit["counts"]
         for check in audit["checks"]:
             _record(checks, check)
@@ -1326,6 +1489,11 @@ def parse_args(argv: Optional[List[str]] = None) -> CanaryOptions:
         help="write the JSON report to this path",
     )
     parser.add_argument(
+        "--contract",
+        default="",
+        help="local OpenAPI 3.1 contract file to use instead of downloading it for the tag",
+    )
+    parser.add_argument(
         "--allow-drift",
         action="store_true",
         help="report contract drift warnings as warnings instead of failing (unresolved "
@@ -1353,6 +1521,7 @@ def parse_args(argv: Optional[List[str]] = None) -> CanaryOptions:
         tag=str(args.tag or "").strip(),
         asset=str(args.asset or "").strip(),
         report=str(args.report or "").strip(),
+        contract=str(args.contract or "").strip(),
         allow_drift=bool(args.allow_drift),
         keep=bool(args.keep),
         http_timeout=max(1.0, float(args.http_timeout)),

@@ -64,7 +64,7 @@ def test_releases_check_updates_lacks_current_and_available():
 
 
 def test_unsloth_check_updates_url_equals_release_url():
-    # routes/unsloth_llama_versions.py:32-38
+    # backend/engines/python/release_host.py:602-619
     url = "https://github.com/unslothai/llama.cpp/releases/tag/b9999"
     parsed = UnslothCheckUpdates.model_validate(
         {
@@ -108,7 +108,7 @@ def test_venv_status_fallback_fields_all_optional():
 
 
 def test_audio_status_drift_fields_typed():
-    # routes/audio_cpp_versions.py:964-1004 (shape; values elided)
+    # backend/engines/audio_cpp/service.py:964-1004 (shape; values elided)
     payload = {
         "installed": True,
         "active": {"version": "release-0.9.4"},
@@ -125,7 +125,7 @@ def test_audio_status_drift_fields_typed():
         "tasks": ["speech"],
         "discovery_source": "json",
         "catalog_source": "json",
-        "contract_schema": "audio-cpp.studio-contract/v0",
+        "contract_schema": "audio-cpp.studio-contract/v1",
         "drift_warnings": [
             "Engine advertises an endpoint Studio has no operation for: /x; "
             "requests fall through to /v1/tasks/run handling"
@@ -148,10 +148,10 @@ def test_audio_status_drift_fields_typed():
 
 
 def test_audio_contract_response_envelope():
-    # routes/audio_cpp_versions.py:1030-1036 + composer descriptor keys
+    # backend/engines/audio_cpp/service.py:1030-1036 + composer descriptor keys
     parsed = AudioContractResponse.model_validate(
         {
-            "schema": "audio-cpp.studio-contract/v0",
+            "schema": "audio-cpp.studio-contract/v1",
             "operations": [{"id": "speech", "studio_path": "/audioapi/v1/audio/speech"}],
             "task_routing": {"speech": "speech"},
             "generic_studio_path": "/audioapi/v1/tasks/run",
@@ -167,8 +167,8 @@ def test_audio_contract_response_envelope():
         }
     )
     assert parsed.generic_studio_path == "/audioapi/v1/tasks/run"
-    assert parsed.schema_ == "audio-cpp.studio-contract/v0"
-    assert parsed.model_dump(by_alias=True)["schema"] == "audio-cpp.studio-contract/v0"
+    assert parsed.schema_ == "audio-cpp.studio-contract/v1"
+    assert parsed.model_dump(by_alias=True)["schema"] == "audio-cpp.studio-contract/v1"
 
 
 def test_community_voices_shape():
@@ -204,7 +204,7 @@ def test_community_voices_shape():
 @pytest.mark.parametrize(
     "payload",
     [
-        # audio _schedule_prebuilt (routes/audio_cpp_versions.py:939-949)
+        # audio _schedule_prebuilt (backend/engines/audio_cpp/service.py:939-949)
         {
             "message": "Installing audio.cpp release-0.9.4",
             "task_id": "install_audio_cpp_release-0.9.4_1730000000",
@@ -216,7 +216,7 @@ def test_community_voices_shape():
             "asset_name": "audio.tar.gz",
             "prebuilt_reason": "cuda 12 matches",
         },
-        # audio _schedule_build (routes/audio_cpp_versions.py:651-658)
+        # audio _schedule_build (backend/engines/audio_cpp/service.py:651-658)
         {
             "message": "Building audio.cpp master",
             "task_id": "build_audio_cpp_master_1730000000",

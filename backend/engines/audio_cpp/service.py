@@ -1,4 +1,12 @@
-"""Install and manage native audio.cpp engine versions."""
+"""Install and manage native audio.cpp engine versions (implementation library).
+
+This module is the audio domain implementation: the generic engine lifecycle
+delegates its version verbs here, and the typed ``contract`` /
+``community-voices`` extensions are served by
+``backend.routes.engine_audio_extensions``. The historical per-engine HTTP
+prefix is retired, so ``router`` is no longer mounted; it remains the
+declaration site for the route functions the library exposes.
+"""
 
 from __future__ import annotations
 
@@ -32,11 +40,10 @@ from backend.engines.audio_cpp.tracking import (
 from backend.engines.audio_cpp.build_options import catalog_for_ui, coerce_build_settings
 from backend.engines.audio_cpp.compatibility import compatibility_fields
 from backend.engines.audio_cpp.identity import default_audio_engine_id
-from backend.engines.audio_cpp.integration.upstream_adapter import (
-    fetch_upstream_contract,
-    upstream_contract_enabled,
+from backend.engines.audio_cpp.integration import (
+    DYNAMIC_CONTRACT_SCHEMA,
+    contract_unavailable_message,
 )
-from backend.engines.definitions.extensions import assert_extensions_served
 from backend.repo_identity import source_build_type_labels_for_engine
 from backend.build_task_manager import BuildTaskManager
 from backend.data_store import get_store
@@ -105,20 +112,37 @@ def _utcnow() -> str:
     return datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
 
 
-async def _upstream_contract_available(active: Optional[dict]) -> bool:
-    """Whether an opted-in audio.cpp#852 contract document exists for *active*.
+def _composed_contract(entry: Optional[dict]) -> Optional[dict]:
+    """The active version's composed OpenAPI contract, or ``None``.
 
-    ``AUDIO_CPP_UPSTREAM_CONTRACT`` is off by default, so the normal path
-    returns False without touching the filesystem or executing anything. The
-    probe runs on the blocking pool because it may exec the installed server.
+    Only the current ``audio-cpp.studio-contract/v1`` schema is accepted: a
+    persisted legacy/shape-mismatched blob is treated as unavailable, never as
+    a fallback contract.
     """
-    if not active or not upstream_contract_enabled():
-        return False
-    try:
-        return (await asyncio.to_thread(fetch_upstream_contract, active)) is not None
-    except Exception:
-        logger.debug("audio.cpp upstream contract probe failed", exc_info=True)
-        return False
+    contract = (entry or {}).get("contract")
+    if isinstance(contract, dict) and contract.get("schema") == DYNAMIC_CONTRACT_SCHEMA:
+        return contract
+    return None
+
+
+def _upstream_openapi_summary(contract: Any) -> Optional[Dict[str, Any]]:
+    """Compact status view of the persisted upstream OpenAPI contract.
+
+    The full normalized operations/schemas stay in the composed contract (and
+    the contract endpoint); status only reports the identity and counts a UI or
+    operator needs to confirm what was ingested.
+    """
+    if not isinstance(contract, dict):
+        return None
+    block = contract.get("upstream_openapi")
+    if not isinstance(block, dict):
+        return None
+    return {
+        "schema": block.get("schema"),
+        "path_count": block.get("path_count"),
+        "operation_count": block.get("operation_count"),
+        "schema_hash": block.get("schema_hash"),
+    }
 
 
 def _ref_kind(value: str) -> str:
@@ -147,9 +171,9 @@ def audio_version_list_row(
 ) -> dict:
     """Engines-view row for one installed audio.cpp version.
 
-    ``routes.llama_versions`` owns the shared version list; this keeps the
-    audio-specific fields (including the compatibility ceiling) next to the
-    rest of the audio version surface instead of growing that route.
+    ``backend.engines.llama_cpp.build_service`` owns the shared version list;
+    this keeps the audio-specific fields (including the compatibility ceiling)
+    next to the rest of the audio version surface instead of that route.
     """
     from backend.engines.lifecycle import annotate_version_row
 
@@ -846,6 +870,15 @@ async def _prebuilt_task(
     # are located) and this finally mirrors the legacy download cleanup when
     # cancellation strikes mid-download.
     try:
+        # A release archive ships the binaries but not the source-only
+        # ``app/server/server_contract.json``. Fetch the OpenAPI contract for
+        # this exact tag into the install dir first so the post-install scan can
+        # compose the v1 descriptor. A tag without the document leaves no file
+        # and fails activation with the actionable v0.9.8+ error; there is no
+        # fallback contract.
+        from backend.engines.audio_cpp.prebuilt import fetch_release_server_contract
+
+        await fetch_release_server_contract(repository_url, source_ref, install_dir)
         execution = await installer.execute_operation(
             "prebuilt",
             task_id=task_id,
@@ -1017,15 +1050,23 @@ async def status():
         else None
     )
     caps = (entry or {}).get("capabilities") or {}
+    contract = _composed_contract(entry)
     from backend.engines.audio_cpp.model_managers import resolve_model_manager_path
 
     active_version = str((active or {}).get("version") or "")
+    contract_error = None
+    if active and contract is None:
+        contract_error = str((entry or {}).get("scan_error") or "").strip() or (
+            contract_unavailable_message(active_version)
+        )
     return {
         "installed": bool(store.get_engine_versions(current_engine_id())),
         "active": active,
         "engine_version": active_version or None,
         **compatibility_fields(active_version),
-        "upstream_contract_available": await _upstream_contract_available(active),
+        "upstream_contract_available": contract is not None,
+        "contract_error": contract_error,
+        "upstream_openapi": _upstream_openapi_summary(contract),
         "runnable": bool(
             active
             and all(
@@ -1053,10 +1094,8 @@ async def status():
         "tasks": list(caps.get("tasks") or []),
         "discovery_source": caps.get("discovery_source"),
         "catalog_source": caps.get("catalog_source"),
-        "contract_schema": caps.get("contract_schema"),
-        "drift_warnings": list((entry or {}).get("contract", {}).get("drift_warnings") or [])
-        if isinstance((entry or {}).get("contract"), dict)
-        else [],
+        "contract_schema": contract.get("schema") if contract else None,
+        "drift_warnings": list((contract or {}).get("drift_warnings") or []),
         "affected_models": _audio_models_affected_by_delta(
             store,
             (entry or {}).get("capability_delta"),
@@ -1081,17 +1120,13 @@ async def get_integration_contract():
         if active
         else None
     )
-    descriptor = (entry or {}).get("contract")
-    if not isinstance(descriptor, dict):
-        raise HTTPException(
-            status_code=409,
-            detail=(
-                "No composed audio.cpp contract is available. Activate a "
-                "v0.9.1+ audio.cpp version (JSON loader listing required) and "
-                "let its parameter scan finish."
-            ),
-        )
     active_version = str(active.get("version") or "")
+    descriptor = _composed_contract(entry)
+    if descriptor is None:
+        detail = str((entry or {}).get("scan_error") or "").strip() or (
+            contract_unavailable_message(active_version)
+        )
+        raise HTTPException(status_code=409, detail=detail)
     return {
         **descriptor,
         "engine_version": active_version,
@@ -1392,10 +1427,3 @@ async def remove_community_voices():
     except Exception as exc:
         logger.debug("mark_runtime_changed: %s", exc)
     return payload
-
-
-# The engine's declared extension surfaces (schema-v2 ``extensions``) must be
-# served by THIS router: a drifted declaration refuses import/startup instead of
-# silently describing endpoints that no longer exist. (Single implementation:
-# `assert_extensions_served`, also used by the surface gate test.)
-assert_extensions_served(current_engine_id(), router.routes)

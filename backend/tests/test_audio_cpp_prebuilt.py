@@ -2,16 +2,25 @@
 
 import hashlib
 import io
+import json
 import os
 import tarfile
 
+import httpx
 import pytest
 
 from backend.engines.audio_cpp import prebuilt as prebuilt_mod
+from backend.engines.audio_cpp.integration import (
+    OPENAPI_CONTRACT_SCHEMA,
+    compose_version_contract,
+    fetch_upstream_contract,
+)
 from backend.engines.audio_cpp.prebuilt import (
     HostTarget,
+    PrebuiltPlan,
     assert_prebuilt_binaries_runnable,
     extract_archive,
+    fetch_release_server_contract,
     parse_sha256_digest,
     prebuilt_skip_reason,
     preflight_env,
@@ -323,3 +332,356 @@ def test_preflight_probes_see_the_install_dir_on_the_library_path(tmp_path):
 
     result = assert_prebuilt_binaries_runnable(str(server), str(cli), install_dir=str(install))
     assert result == {"server": "ok", "cli": "ok"}
+
+
+# --- release server contract acquisition ----------------------------------------
+
+REPOSITORY = "https://github.com/0xShug0/audio.cpp.git"
+
+
+def _release_contract_document() -> dict:
+    """Minimal but usable OpenAPI: health plus the generic task route."""
+    return {
+        "openapi": "3.1.0",
+        "info": {"title": "audio.cpp server", "version": "0.9.6"},
+        "paths": {
+            "/health": {"get": {"operationId": "health"}},
+            "/v1/tasks/run": {
+                "post": {
+                    "operationId": "runTask",
+                    "requestBody": {"content": {"application/json": {}}},
+                    "responses": {"200": {"content": {"application/json": {}}}},
+                }
+            },
+        },
+    }
+
+
+def _mock_async_client(monkeypatch, handler) -> list[dict]:
+    """Route the helper's single client through an in-process MockTransport."""
+    real_client = httpx.AsyncClient
+    client_kwargs: list[dict] = []
+
+    def factory(**kwargs):
+        client_kwargs.append(dict(kwargs))
+        return real_client(transport=httpx.MockTransport(handler), **kwargs)
+
+    monkeypatch.setattr(prebuilt_mod.httpx, "AsyncClient", factory)
+    return client_kwargs
+
+
+def _forbid_http(monkeypatch) -> None:
+    def factory(**kwargs):
+        raise AssertionError("release contract acquisition must not open a client")
+
+    monkeypatch.setattr(prebuilt_mod.httpx, "AsyncClient", factory)
+
+
+@pytest.mark.asyncio
+async def test_fetch_release_contract_writes_the_exact_tag_document(monkeypatch, tmp_path):
+    requested: list[str] = []
+
+    def handler(request):
+        requested.append(str(request.url))
+        return httpx.Response(200, json=_release_contract_document())
+
+    client_kwargs = _mock_async_client(monkeypatch, handler)
+    install_dir = tmp_path / "install"
+
+    path = await fetch_release_server_contract(REPOSITORY, "v0.9.6", str(install_dir))
+
+    assert path == str(install_dir / "server_contract.json")
+    assert requested == [
+        "https://raw.githubusercontent.com/0xShug0/audio.cpp/v0.9.6/app/server/server_contract.json"
+    ]
+    assert client_kwargs == [{"timeout": 10, "follow_redirects": True}]
+    written = json.loads((install_dir / "server_contract.json").read_text(encoding="utf-8"))
+    assert written == _release_contract_document()
+    # Atomic write: the temp file is gone, only the contract remains.
+    assert [entry.name for entry in install_dir.iterdir()] == ["server_contract.json"]
+
+
+@pytest.mark.parametrize(
+    "repository_url",
+    [
+        "https://github.com/0xShug0/audio.cpp",
+        "https://github.com/0xShug0/audio.cpp.git",
+        "https://github.com/0xShug0/audio.cpp/",
+        "https://github.com/0xShug0/audio.cpp.git/",
+        "https://www.github.com/0xShug0/audio.cpp",
+        "git@github.com:0xShug0/audio.cpp.git",
+    ],
+)
+@pytest.mark.asyncio
+async def test_fetch_release_contract_parses_github_clone_url_variants(
+    monkeypatch, tmp_path, repository_url
+):
+    requested: list[str] = []
+
+    def handler(request):
+        requested.append(str(request.url))
+        return httpx.Response(200, json=_release_contract_document())
+
+    _mock_async_client(monkeypatch, handler)
+
+    path = await fetch_release_server_contract(repository_url, "v0.9.6", str(tmp_path / "in"))
+
+    assert path is not None
+    assert requested == [
+        "https://raw.githubusercontent.com/0xShug0/audio.cpp/v0.9.6/app/server/server_contract.json"
+    ]
+
+
+@pytest.mark.asyncio
+async def test_fetch_release_contract_defaults_to_the_upstream_repository(monkeypatch, tmp_path):
+    requested: list[str] = []
+
+    def handler(request):
+        requested.append(str(request.url))
+        return httpx.Response(200, json=_release_contract_document())
+
+    _mock_async_client(monkeypatch, handler)
+
+    path = await fetch_release_server_contract("", "v0.9.6", str(tmp_path / "in"))
+
+    assert path is not None
+    assert requested == [
+        "https://raw.githubusercontent.com/0xShug0/audio.cpp/v0.9.6/app/server/server_contract.json"
+    ]
+
+
+@pytest.mark.asyncio
+async def test_fetch_release_contract_url_encodes_the_ref_segment(monkeypatch, tmp_path):
+    requested: list[str] = []
+
+    def handler(request):
+        requested.append(str(request.url))
+        return httpx.Response(200, json=_release_contract_document())
+
+    _mock_async_client(monkeypatch, handler)
+
+    path = await fetch_release_server_contract(REPOSITORY, "release/1.0", str(tmp_path / "in"))
+
+    assert path is not None
+    assert requested == [
+        "https://raw.githubusercontent.com/0xShug0/audio.cpp/release%2F1.0/"
+        "app/server/server_contract.json"
+    ]
+
+
+@pytest.mark.parametrize(
+    "repository_url",
+    [
+        "https://gitlab.com/0xShug0/audio.cpp.git",
+        "https://example.test/0xShug0/audio.cpp",
+        "https://github.com/only-an-owner",
+        "https://github.com/0xShug0/audio.cpp/tree/main",
+        "ssh://git@gitlab.com/0xShug0/audio.cpp.git",
+        "not a url",
+    ],
+)
+@pytest.mark.asyncio
+async def test_fetch_release_contract_skips_non_github_remotes_without_network(
+    monkeypatch, tmp_path, repository_url
+):
+    _forbid_http(monkeypatch)
+    install_dir = tmp_path / "install"
+
+    assert await fetch_release_server_contract(repository_url, "v0.9.6", str(install_dir)) is None
+    assert not install_dir.exists()
+
+
+@pytest.mark.asyncio
+async def test_fetch_release_contract_without_a_ref_never_touches_the_network(
+    monkeypatch, tmp_path
+):
+    _forbid_http(monkeypatch)
+    install_dir = tmp_path / "install"
+
+    assert await fetch_release_server_contract(REPOSITORY, "  ", str(install_dir)) is None
+    assert not install_dir.exists()
+
+
+@pytest.mark.asyncio
+async def test_fetch_release_contract_without_an_install_dir_writes_nothing(monkeypatch):
+    _forbid_http(monkeypatch)
+
+    assert await fetch_release_server_contract(REPOSITORY, "v0.9.6", "") is None
+
+
+@pytest.mark.asyncio
+async def test_fetch_release_contract_treats_a_missing_asset_as_absent(monkeypatch, tmp_path):
+    _mock_async_client(
+        monkeypatch, lambda request: httpx.Response(404, json={"message": "Not Found"})
+    )
+    install_dir = tmp_path / "install"
+
+    assert await fetch_release_server_contract(REPOSITORY, "v0.9.5", str(install_dir)) is None
+    assert not install_dir.exists()
+
+
+@pytest.mark.asyncio
+async def test_fetch_release_contract_ignores_non_json(monkeypatch, tmp_path):
+    _mock_async_client(monkeypatch, lambda request: httpx.Response(200, content=b"{not json"))
+    install_dir = tmp_path / "install"
+
+    assert await fetch_release_server_contract(REPOSITORY, "v0.9.6", str(install_dir)) is None
+    assert not install_dir.exists()
+
+
+@pytest.mark.parametrize(
+    "payload",
+    [
+        [],
+        "not-a-mapping",
+        {},
+        {"openapi": "3.1.0"},
+        {"openapi": "", "paths": {"/health": {"get": {}}}},
+        {"openapi": "3.1.0", "paths": {}},
+        {"openapi": "3.1.0", "paths": []},
+        {"openapi": ["3.1.0"], "paths": {"/health": {"get": {}}}},
+    ],
+)
+@pytest.mark.asyncio
+async def test_fetch_release_contract_rejects_an_unusable_shape(monkeypatch, tmp_path, payload):
+    _mock_async_client(monkeypatch, lambda request: httpx.Response(200, json=payload))
+    install_dir = tmp_path / "install"
+
+    assert await fetch_release_server_contract(REPOSITORY, "v0.9.6", str(install_dir)) is None
+    assert not install_dir.exists()
+
+
+@pytest.mark.asyncio
+async def test_fetch_release_contract_times_out_silently(monkeypatch, tmp_path):
+    def handler(request):
+        raise httpx.ReadTimeout("release contract request timed out", request=request)
+
+    _mock_async_client(monkeypatch, handler)
+    install_dir = tmp_path / "install"
+
+    assert await fetch_release_server_contract(REPOSITORY, "v0.9.6", str(install_dir)) is None
+    assert not install_dir.exists()
+
+
+@pytest.mark.asyncio
+async def test_fetch_release_contract_swallows_filesystem_errors(monkeypatch, tmp_path):
+    _mock_async_client(
+        monkeypatch, lambda request: httpx.Response(200, json=_release_contract_document())
+    )
+    blocked = tmp_path / "not-a-directory"
+    blocked.write_text("file", encoding="utf-8")
+
+    assert await fetch_release_server_contract(REPOSITORY, "v0.9.6", str(blocked)) is None
+    assert blocked.read_text(encoding="utf-8") == "file"
+
+
+@pytest.mark.asyncio
+async def test_written_contract_is_discovered_and_reaches_generic_execution(monkeypatch, tmp_path):
+    _mock_async_client(
+        monkeypatch, lambda request: httpx.Response(200, json=_release_contract_document())
+    )
+    install_dir = tmp_path / "install"
+
+    path = await fetch_release_server_contract(REPOSITORY, "v0.9.6", str(install_dir))
+    assert path is not None
+
+    # The post-install scan reads the same install root and finds the file.
+    document = fetch_upstream_contract({"install_dir": str(install_dir)})
+    assert document is not None
+    assert document["schema"] == OPENAPI_CONTRACT_SCHEMA
+
+    descriptor = compose_version_contract(
+        {"families": ["tts"], "family_tasks": {"tts": ["tts", "clon"]}},
+        upstream=document,
+    )
+    assert descriptor["execution"] == "generic"
+    assert descriptor["task_routing"] == {"tts": "tasks_run", "clon": "tasks_run"}
+
+
+# --- install-time acquisition ordering ------------------------------------------
+
+
+def _prebuilt_plan() -> PrebuiltPlan:
+    return PrebuiltPlan(
+        asset_name="audio-v0.9.6-bin-ubuntu-x64-cpu-portable.tar.gz",
+        url="https://downloads.test/releases/audio.tar.gz",
+        backend="cpu",
+        package_cuda=None,
+        host_cuda=None,
+        architectures=(),
+        portable=True,
+        reason="cpu-portable prebuilt",
+    )
+
+
+class _CompletedExecution:
+    status = "completed"
+    failed_step = None
+
+
+class _InstallProgress:
+    def __init__(self) -> None:
+        self.calls: list[tuple] = []
+
+    def complete_task(self, task_id, message):
+        self.calls.append(("complete", task_id, message))
+
+    def fail_task(self, task_id, message):
+        self.calls.append(("fail", task_id, message))
+
+    async def send_notification(self, **kwargs):
+        self.calls.append(("notify", kwargs.get("title")))
+
+
+class _BuildsManager:
+    def __init__(self, builds_dir: str) -> None:
+        self.builds_dir = builds_dir
+
+
+@pytest.mark.asyncio
+async def test_prebuilt_task_fetches_the_release_contract_before_the_recipe(monkeypatch, tmp_path):
+    """The tag's contract is written before the recipe (and its scan) runs;
+    a None result must not fail the install."""
+    from backend.engines.audio_cpp import installer as installer_mod
+    from backend.engines.audio_cpp import service as routes
+
+    events: list[tuple] = []
+    pm = _InstallProgress()
+    builds_dir = str(tmp_path / "builds")
+
+    async def fake_fetch(repository_url, source_ref, install_dir):
+        events.append(("contract", repository_url, source_ref, install_dir))
+        return None
+
+    class FakeInstaller:
+        def __init__(self, install_root=None):
+            self.install_root = install_root
+
+        async def execute_operation(self, operation, **kwargs):
+            events.append(("execute", operation, kwargs.get("install_dir")))
+            return _CompletedExecution()
+
+    monkeypatch.setattr(prebuilt_mod, "fetch_release_server_contract", fake_fetch)
+    monkeypatch.setattr(routes, "get_store", lambda: object())
+    monkeypatch.setattr(routes, "get_progress_manager", lambda: pm)
+    monkeypatch.setattr(routes, "get_audio_cpp_manager", lambda: _BuildsManager(builds_dir))
+    monkeypatch.setattr(installer_mod, "AudioCppInstaller", FakeInstaller)
+
+    await routes._prebuilt_task(
+        task_id="install_audio_cpp_v0.9.6_1",
+        version_name="v0.9.6",
+        source_ref="v0.9.6",
+        repository_url=REPOSITORY,
+        plan=_prebuilt_plan(),
+        auto_activate=False,
+    )
+
+    install_dir = os.path.join(builds_dir, "v0.9.6")
+    assert events == [
+        ("contract", REPOSITORY, "v0.9.6", install_dir),
+        ("execute", "prebuilt", install_dir),
+    ]
+    assert pm.calls == [
+        ("complete", "install_audio_cpp_v0.9.6_1", "Installed audio.cpp v0.9.6"),
+        ("notify", "audio.cpp installed"),
+    ]

@@ -14,6 +14,15 @@ from backend.routes.engine_versions import LIFECYCLE, generic_verb_names
 
 router = APIRouter()
 
+# Version-scoped actions a lifecycle family serves. The generic version routes
+# exist for every engine; this declaration is what the UI may offer without
+# inventing a verb the installer/host cannot execute.
+VERSION_ACTIONS_BY_INSTALL_KIND = {
+    "python_venv": ("activate", "delete", "sync", "retry"),
+    "cmake": ("activate", "delete", "sync", "retry", "verify", "build-config"),
+    "prebuilt": ("activate", "delete"),
+}
+
 
 @router.get("")
 async def list_engine_descriptors():
@@ -37,6 +46,21 @@ def _engine_descriptors_payload():
         if lc is not None:
             descriptor["generic_lifecycle"] = True
             descriptor["generic_verbs"] = generic_verb_names(lc)
+            # An engine whose definition prefers source installs (e.g. the
+            # SGLang SM70 forks) serves `install` by scheduling a source build;
+            # the UI must not offer a release install it cannot perform.
+            descriptor["prefer_source_install"] = bool(lc.prefer_source_install)
+            install_kind = str(descriptor.get("install_kind") or "")
+            descriptor["version_actions"] = list(
+                lc.version_actions
+                or VERSION_ACTIONS_BY_INSTALL_KIND.get(install_kind, ("activate", "delete"))
+            )
+            descriptor["build_options"] = install_kind == "cmake"
+            # The installer handle is the log-tail capability: only
+            # venv/native-host records have one.
+            descriptor["logs"] = lc.get_installer is not None
+            if lc.update_source is not None:
+                descriptor["update_kind"] = lc.update_source.kind
         if engine_id == "audio_cpp" and active:
             build_config = (
                 active.get("build_config") if isinstance(active.get("build_config"), dict) else {}

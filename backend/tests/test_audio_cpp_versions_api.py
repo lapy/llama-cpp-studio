@@ -28,7 +28,7 @@ def store(client, monkeypatch, tmp_path):
 async def test_retry_refuses_a_changed_definition(store, monkeypatch, tmp_path):
     from fastapi import HTTPException
 
-    from backend.routes import audio_cpp_versions as routes
+    from backend.engines.audio_cpp import service as routes
 
     store.record_install_snapshot(
         "audio_cpp",
@@ -57,7 +57,7 @@ async def test_failed_audio_build_records_a_pending_snapshot(store, monkeypatch,
     from types import SimpleNamespace
 
     from backend.engines.audio_cpp.installer import AudioCppInstaller as RealInstaller
-    from backend.routes import audio_cpp_versions as routes
+    from backend.engines.audio_cpp import service as routes
 
     class FakeInstaller(RealInstaller):
         def __init__(self, install_root=None):
@@ -104,14 +104,14 @@ def test_build_settings_round_trip_preserves_tracking_ref(client, store, monkeyp
         "backend.engines.audio_cpp.tracking.resolve_bootstrap_tracking_ref",
         lambda: "release-bootstrap",
     )
-    r = client.get("/api/audio-cpp/build-settings")
+    r = client.get("/api/engines/audio_cpp/build-settings")
     assert r.status_code == 200
     body = r.json()
     assert body["tracking_ref"] == "release-bootstrap"
     assert "backend" in body
 
     r = client.put(
-        "/api/audio-cpp/build-settings",
+        "/api/engines/audio_cpp/build-settings",
         json={
             "tracking_ref": "release-0.3",
             "repository_url": "https://github.com/0xShug0/audio.cpp.git",
@@ -126,27 +126,27 @@ def test_build_settings_round_trip_preserves_tracking_ref(client, store, monkeyp
     assert saved["backend"] == "cuda"
     assert saved["jobs"] == 4
 
-    r = client.get("/api/audio-cpp/build-settings")
+    r = client.get("/api/engines/audio_cpp/build-settings")
     assert r.json()["tracking_ref"] == "release-0.3"
     assert r.json()["cuda"] is True
     assert r.json()["backend"] == "cuda"
 
 
 def test_build_settings_reject_an_unsupported_backend(client, store):
-    r = client.put("/api/audio-cpp/build-settings", json={"vulkan": True})
+    r = client.put("/api/engines/audio_cpp/build-settings", json={"vulkan": True})
     assert r.status_code == 422
     assert "vulkan" in r.json()["detail"]
 
 
 def test_build_settings_reject_a_conflicting_combination(client, store):
-    r = client.put("/api/audio-cpp/build-settings", json={"cuda": True, "hip": True})
+    r = client.put("/api/engines/audio_cpp/build-settings", json={"cuda": True, "hip": True})
     assert r.status_code == 422
     assert "mutually exclusive" in r.json()["detail"]
 
 
 def test_build_settings_accept_a_complete_frontends_configuration(client, store):
     r = client.put(
-        "/api/audio-cpp/build-settings",
+        "/api/engines/audio_cpp/build-settings",
         json={
             "build_server_frontends": True,
             "server_frontend_modules": "audio_decode;mp3_encode",
@@ -179,7 +179,7 @@ def test_check_updates_uses_stored_tracking_ref(client, store, monkeypatch):
     )
     store.set_active_engine_version("audio_cpp", "source-my-branch-aaaa")
 
-    from backend.routes import audio_cpp_versions as routes
+    from backend.engines.audio_cpp import service as routes
 
     async def fake_latest(ref: str, repository_url: str | None = None):
         assert ref == "my-branch"
@@ -201,7 +201,7 @@ def test_check_updates_uses_stored_tracking_ref(client, store, monkeypatch):
         },
     )
 
-    r = client.get("/api/audio-cpp/check-updates")
+    r = client.get("/api/engines/audio_cpp/check-updates")
     assert r.status_code == 200
     data = r.json()
     assert data["tracking_ref"] == "my-branch"
@@ -222,7 +222,7 @@ def test_check_updates_uses_fork_repository_url(client, store, monkeypatch):
         },
     )
 
-    from backend.routes import audio_cpp_versions as routes
+    from backend.engines.audio_cpp import service as routes
 
     async def fake_latest(ref: str, repository_url: str | None = None):
         assert ref == "feature/catalog"
@@ -236,12 +236,13 @@ def test_check_updates_uses_fork_repository_url(client, store, monkeypatch):
 
     monkeypatch.setattr(routes, "_latest_upstream", fake_latest)
     monkeypatch.setattr(routes, "resolve_latest_github_release", lambda: None)
-    r = client.get("/api/audio-cpp/check-updates")
+    r = client.get("/api/engines/audio_cpp/check-updates")
     assert r.status_code == 200
     assert r.json()["repository_url"].endswith("lapy/audio.cpp.git")
 
 
-def test_explicit_branch_check_is_not_overridden_by_active_release(client, store, monkeypatch):
+@pytest.mark.asyncio
+async def test_explicit_branch_check_is_not_overridden_by_active_release(store, monkeypatch):
     store.update_engine_build_settings(
         "audio_cpp",
         {"tracking_ref": "release-0.4", "backend": "cpu"},
@@ -258,7 +259,7 @@ def test_explicit_branch_check_is_not_overridden_by_active_release(client, store
     )
     store.set_active_engine_version("audio_cpp", "source-release-0.4")
 
-    from backend.routes import audio_cpp_versions as routes
+    from backend.engines.audio_cpp import service as routes
 
     async def fake_latest(ref: str, repository_url: str | None = None):
         assert ref == "main"
@@ -271,10 +272,16 @@ def test_explicit_branch_check_is_not_overridden_by_active_release(client, store
         lambda: pytest.fail("branch checks must not query the releases API"),
     )
 
-    r = client.get("/api/audio-cpp/check-updates", params={"ref": "main"})
-    assert r.status_code == 200
-    assert r.json()["update_channel"] == "branch"
-    assert r.json()["latest_release"] is None
+    # The generic `check-updates` verb has no `ref` query parameter; this pins
+    # the implementation library directly so an explicit branch channel is
+    # still covered after the legacy HTTP prefix was retired.
+    token = routes.set_engine_context("audio_cpp")
+    try:
+        payload = await routes.check_updates(ref="main")
+    finally:
+        routes.reset_engine_context(token)
+    assert payload["update_channel"] == "branch"
+    assert payload["latest_release"] is None
 
 
 def test_check_updates_detects_newer_release_tag(client, store, monkeypatch):
@@ -299,7 +306,7 @@ def test_check_updates_detects_newer_release_tag(client, store, monkeypatch):
     )
     store.set_active_engine_version("audio_cpp", "source-release-0.4")
 
-    from backend.routes import audio_cpp_versions as routes
+    from backend.engines.audio_cpp import service as routes
 
     async def fake_latest(ref: str, repository_url: str | None = None):
         assert ref == "release-0.5.1"
@@ -320,7 +327,7 @@ def test_check_updates_detects_newer_release_tag(client, store, monkeypatch):
         },
     )
 
-    r = client.get("/api/audio-cpp/check-updates")
+    r = client.get("/api/engines/audio_cpp/check-updates")
     assert r.status_code == 200
     data = r.json()
     assert data["update_available"] is True
@@ -330,7 +337,7 @@ def test_check_updates_detects_newer_release_tag(client, store, monkeypatch):
 
 
 def test_github_api_repo_slug_parses_https_and_ssh():
-    from backend.routes.audio_cpp_versions import _github_api_repo_slug
+    from backend.engines.audio_cpp.service import _github_api_repo_slug
 
     assert _github_api_repo_slug("https://github.com/lapy/audio.cpp.git") == "lapy/audio.cpp"
     assert _github_api_repo_slug("git@github.com:0xShug0/audio.cpp.git") == "0xShug0/audio.cpp"
@@ -360,7 +367,7 @@ def test_update_prefers_in_place_sync_when_branch_matches(client, store, monkeyp
     )
     store.set_active_engine_version("audio_cpp", "source-release-0.3-old")
 
-    from backend.routes import audio_cpp_versions as routes
+    from backend.engines.audio_cpp import service as routes
 
     async def fake_latest(ref: str, repository_url: str | None = None):
         return {"sha": "2222222222222222222222222222222222222222", "ref": ref}
@@ -387,7 +394,7 @@ def test_update_prefers_in_place_sync_when_branch_matches(client, store, monkeyp
     # Latest published release still matches the tracked tag → in-place sync
     monkeypatch.setattr(routes, "resolve_latest_release_tag", lambda: "release-0.3")
 
-    r = client.post("/api/audio-cpp/update", json={})
+    r = client.post("/api/engines/audio_cpp/install", json={})
     assert r.status_code == 200
     assert r.json()["sync"] is True
     assert called["mode"] == "sync"
@@ -400,7 +407,7 @@ def test_update_advances_release_tracking_to_latest_tag(client, store, monkeypat
         {"tracking_ref": "release-0.4", "backend": "cpu"},
     )
 
-    from backend.routes import audio_cpp_versions as routes
+    from backend.engines.audio_cpp import service as routes
 
     async def fake_latest(ref: str, repository_url: str | None = None):
         assert ref == "release-0.5.1"
@@ -423,7 +430,7 @@ def test_update_advances_release_tracking_to_latest_tag(client, store, monkeypat
     monkeypatch.setattr(routes, "_schedule_build", fake_schedule)
     monkeypatch.setattr(routes, "resolve_latest_release_tag", lambda: "release-0.5.1")
 
-    r = client.post("/api/audio-cpp/update", json={})
+    r = client.post("/api/engines/audio_cpp/install", json={})
     assert r.status_code == 200
     assert called["payload"]["source_ref"] == "release-0.5.1"
     assert called["payload"]["source_ref_type"] == "release"
@@ -437,7 +444,7 @@ def test_update_from_release_flag_uses_latest_tag(client, store, monkeypatch):
         {"tracking_ref": "main", "backend": "cpu"},
     )
 
-    from backend.routes import audio_cpp_versions as routes
+    from backend.engines.audio_cpp import service as routes
 
     async def fake_latest(ref: str, repository_url: str | None = None):
         assert ref == "release-0.5.1"
@@ -459,7 +466,7 @@ def test_update_from_release_flag_uses_latest_tag(client, store, monkeypatch):
     monkeypatch.setattr(routes, "_schedule_build", fake_schedule)
     monkeypatch.setattr(routes, "resolve_latest_release_tag", lambda: "release-0.5.1")
 
-    r = client.post("/api/audio-cpp/update", json={"from_release": True})
+    r = client.post("/api/engines/audio_cpp/install", json={"from_release": True})
     assert r.status_code == 200
     assert called["payload"]["source_ref"] == "release-0.5.1"
     assert called["payload"]["source_ref_type"] == "release"
@@ -474,7 +481,7 @@ def test_update_from_release_installs_prebuilt_when_host_cuda_is_new_enough(
     )
 
     from backend.engines.audio_cpp.prebuilt import PrebuiltPlan
-    from backend.routes import audio_cpp_versions as routes
+    from backend.engines.audio_cpp import service as routes
 
     plan = PrebuiltPlan(
         asset_name="audio-v0.9.1-bin-ubuntu-x64-cuda12.8-colab.tar.gz",
@@ -519,7 +526,7 @@ def test_update_from_release_installs_prebuilt_when_host_cuda_is_new_enough(
     monkeypatch.setattr(routes, "_schedule_prebuilt", fake_prebuilt)
     monkeypatch.setattr(routes, "_schedule_build", fake_build)
 
-    r = client.post("/api/audio-cpp/update", json={"from_release": True})
+    r = client.post("/api/engines/audio_cpp/install", json={"from_release": True})
     assert r.status_code == 200
     assert r.json()["prebuilt"] is True
     assert called["tag"] == "v0.9.1"
@@ -534,7 +541,7 @@ def test_uncovered_gpu_source_builds_the_release_tag_with_cuda(client, store, mo
     )
 
     from backend.engines.audio_cpp.prebuilt import HostTarget
-    from backend.routes import audio_cpp_versions as routes
+    from backend.engines.audio_cpp import service as routes
 
     called = {}
 
@@ -577,7 +584,7 @@ def test_uncovered_gpu_source_builds_the_release_tag_with_cuda(client, store, mo
     monkeypatch.setattr(routes, "_schedule_build", fake_build)
     monkeypatch.setattr(routes, "_schedule_prebuilt", lambda *_a, **_k: None)
 
-    r = client.post("/api/audio-cpp/update", json={"from_release": True})
+    r = client.post("/api/engines/audio_cpp/install", json={"from_release": True})
     assert r.status_code == 200
     body = r.json()
     assert body["prebuilt"] is False
@@ -593,7 +600,7 @@ async def test_source_build_of_a_release_registers_like_the_prebuilt(monkeypatch
     store = _install_temp_store(monkeypatch, tmp_path)
     from backend.engines.audio_cpp.manager import AudioCppManager
     from backend.engines.audio_cpp.prebuilt import PrebuiltPlan
-    from backend.routes import audio_cpp_versions as routes
+    from backend.engines.audio_cpp import service as routes
 
     manager = AudioCppManager(str(tmp_path / "audio-cpp"))
 
@@ -673,7 +680,7 @@ def test_update_rebuilds_branch_install_when_no_matching_checkout(client, store,
     )
     store.set_active_engine_version("audio_cpp", "source-deadbeef")
 
-    from backend.routes import audio_cpp_versions as routes
+    from backend.engines.audio_cpp import service as routes
 
     async def fake_latest(ref: str, repository_url: str | None = None):
         return {"sha": "abcdabcdabcdabcdabcdabcdabcdabcdabcdabcd", "ref": ref}
@@ -695,7 +702,7 @@ def test_update_rebuilds_branch_install_when_no_matching_checkout(client, store,
     monkeypatch.setattr(routes, "_schedule_build", fake_schedule)
     monkeypatch.setattr(routes, "resolve_latest_release_tag", lambda: "release-0.3")
 
-    r = client.post("/api/audio-cpp/update", json={})
+    r = client.post("/api/engines/audio_cpp/install", json={})
     assert r.status_code == 200
     assert r.json().get("sync") is not True
     assert called["payload"]["source_ref"] == "release-0.3"
@@ -726,7 +733,7 @@ def test_status_exposes_tracking_and_contract_fields(client, store, monkeypatch,
     store.set_active_engine_version("audio_cpp", "v1")
 
     monkeypatch.setattr(
-        "backend.routes.audio_cpp_versions.get_version_entry",
+        "backend.engines.audio_cpp.service.get_version_entry",
         lambda *a, **k: {
             "contract_fingerprint": "f" * 64,
             "contract_changed": True,
@@ -742,7 +749,7 @@ def test_status_exposes_tracking_and_contract_fields(client, store, monkeypatch,
         lambda: "main",
     )
 
-    r = client.get("/api/audio-cpp/status")
+    r = client.get("/api/engines/audio_cpp/status")
     assert r.status_code == 200
     data = r.json()
     assert data["tracking_ref"] == "main"
@@ -817,8 +824,8 @@ def test_activate_returns_capability_delta(client, store, monkeypatch, tmp_path)
     )
 
     r = client.post(
-        "/api/llama-versions/versions/activate",
-        json={"version_id": "audio_cpp:v2", "background": False},
+        "/api/engines/audio_cpp/versions/v2/activate",
+        json={"background": False},
     )
     assert r.status_code == 200
     data = r.json()
@@ -889,8 +896,7 @@ async def test_activate_audio_cpp_runs_in_background_and_reports_progress(
     transport = httpx.ASGITransport(app=app)
     async with httpx.AsyncClient(transport=transport, base_url="http://testserver") as http:
         r = await http.post(
-            "/api/llama-versions/versions/activate",
-            json={"version_id": "audio_cpp:v-async"},
+            "/api/engines/audio_cpp/versions/v-async/activate",
         )
     assert r.status_code == 200
     data = r.json()
@@ -911,10 +917,8 @@ async def test_activate_audio_cpp_runs_in_background_and_reports_progress(
     assert task["status"] == "completed", task
 
 
-def test_llama_versions_activate_delegates_to_audio_cpp_activate(
-    client, store, monkeypatch, tmp_path
-):
-    """Engines UI uses /llama-versions/activate; it must hit the rich audio path."""
+def test_audio_cpp_activate_route_uses_the_rich_audio_path(client, store, monkeypatch, tmp_path):
+    """Engines UI uses the engine-scoped activate route; it must hit the rich audio path."""
     server = tmp_path / "audiocpp_server"
     cli = tmp_path / "audiocpp_cli"
     server.write_text("x")
@@ -952,8 +956,7 @@ def test_llama_versions_activate_delegates_to_audio_cpp_activate(
     )
 
     r = client.post(
-        "/api/llama-versions/versions/activate",
-        json={"version_id": "audio_cpp:v-rich"},
+        "/api/engines/audio_cpp/versions/v-rich/activate",
     )
     assert r.status_code == 200, r.text
     assert called["engine"] == "audio_cpp"
@@ -995,7 +998,7 @@ def _stub_sync_host(monkeypatch, tmp_path, *, source_dir, build_dir):
         return {}
 
     monkeypatch.setattr(audio_manager_module, "get_audio_cpp_manager", lambda: FakeManager())
-    from backend.routes import audio_cpp_versions as routes
+    from backend.engines.audio_cpp import service as routes
 
     monkeypatch.setattr(routes, "get_audio_cpp_manager", lambda: FakeManager())
     monkeypatch.setattr(AudioCppInstaller, "_inspect_sync_target", fake_inspect)
@@ -1028,7 +1031,7 @@ async def test_sync_task_defers_scan_to_activate_for_active_version(monkeypatch,
     )
     store.set_active_engine_version("audio_cpp", "source-main")
 
-    from backend.routes import audio_cpp_versions as routes
+    from backend.engines.audio_cpp import service as routes
     from backend.operations.progress import get_progress_manager
 
     scans = []
@@ -1091,7 +1094,7 @@ async def test_sync_task_scans_inactive_version_without_activating(monkeypatch, 
     )
     store.set_active_engine_version("audio_cpp", "source-other")
 
-    from backend.routes import audio_cpp_versions as routes
+    from backend.engines.audio_cpp import service as routes
     from backend.operations.progress import get_progress_manager
 
     scans = []
@@ -1132,7 +1135,7 @@ async def test_auto_activate_runs_while_the_build_still_holds_the_engine(monkeyp
 
     from backend.operations.action_recovery import CUDA_TOOLKIT_KEY, engine_installation_key
     from backend.operations.progress import get_progress_manager
-    from backend.routes import audio_cpp_versions as routes
+    from backend.engines.audio_cpp import service as routes
     from backend.engines.audio_cpp import manager as audio_manager_module
     from backend.engines.audio_cpp.installer import AudioCppInstaller
 

@@ -43,13 +43,13 @@ def test_coerce_fills_missing_and_keeps_versions():
 
 
 def test_lmdeploy_build_settings_round_trip(client, store):
-    r = client.get("/api/lmdeploy/build-settings")
+    r = client.get("/api/engines/lmdeploy/build-settings")
     assert r.status_code == 200
     body = r.json()
     assert body["source_branch"] == "main"
 
     r = client.put(
-        "/api/lmdeploy/build-settings",
+        "/api/engines/lmdeploy/build-settings",
         json={
             "source_repo": "https://example.com/fork.git",
             "source_branch": "dev",
@@ -63,13 +63,13 @@ def test_lmdeploy_build_settings_round_trip(client, store):
     stored = store.get_engine_build_settings("lmdeploy")
     assert stored["source_branch"] == "dev"
 
-    r = client.get("/api/lmdeploy/build-settings")
+    r = client.get("/api/engines/lmdeploy/build-settings")
     assert r.json()["source_repo"] == "https://example.com/fork.git"
 
 
 def test_onecat_build_settings_round_trip(client, store):
     r = client.put(
-        "/api/1cat-vllm/build-settings",
+        "/api/engines/1cat_vllm/build-settings",
         json={
             "source_repo": "https://example.com/1cat.git",
             "source_branch": "sm70",
@@ -83,14 +83,13 @@ def test_onecat_build_settings_round_trip(client, store):
 
 def test_llama_build_settings_persists_tracking_ref(client, store):
     r = client.put(
-        "/api/llama-versions/build-settings",
-        params={"engine": "llama_cpp"},
+        "/api/engines/llama_cpp/build-settings",
         json={"cuda": True, "tracking_ref": "master"},
     )
     assert r.status_code == 200
     assert r.json().get("tracking_ref") == "master"
     assert r.json().get("cuda") is True
 
-    r = client.get("/api/llama-versions/build-settings", params={"engine": "llama_cpp"})
+    r = client.get("/api/engines/llama_cpp/build-settings")
     assert r.status_code == 200
     assert r.json().get("tracking_ref") == "master"

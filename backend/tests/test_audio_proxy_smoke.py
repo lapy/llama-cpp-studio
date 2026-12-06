@@ -109,15 +109,15 @@ def test_activate_api_fixture_exposes_delta_and_affected_models(client, monkeypa
     )
 
     r = client.post(
-        "/api/llama-versions/versions/activate",
-        json={"version_id": "audio_cpp:smoke-v1", "background": False},
+        "/api/engines/audio_cpp/versions/smoke-v1/activate",
+        json={"background": False},
     )
     assert r.status_code == 200
     data = r.json()
     assert data["capability_delta"]["added_tasks"] == ["asr"]
     assert any(m["id"] == "audio-omnivoice-smoke" for m in data["affected_models"])
 
-    status = client.get("/api/audio-cpp/status")
+    status = client.get("/api/engines/audio_cpp/status")
     assert status.status_code == 200
     body = status.json()
     assert body["contract_changed"] is True
@@ -125,14 +125,18 @@ def test_activate_api_fixture_exposes_delta_and_affected_models(client, monkeypa
     assert "asr" in body["tasks"]
 
 
-def test_speech_model_routes_through_native_proxy_proxy_path():
+def test_speech_model_routes_through_the_generic_task_route():
     policy = build_request_policy(
         task="tts",
         family="omnivoice",
         inspection={"family": "omnivoice", "tasks": [{"task": "tts"}]},
     )
-    assert policy["api_endpoint"] == "/v1/audio/speech"
-    assert policy["request_defaults_key"] == "speech_defaults"
+    # OpenAPI-capable audio.cpp executes every task through tasks_run; the
+    # specialized inspect endpoint is metadata, not a request target.
+    assert policy["api_endpoint"] == "/v1/tasks/run"
+    assert policy["studio_path"] == "/audioapi/v1/tasks/run"
+    assert policy["operation_id"] == "tasks_run"
+    assert policy["request_defaults_key"] == "task_defaults"
 
     filters, _aliases = swap_config.request_filters_and_aliases(
         stable_id="audio-omnivoice-smoke",
@@ -140,22 +144,21 @@ def test_speech_model_routes_through_native_proxy_proxy_path():
             "engine": "audio_cpp",
             "family": "omnivoice",
             "task": "tts",
-            "speech_defaults": {"instructions": "warm narrator"},
+            "task_defaults": {"instructions": "warm narrator"},
         },
     )
     assert filters["setParams"]["instructions?"] == "warm narrator"
-    # Proxy-facing OpenAI path (not generic tasks)
-    assert policy["api_endpoint"].startswith("/v1/audio/")
+    assert policy["api_endpoint"].startswith("/v1/tasks/")
 
 
-def test_asr_model_routes_through_native_proxy_proxy_path():
+def test_asr_model_routes_through_the_generic_task_route():
     policy = build_request_policy(
         task="asr",
         family="qwen3_asr",
         inspection={"family": "qwen3_asr", "tasks": [{"task": "asr"}]},
     )
-    assert policy["api_endpoint"] == "/v1/audio/transcriptions"
-    assert policy["request_defaults_key"] == "transcription_defaults"
+    assert policy["api_endpoint"] == "/v1/tasks/run"
+    assert policy["request_defaults_key"] == "task_defaults"
 
     filters, _aliases = swap_config.request_filters_and_aliases(
         stable_id="audio-asr-smoke",
@@ -163,19 +166,20 @@ def test_asr_model_routes_through_native_proxy_proxy_path():
             "engine": "audio_cpp",
             "family": "qwen3_asr",
             "task": "asr",
-            "transcription_defaults": {"language": "en"},
+            "task_defaults": {"language": "en"},
         },
     )
     assert filters["setParams"]["language?"] == "en"
 
 
 def test_smoke_generic_tasks_use_native_proxy_audioapi_route():
-    """Generic tasks advertise Studio proxy /audioapi/v1/tasks/run."""
+    """Generic tasks advertise both the native path and the Studio proxy alias."""
     policy = build_request_policy(
         task="vad",
         family="silero_vad",
         inspection={"family": "silero_vad", "tasks": [{"task": "vad"}]},
     )
-    assert policy["api_endpoint"] == "/audioapi/v1/tasks/run"
+    assert policy["api_endpoint"] == "/v1/tasks/run"
+    assert policy["studio_path"] == "/audioapi/v1/tasks/run"
     assert policy["api_endpoint"] != "/v1/audio/speech"
     assert policy["api_endpoint"] != "/v1/audio/transcriptions"

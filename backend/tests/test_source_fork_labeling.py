@@ -73,7 +73,7 @@ def test_list_versions_exposes_fork_label(client, store, engine, version, repo_u
         },
     )
 
-    r = client.get("/api/llama-versions")
+    r = client.get("/api/engine-versions")
     assert r.status_code == 200
     row = next(item for item in r.json() if item.get("id") == f"{engine}:{version}")
     assert row["type"] == "fork"
@@ -98,14 +98,14 @@ def test_list_upstream_source_is_not_fork(client, store):
             "binary_path": "/tmp/llama-server",
         },
     )
-    r = client.get("/api/llama-versions")
+    r = client.get("/api/engine-versions")
     row = next(item for item in r.json() if item["version"] == "source-main-upstream")
     assert row["type"] == "source"
     assert row["is_fork"] is False
 
 
 def test_branch_for_source_entry_allows_fork():
-    from backend.routes.llama_versions import _branch_for_source_entry
+    from backend.engines.llama_cpp.build_service import _branch_for_source_entry
 
     assert (
         _branch_for_source_entry(
@@ -158,14 +158,13 @@ def test_sync_accepts_fork_install(client, store, monkeypatch, tmp_path):
         },
     )
 
-    from backend.routes import llama_versions as llama_routes
+    from backend.engines.llama_cpp import build_service as llama_routes
 
     monkeypatch.setattr(llama_routes.asyncio, "create_task", lambda coro: coro.close())
     monkeypatch.setattr(llama_routes.time, "time", lambda: 1_700_000_000)
 
     r = client.post(
-        "/api/llama-versions/versions/sync",
-        json={"version_id": "llama_cpp:source-main"},
+        "/api/engines/llama_cpp/versions/source-main/sync",
     )
     assert r.status_code == 200
     assert r.json().get("task_id")
@@ -175,7 +174,7 @@ def test_sync_accepts_fork_install(client, store, monkeypatch, tmp_path):
 async def test_audio_build_task_persists_fork(monkeypatch, tmp_path):
     store = _install_temp_store(monkeypatch, tmp_path)
 
-    from backend.routes import audio_cpp_versions as audio_routes
+    from backend.engines.audio_cpp import service as audio_routes
     from backend.engines.audio_cpp import manager as audio_manager_module
     from backend.engines.audio_cpp.installer import AudioCppInstaller
     from backend.engines.audio_cpp.manager import AudioCppBuildConfig

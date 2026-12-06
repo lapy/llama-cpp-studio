@@ -71,11 +71,11 @@ def test_vllm_routes_and_settings(client, monkeypatch, tmp_path):
 
     store = data_store.DataStore(config_dir=str(tmp_path / "config"))
     monkeypatch.setattr(data_store, "_store", store)
-    response = client.get("/api/vllm/build-settings")
+    response = client.get("/api/engines/vllm/build-settings")
     assert response.status_code == 200
     assert response.json()["source_branch"] == "main"
     response = client.put(
-        "/api/vllm/build-settings",
+        "/api/engines/vllm/build-settings",
         json={"source_repo": "https://github.com/example/vllm.git", "source_branch": "dev"},
     )
     assert response.status_code == 200

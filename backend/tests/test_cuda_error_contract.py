@@ -27,7 +27,9 @@ def _installer(tmp_path):
 
 
 def _use_installer(monkeypatch, installer):
-    monkeypatch.setattr("backend.routes.llama_versions.get_cuda_installer", lambda: installer)
+    monkeypatch.setattr(
+        "backend.engines.llama_cpp.build_service.get_cuda_installer", lambda: installer
+    )
 
 
 def _write_installation(installer, version, install_path):
@@ -76,7 +78,7 @@ def test_error_keeps_the_explicit_message():
 def test_activate_unknown_version_is_404_not_installed(client, monkeypatch, tmp_path):
     _use_installer(monkeypatch, _installer(tmp_path))
 
-    response = client.post("/api/llama-versions/cuda-activate", json={"version": "12.8.2"})
+    response = client.post("/api/cuda/activate", json={"version": "12.8.2"})
 
     assert response.status_code == 404
     detail = _detail(response)
@@ -87,7 +89,7 @@ def test_activate_unknown_version_is_404_not_installed(client, monkeypatch, tmp_
 def test_activate_empty_version_is_400_unsupported(client, monkeypatch, tmp_path):
     _use_installer(monkeypatch, _installer(tmp_path))
 
-    response = client.post("/api/llama-versions/cuda-activate", json={"version": ""})
+    response = client.post("/api/cuda/activate", json={"version": ""})
 
     assert response.status_code == 400
     detail = _detail(response)
@@ -102,7 +104,7 @@ def test_activate_incomplete_installation_is_409(client, monkeypatch, tmp_path):
     _write_installation(installer, "12.8.2", install_path)
     _use_installer(monkeypatch, installer)
 
-    response = client.post("/api/llama-versions/cuda-activate", json={"version": "12.8.2"})
+    response = client.post("/api/cuda/activate", json={"version": "12.8.2"})
 
     assert response.status_code == 409
     detail = _detail(response)
@@ -120,7 +122,7 @@ def test_install_unsupported_version_is_400(client, monkeypatch, tmp_path):
     monkeypatch.setattr(installer, "get_available_versions", discover_nothing)
     _use_installer(monkeypatch, installer)
 
-    response = client.post("/api/llama-versions/cuda-install", json={"version": "99.9"})
+    response = client.post("/api/cuda/install", json={"version": "99.9"})
 
     assert response.status_code == 400
     detail = _detail(response)
@@ -133,7 +135,7 @@ def test_install_invalid_version_is_400(client, monkeypatch, tmp_path):
     monkeypatch.setattr(installer, "_get_platform", lambda: ("linux", "x86_64"))
     _use_installer(monkeypatch, installer)
 
-    response = client.post("/api/llama-versions/cuda-install", json={"version": "v12.8"})
+    response = client.post("/api/cuda/install", json={"version": "v12.8"})
 
     assert response.status_code == 400
     detail = _detail(response)
@@ -146,7 +148,7 @@ def test_install_non_linux_is_400_platform_unsupported(client, monkeypatch, tmp_
     monkeypatch.setattr(installer, "_get_platform", lambda: ("windows", "amd64"))
     _use_installer(monkeypatch, installer)
 
-    response = client.post("/api/llama-versions/cuda-install", json={"version": "12.8"})
+    response = client.post("/api/cuda/install", json={"version": "12.8"})
 
     assert response.status_code == 400
     detail = _detail(response)
@@ -157,8 +159,8 @@ def test_install_non_linux_is_400_platform_unsupported(client, monkeypatch, tmp_
 @pytest.mark.parametrize(
     "path,payload",
     [
-        ("/api/llama-versions/cuda-install", {"version": "12.6"}),
-        ("/api/llama-versions/cuda-uninstall", {"version": "12.6"}),
+        ("/api/cuda/install", {"version": "12.6"}),
+        ("/api/cuda/uninstall", {"version": "12.6"}),
     ],
 )
 def test_concurrent_operation_is_409_busy(client, monkeypatch, tmp_path, path, payload):
@@ -177,7 +179,7 @@ def test_concurrent_operation_is_409_busy(client, monkeypatch, tmp_path, path, p
 def test_uninstall_not_installed_is_404(client, monkeypatch, tmp_path):
     _use_installer(monkeypatch, _installer(tmp_path))
 
-    response = client.post("/api/llama-versions/cuda-uninstall", json={"version": "12.6"})
+    response = client.post("/api/cuda/uninstall", json={"version": "12.6"})
 
     assert response.status_code == 404
     detail = _detail(response)

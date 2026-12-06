@@ -1,9 +1,9 @@
 """Characterization pins for the cross-family version removal flow.
 
-The DELETE surface at /api/llama-versions/{version_id} is ONE route running
-ONE flow: the definition's pinned "remove_version" recipe against the
-route's handler pack. The per-family behavior — the python engines' guarded
-tree + row forget, audio.cpp's manager-tracked bundle, and the native
+The DELETE surface at ``/api/engines/{engine_id}/versions/{version_id}`` is ONE
+route running ONE flow: the definition's pinned ``remove_version`` recipe
+against the route's handler pack. The per-family behavior — the python engines'
+guarded tree + row forget, audio.cpp's manager-tracked bundle, and the native
 family's llama-root safety walk with its lone-binary fallback — now lives
 in the recipes and the route's target resolution. Every observable below
 matches the pre-cutover monolith route.
@@ -16,7 +16,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from backend.routes import llama_versions as lv
+from backend.engines.llama_cpp import build_service as lv
 from backend.utils import fs_ops
 from backend.utils.fs_ops import FilesystemRefusal
 

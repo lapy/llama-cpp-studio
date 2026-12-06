@@ -132,7 +132,7 @@ def test_orphan_dirs_are_listed_as_broken(tmp_path):
 async def test_build_source_task_registers_failure(monkeypatch, tmp_path):
     from backend import data_store
     from backend.operations.progress import get_progress_manager
-    from backend.routes import llama_versions as llama_routes
+    from backend.engines.llama_cpp import build_service as llama_routes
 
     store = DataStore(config_dir=str(tmp_path / "config"))
     monkeypatch.setattr(data_store, "_store", store)
@@ -173,7 +173,7 @@ async def test_build_source_task_registers_failure(monkeypatch, tmp_path):
 
 def test_list_api_includes_failed_and_orphan(client, monkeypatch, tmp_path):
     from backend import data_store
-    from backend.routes import llama_versions as llama_routes
+    from backend.engines.llama_cpp import build_service as llama_routes
 
     store = DataStore(config_dir=str(tmp_path / "config"))
     monkeypatch.setattr(data_store, "_store", store)
@@ -205,7 +205,7 @@ def test_list_api_includes_failed_and_orphan(client, monkeypatch, tmp_path):
         },
     )
 
-    r = client.get("/api/llama-versions")
+    r = client.get("/api/engine-versions")
     assert r.status_code == 200
     rows = r.json()
     failed = next(item for item in rows if item["version"] == "source-failed")
@@ -241,7 +241,7 @@ def test_delete_active_version_when_no_model_selects_the_engine(client, monkeypa
         }
     )
 
-    blocked = client.delete("/api/llama-versions/llama_cpp:v1")
+    blocked = client.delete("/api/engines/llama_cpp/versions/v1")
     assert blocked.status_code == 200
     assert store.get_active_engine_version("llama_cpp") is None
     assert store.get_engine_versions("llama_cpp") == []
@@ -269,7 +269,7 @@ def test_delete_active_version_rejected_when_a_model_selects_it(client, monkeypa
         }
     )
 
-    blocked = client.delete("/api/llama-versions/llama_cpp:v1")
+    blocked = client.delete("/api/engines/llama_cpp/versions/v1")
     assert blocked.status_code == 409
     assert "Live" in blocked.json()["detail"]
     assert store.get_active_engine_version("llama_cpp")["version"] == "v1"
@@ -291,8 +291,7 @@ def test_activate_rejects_failed_version(client, monkeypatch, tmp_path):
         },
     )
     r = client.post(
-        "/api/llama-versions/versions/activate",
-        json={"version_id": "llama_cpp:source-bad"},
+        "/api/engines/llama_cpp/versions/source-bad/activate",
     )
     assert r.status_code == 400
     assert "failed" in r.json()["detail"]

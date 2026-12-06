@@ -28,7 +28,7 @@ def test_validate_saved_request_defaults_accepts_qwen3_natural_language_instruct
         family="qwen3_tts",
         inspection={"instructions_policy": "openai_instruct"},
         config={
-            "speech_defaults": {
+            "task_defaults": {
                 "instructions": "A calm, kind, motherly narrator with gentle pacing",
             }
         },
@@ -42,7 +42,7 @@ def test_validate_saved_request_defaults_accepts_omnivoice_canonical_attributes(
         family="omnivoice",
         inspection={"instructions_policy": "soft_tags"},
         config={
-            "speech_defaults": {
+            "task_defaults": {
                 "instructions": "female, young adult, moderate pitch, british accent",
             }
         },
