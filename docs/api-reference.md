@@ -161,7 +161,7 @@ The response identifies `applied_live_fields`, `routing_revision`, and `restart_
 | `scopes`                               | Non-empty array using `inference` and/or `models:read`; creation defaults to `inference`.  |
 | `expires_at`                           | Optional parseable expiry timestamp.                                                       |
 | `rate_limit_per_minute`                | Optional positive integer; creation uses a 1–1,000,000 bound.                              |
-| Token/budget/output/concurrency limits | Positive integer or `null`; shared policy validation caps supplied integer limits at 10¹². |
+| Token/budget/output/concurrency limits | Positive integer or `null`; shared policy validation caps supplied integer limits at 10Â¹Â². |
 | `token_accounting`                     | `auto` or `exact`.                                                                         |
 
 Creation returns metadata and `key`, the secret. Listing returns key metadata and usage. `PATCH /api/inference/keys/{key_id}` updates the permitted policy fields. Rotate returns a usable secret for that key identity; revoke removes the key. See [client policies](proxy-operations.md#client-policies-and-accounting) for admission and settlement semantics.
@@ -224,19 +224,6 @@ A proxy cold start refused by GPU admission returns `409` with `code: "INSUFFICI
 
 The catalog includes every documented OpenAPI operation. The response column lists schema-declared success responses; additional service outcomes follow the endpoint's implementation. A body described as `object` accepts a route-specific JSON contract. Path/query parameters and request schemas follow the tables.
 
-### 1cat-vllm
-
-| Method | Path                            | Operation           | Parameters | Request body                      | Success     |
-| ------ | ------------------------------- | ------------------- | ---------- | --------------------------------- | ----------- |
-| GET    | `/api/1cat-vllm/build-settings` | Get Build Settings  | —          | —                                 | 200: object |
-| PUT    | `/api/1cat-vllm/build-settings` | Save Build Settings | —          | object or null (application/json) | 200: object |
-| POST   | `/api/1cat-vllm/cancel`         | Cancel              | —          | object (application/json)         | 200: object |
-| GET    | `/api/1cat-vllm/check-updates`  | Check Updates       | —          | —                                 | 200: object |
-| POST   | `/api/1cat-vllm/install`        | Install             | —          | object or null (application/json) | 200: object |
-| POST   | `/api/1cat-vllm/install-source` | Install Source      | —          | object or null (application/json) | 200: object |
-| POST   | `/api/1cat-vllm/remove`         | Remove              | —          | object or null (application/json) | 200: object |
-| GET    | `/api/1cat-vllm/status`         | Status              | —          | —                                 | 200: object |
-
 ### application
 
 | Method | Path                 | Operation             | Parameters | Request body                    | Success  |
@@ -274,23 +261,6 @@ The catalog includes every documented OpenAPI operation. The response column lis
 | ------ | --------------- | --------------- | ---------- | ------------ | -------- |
 | POST   | `/v1/tasks/run` | Proxy Tasks Run | —          | —            | 200: any |
 
-### audio.cpp
-
-| Method | Path                                      | Operation                | Parameters           | Request body              | Success  |
-| ------ | ----------------------------------------- | ------------------------ | -------------------- | ------------------------- | -------- |
-| GET    | `/api/audio-cpp/build-options`            | Get Build Options        | —                    | —                         | 200: any |
-| GET    | `/api/audio-cpp/build-settings`           | Get Build Settings       | —                    | —                         | 200: any |
-| PUT    | `/api/audio-cpp/build-settings`           | Save Build Settings      | —                    | object (application/json) | 200: any |
-| POST   | `/api/audio-cpp/build-source`             | Build Source             | —                    | object (application/json) | 200: any |
-| POST   | `/api/audio-cpp/cancel`                   | Cancel                   | —                    | object (application/json) | 200: any |
-| GET    | `/api/audio-cpp/check-updates`            | Check Updates            | `ref` query optional | —                         | 200: any |
-| DELETE | `/api/audio-cpp/community-voices`         | Remove Community Voices  | —                    | —                         | 200: any |
-| GET    | `/api/audio-cpp/community-voices`         | Get Community Voices     | —                    | —                         | 200: any |
-| POST   | `/api/audio-cpp/community-voices/install` | Install Community Voices | —                    | —                         | 200: any |
-| GET    | `/api/audio-cpp/contract`                 | Get Integration Contract | —                    | —                         | 200: any |
-| GET    | `/api/audio-cpp/status`                   | Status                   | —                    | —                         | 200: any |
-| POST   | `/api/audio-cpp/update`                   | Update                   | —                    | object (application/json) | 200: any |
-
 ### benchmarks
 
 | Method | Path                         | Operation         | Parameters                                       | Request body                        | Success                                               |
@@ -317,9 +287,75 @@ The catalog includes every documented OpenAPI operation. The response column lis
 
 ### engines
 
-| Method | Path           | Operation               | Parameters | Request body | Success  |
-| ------ | -------------- | ----------------------- | ---------- | ------------ | -------- |
-| GET    | `/api/engines` | List Engine Descriptors | —          | —            | 200: any |
+The generic engine surface. Every engine is described by `GET /api/engines`
+and managed through `/api/engines/{engine_id}`. No legacy engine prefixes
+remain: the python-venv engines, ReVolta, Unsloth llama.cpp and the native
+llama.cpp / ik_llama engines are all generic-only. Descriptors also declare
+`generic_verbs`, `prefer_source_install`, `version_actions`, `build_options`,
+`logs` and, when declared, `update_kind`, so the UI can render exactly the
+actions a lifecycle serves. `settings/schema` is the server-authoritative form
+contract (`install_settings` fields with type/order/group, `build_options`, or
+`none`); `logs` tails the installer log for installer-backed engines. The shared version list lives at `/api/engine-versions`, and
+host CUDA management at `/api/cuda`; `/api/llama-versions` is retired. audio.cpp
+additionally has a flag-gated generic lifecycle for install/manage; its audio
+extension routes (contract, community voices) live under the engine path below
+(`404` for non-audio engines).
+
+| Method | Path                                                          | Operation                          | Notes                                                                |
+| ------ | ------------------------------------------------------------- | ---------------------------------- | -------------------------------------------------------------------- |
+| GET    | `/api/engines`                                                | List Engine Descriptors            | Descriptor + `generic_lifecycle`/`generic_verbs` per engine          |
+| GET    | `/api/engines/{engine_id}/status`                             | Generic Engine Status              | Installer status (legacy response shape)                             |
+| GET    | `/api/engines/{engine_id}/settings/schema`                    | Generic Engine Settings Schema     | `kind` + ordered `fields` (`key`, `type`, `default`, `group`)        |
+| GET    | `/api/engines/{engine_id}/logs`                               | Generic Engine Install Logs        | `max_bytes` (256…262144, default 16384); 405 without an installer     |
+| GET    | `/api/engines/{engine_id}/check-updates`                      | Generic Engine Check Updates       | Declared update source; payload shape follows the source kind        |
+| GET    | `/api/engines/{engine_id}/build-settings`                     | Generic Engine Get Build Settings  | Persisted install/build defaults                                     |
+| PUT    | `/api/engines/{engine_id}/build-settings`                     | Generic Engine Save Build Settings | Partial settings object; only declared keys are coerced              |
+| POST   | `/api/engines/{engine_id}/install`                            | Generic Engine Install             | Release install, or the source flow when `prefer_source_install`     |
+| POST   | `/api/engines/{engine_id}/install-source`                     | Generic Engine Install Source      | 405 when the definition declares no `source` recipe                  |
+| POST   | `/api/engines/{engine_id}/remove`                             | Generic Engine Remove              | `retire_launch_references` confirmation supported                    |
+| POST   | `/api/engines/{engine_id}/cancel`                             | Generic Engine Cancel              | `task_id` required                                                   |
+| GET    | `/api/engines/{engine_id}/build-options`                      | Generic Engine Build Options       | Catalog for the settings surface                                     |
+| POST   | `/api/engines/{engine_id}/scan-params`                        | Generic Engine Scan Params         | CLI `--help` scan; path engine wins over a body field                |
+| GET    | `/api/engines/{engine_id}/build-capabilities`                 | Generic Engine Build Capabilities  | Host CMake/CUDA build capability report                              |
+| GET    | `/api/engines/{engine_id}/versions`                           | Generic Engine List Versions       | Rows for this engine only, same shape as `/api/engine-versions`      |
+| POST   | `/api/engines/{engine_id}/versions/{version_id}/activate`     | Generic Engine Activate Version    | `engine:version` or a bare version owned by the engine               |
+| DELETE | `/api/engines/{engine_id}/versions/{version_id}`              | Generic Engine Delete Version      | `confirm_operation_id`, `confirm_state`, `retire_launch_references`  |
+| POST   | `/api/engines/{engine_id}/versions/{version_id}/sync`         | Generic Engine Sync Version        | Source installs tracking a branch                                    |
+| POST   | `/api/engines/{engine_id}/versions/{version_id}/retry`        | Generic Engine Retry Version       | Failed/cancelled/broken builds                                       |
+| GET    | `/api/engines/{engine_id}/versions/{version_id}/verify`       | Generic Engine Verify Version      | Binary availability probe                                            |
+| PUT    | `/api/engines/{engine_id}/versions/{version_id}/build-config` | Generic Engine Save Version Build Config | Body `{"build_config": {...}}`                                 |
+| GET    | `/api/engines/{engine_id}/audio/contract`                     | Audio Integration Contract          | audio.cpp only; composed contract for the active version             |
+| GET    | `/api/engines/{engine_id}/audio/community-voices`             | Audio Community Voices              | audio.cpp only; library status for the active checkout               |
+| POST   | `/api/engines/{engine_id}/audio/community-voices/install`     | Install Audio Community Voices      | audio.cpp only; installs the pinned/checkout voice set               |
+| DELETE | `/api/engines/{engine_id}/audio/community-voices`             | Remove Audio Community Voices       | audio.cpp only; removes the installed preset library                 |
+
+### engine-versions
+
+Canonical cross-engine version list. Engine-scoped reads and mutations live
+under `/api/engines/{engine_id}/versions...`; this route is the one
+cross-engine read the Engines page needs before partitioning rows client-side,
+and it preserves the legacy llama-named list row bytes while both surfaces
+exist.
+
+| Method | Path                  | Operation            | Notes                                              |
+| ------ | --------------------- | -------------------- | -------------------------------------------------- |
+| GET    | `/api/engine-versions` | Engine Versions List | Every installed engine version, shared row shape   |
+
+### cuda
+
+Host-level NVIDIA CUDA toolkit management (not an engine lifecycle). The
+llama-named legacy paths delegate to the same implementations and disappear
+with that module.
+
+| Method | Path                 | Operation    | Notes                               |
+| ------ | -------------------- | ------------ | ----------------------------------- |
+| GET    | `/api/cuda/status`   | CUDA Status  | Toolkit installation/activation state |
+| POST   | `/api/cuda/install`  | CUDA Install | Start a toolkit install             |
+| GET    | `/api/cuda/logs`     | CUDA Logs    | Installer log tail                  |
+| POST   | `/api/cuda/activate` | CUDA Activate | Bind the active toolkit            |
+| POST   | `/api/cuda/uninstall` | CUDA Uninstall | Remove a toolkit                  |
+| POST   | `/api/cuda/cleanup`  | CUDA Cleanup | Remove stale installers             |
+| POST   | `/api/cuda/cancel`   | CUDA Cancel  | Cancel the running CUDA operation   |
 
 ### gpu
 
@@ -337,45 +373,6 @@ The catalog includes every documented OpenAPI operation. The response column lis
 | DELETE | `/api/inference/keys/{key_id}`        | Remove Inference Key | `key_id` path required | —                         | 204      |
 | PATCH  | `/api/inference/keys/{key_id}`        | Patch Inference Key  | `key_id` path required | object (application/json) | 200: any |
 | POST   | `/api/inference/keys/{key_id}/rotate` | Rotate Inference Key | `key_id` path required | —                         | 200: any |
-
-### llama-versions
-
-| Method | Path                                        | Operation                       | Parameters                                                                                                                                   | Request body              | Success                                          |
-| ------ | ------------------------------------------- | ------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------- | ------------------------------------------------ |
-| GET    | `/api/llama-versions`                       | List Llama Versions             | —                                                                                                                                            | —                         | 200: any                                         |
-| POST   | `/api/llama-versions/build-cancel`          | Build Cancel                    | —                                                                                                                                            | object (application/json) | 200: any                                         |
-| GET    | `/api/llama-versions/build-capabilities`    | Get Build Capabilities Endpoint | —                                                                                                                                            | —                         | 200: any                                         |
-| GET    | `/api/llama-versions/build-options`         | Get Build Options               | `engine` query optional                                                                                                                      | —                         | 200: any                                         |
-| GET    | `/api/llama-versions/build-settings`        | Get Build Settings              | `engine` query optional                                                                                                                      | —                         | 200: any                                         |
-| PUT    | `/api/llama-versions/build-settings`        | Update Build Settings           | `engine` query optional                                                                                                                      | object (application/json) | 200: any                                         |
-| POST   | `/api/llama-versions/build-source`          | Build Source                    | —                                                                                                                                            | object (application/json) | 200: any                                         |
-| GET    | `/api/llama-versions/check-updates`         | Check Updates                   | `source` query optional                                                                                                                      | —                         | 200: [UpdateCheckResponse](#updatecheckresponse) |
-| POST   | `/api/llama-versions/cuda-install`          | Install Cuda                    | —                                                                                                                                            | object (application/json) | 200: any                                         |
-| GET    | `/api/llama-versions/cuda-logs`             | Get Cuda Logs                   | —                                                                                                                                            | —                         | 200: any                                         |
-| GET    | `/api/llama-versions/cuda-status`           | Get Cuda Status                 | —                                                                                                                                            | —                         | 200: any                                         |
-| POST   | `/api/llama-versions/cuda-uninstall`        | Uninstall Cuda                  | —                                                                                                                                            | object (application/json) | 200: any                                         |
-| POST   | `/api/llama-versions/cuda/cancel`           | Cuda Cancel                     | —                                                                                                                                            | object (application/json) | 200: any                                         |
-| POST   | `/api/llama-versions/scan-engine-params`    | Scan Engine Params Route        | —                                                                                                                                            | object (application/json) | 200: any                                         |
-| POST   | `/api/llama-versions/update`                | Update Engine                   | —                                                                                                                                            | object (application/json) | 200: any                                         |
-| GET    | `/api/llama-versions/verify/{version}`      | Verify Version                  | `version` path required                                                                                                                      | —                         | 200: any                                         |
-| POST   | `/api/llama-versions/versions/activate`     | Activate Version Body           | —                                                                                                                                            | object (application/json) | 200: any                                         |
-| PUT    | `/api/llama-versions/versions/build-config` | Update Version Build Config     | —                                                                                                                                            | object (application/json) | 200: any                                         |
-| POST   | `/api/llama-versions/versions/retry`        | Retry Version Body              | —                                                                                                                                            | object (application/json) | 200: any                                         |
-| POST   | `/api/llama-versions/versions/sync`         | Sync Version Body               | —                                                                                                                                            | object (application/json) | 200: any                                         |
-| DELETE | `/api/llama-versions/{version_id}`          | Delete Version                  | `version_id` path required; `confirm_operation_id` query optional; `confirm_state` query optional; `retire_launch_references` query optional | —                         | 200: any                                         |
-
-### lmdeploy
-
-| Method | Path                           | Operation           | Parameters | Request body                      | Success     |
-| ------ | ------------------------------ | ------------------- | ---------- | --------------------------------- | ----------- |
-| GET    | `/api/lmdeploy/build-settings` | Get Build Settings  | —          | —                                 | 200: object |
-| PUT    | `/api/lmdeploy/build-settings` | Save Build Settings | —          | object or null (application/json) | 200: object |
-| POST   | `/api/lmdeploy/cancel`         | Cancel              | —          | object (application/json)         | 200: object |
-| GET    | `/api/lmdeploy/check-updates`  | Check Updates       | —          | —                                 | 200: object |
-| POST   | `/api/lmdeploy/install`        | Install             | —          | object or null (application/json) | 200: object |
-| POST   | `/api/lmdeploy/install-source` | Install Source      | —          | object or null (application/json) | 200: object |
-| POST   | `/api/lmdeploy/remove`         | Remove              | —          | object or null (application/json) | 200: object |
-| GET    | `/api/lmdeploy/status`         | Status              | —          | —                                 | 200: object |
 
 ### metrics
 
@@ -483,27 +480,6 @@ still performs the normal model validation and routing-name collision checks.
 | GET    | `/api/runtime/pending`      | Runtime Pending      | —          | —                                  | 200: any |
 | GET    | `/api/runtime/stale`        | Runtime Stale        | —          | —                                  | 200: any |
 
-### sglang
-
-| Method | Path                              | Operation           | Parameters | Request body                      | Success     |
-| ------ | --------------------------------- | ------------------- | ---------- | --------------------------------- | ----------- |
-| GET    | `/api/sglang-v100/build-settings` | Get Build Settings  | —          | —                                 | 200: object |
-| PUT    | `/api/sglang-v100/build-settings` | Save Build Settings | —          | object or null (application/json) | 200: object |
-| POST   | `/api/sglang-v100/cancel`         | Cancel              | —          | object (application/json)         | 200: object |
-| GET    | `/api/sglang-v100/check-updates`  | Check Updates       | —          | —                                 | 200: object |
-| POST   | `/api/sglang-v100/install`        | Install             | —          | object or null (application/json) | 200: object |
-| POST   | `/api/sglang-v100/install-source` | Install Source      | —          | object or null (application/json) | 200: object |
-| POST   | `/api/sglang-v100/remove`         | Remove              | —          | object or null (application/json) | 200: object |
-| GET    | `/api/sglang-v100/status`         | Status              | —          | —                                 | 200: object |
-| GET    | `/api/sglang/build-settings`      | Get Build Settings  | —          | —                                 | 200: object |
-| PUT    | `/api/sglang/build-settings`      | Save Build Settings | —          | object or null (application/json) | 200: object |
-| POST   | `/api/sglang/cancel`              | Cancel              | —          | object (application/json)         | 200: object |
-| GET    | `/api/sglang/check-updates`       | Check Updates       | —          | —                                 | 200: object |
-| POST   | `/api/sglang/install`             | Install             | —          | object or null (application/json) | 200: object |
-| POST   | `/api/sglang/install-source`      | Install Source      | —          | object or null (application/json) | 200: object |
-| POST   | `/api/sglang/remove`              | Remove              | —          | object or null (application/json) | 200: object |
-| GET    | `/api/sglang/status`              | Status              | —          | —                                 | 200: object |
-
 ### status
 
 | Method | Path                        | Operation              | Parameters | Request body              | Success  |
@@ -533,34 +509,12 @@ or a concurrent cleanup. Response bodies are documented in
 [storage governance](storage-governance.md); the generated OpenAPI document is
 authoritative for field-level schemas.
 
-### unsloth-llama
-
-| Method | Path                               | Operation     | Parameters | Request body                      | Success     |
-| ------ | ---------------------------------- | ------------- | ---------- | --------------------------------- | ----------- |
-| POST   | `/api/unsloth-llama/cancel`        | Cancel        | —          | object (application/json)         | 200: object |
-| GET    | `/api/unsloth-llama/check-updates` | Check Updates | —          | —                                 | 200: object |
-| POST   | `/api/unsloth-llama/install`       | Install       | —          | object or null (application/json) | 200: object |
-
-### vllm
-
-| Method | Path                       | Operation           | Parameters | Request body                      | Success     |
-| ------ | -------------------------- | ------------------- | ---------- | --------------------------------- | ----------- |
-| GET    | `/api/vllm/build-settings` | Get Build Settings  | —          | —                                 | 200: object |
-| PUT    | `/api/vllm/build-settings` | Save Build Settings | —          | object or null (application/json) | 200: object |
-| POST   | `/api/vllm/cancel`         | Cancel              | —          | object (application/json)         | 200: object |
-| GET    | `/api/vllm/check-updates`  | Check Updates       | —          | —                                 | 200: object |
-| POST   | `/api/vllm/install`        | Install             | —          | object or null (application/json) | 200: object |
-| POST   | `/api/vllm/install-source` | Install Source      | —          | object or null (application/json) | 200: object |
-| POST   | `/api/vllm/remove`         | Remove              | —          | object or null (application/json) | 200: object |
-| GET    | `/api/vllm/status`         | Status              | —          | —                                 | 200: object |
-
 ## Operation parameter details
 
 Path, query, header, and cookie fields below use the current OpenAPI definitions. A default is explicit only when the schema declares it. JSON body fields appear in the named schema tables or their route-specific workflow description.
 
 | Operation                                                         | Parameter                  | Location | Type            | Required | Default     | Constraints                     |
 | ----------------------------------------------------------------- | -------------------------- | -------- | --------------- | -------- | ----------- | ------------------------------- |
-| `GET /api/audio-cpp/check-updates`                                | `ref`                      | query    | string or null  | no       | —           | —                               |
 | `GET /api/benchmarks/{model_id}`                                  | `model_id`                 | path     | string          | yes      | —           | —                               |
 | `GET /api/benchmarks/{model_id}`                                  | `limit`                    | query    | integer         | no       | 20          | minimum: 1; maximum: 100        |
 | `GET /api/config-history`                                         | `limit`                    | query    | integer         | no       | 30          | minimum: 1; maximum: 100        |
@@ -569,15 +523,6 @@ Path, query, header, and cookie fields below use the current OpenAPI definitions
 | `DELETE /api/inference/keys/{key_id}`                             | `key_id`                   | path     | string          | yes      | —           | —                               |
 | `PATCH /api/inference/keys/{key_id}`                              | `key_id`                   | path     | string          | yes      | —           | —                               |
 | `POST /api/inference/keys/{key_id}/rotate`                        | `key_id`                   | path     | string          | yes      | —           | —                               |
-| `GET /api/llama-versions/build-options`                           | `engine`                   | query    | string or null  | no       | —           | —                               |
-| `GET /api/llama-versions/build-settings`                          | `engine`                   | query    | string          | no       | "llama_cpp" | —                               |
-| `PUT /api/llama-versions/build-settings`                          | `engine`                   | query    | string          | no       | "llama_cpp" | —                               |
-| `GET /api/llama-versions/check-updates`                           | `source`                   | query    | string or null  | no       | —           | —                               |
-| `GET /api/llama-versions/verify/{version}`                        | `version`                  | path     | string          | yes      | —           | —                               |
-| `DELETE /api/llama-versions/{version_id}`                         | `version_id`               | path     | string          | yes      | —           | —                               |
-| `DELETE /api/llama-versions/{version_id}`                         | `confirm_operation_id`     | query    | string or null  | no       | —           | —                               |
-| `DELETE /api/llama-versions/{version_id}`                         | `confirm_state`            | query    | string or null  | no       | —           | —                               |
-| `DELETE /api/llama-versions/{version_id}`                         | `retire_launch_references` | query    | boolean         | no       | false       | —                               |
 | `POST /api/model-catalog/tasks/{task_id}/cancel`                  | `task_id`                  | path     | string          | yes      | —           | —                               |
 | `DELETE /api/model-config-templates/{template_id}`                | `template_id`              | path     | string          | yes      | —           | —                               |
 | `PUT /api/model-config-templates/{template_id}`                   | `template_id`              | path     | string          | yes      | —           | —                               |

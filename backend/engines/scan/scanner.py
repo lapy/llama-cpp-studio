@@ -681,9 +681,38 @@ def scan_audio_cpp_version(version_row: dict) -> dict:
     if family_contract_tasks:
         capabilities["family_contract_tasks"] = family_contract_tasks
 
-    from backend.engines.audio_cpp.integration import compose_version_contract
+    from backend.engines.audio_cpp.integration import (
+        AudioContractUnavailable,
+        compose_version_contract,
+        fetch_upstream_contract,
+    )
 
-    descriptor = compose_version_contract(capabilities, source_path=source_root)
+    # OpenAPI 3.1 is mandatory: the version's checkout/install must publish a
+    # usable POST /v1/tasks/run. A missing or unusable document fails the scan
+    # explicitly; there is no registry/v0 fallback and no opt-in flag.
+    upstream_document = fetch_upstream_contract(
+        {
+            "source_path": source_root,
+            "server_binary_path": server_path,
+            "install_dir": str(version_row.get("install_dir") or "").strip()
+            or os.path.dirname(server_path),
+        }
+    )
+    try:
+        descriptor = compose_version_contract(
+            capabilities,
+            source_path=source_root,
+            upstream=upstream_document,
+            version=str(version_row.get("version") or ""),
+        )
+    except AudioContractUnavailable as exc:
+        failure = _error_entry(server_path, str(exc))
+        # Clearing both blocks prevents a previous v0 scan's capabilities from
+        # surviving the merge in upsert_version_entry: a version without the
+        # OpenAPI contract has no usable capability/contract claim.
+        failure["capabilities"] = {}
+        failure["contract"] = {}
+        return failure
     capabilities["endpoints"] = sorted(
         {operation["native_path"] for operation in descriptor["operations"]}
     )

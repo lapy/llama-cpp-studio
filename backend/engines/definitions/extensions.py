@@ -34,14 +34,33 @@ def served_surfaces(routes: Iterable[Any]) -> Dict[str, set]:
     return served
 
 
-def assert_extensions_served(engine_id: str, routes: Iterable[Any]) -> None:
-    """Raise when a declared extension is not served by ``routes``."""
+def assert_extensions_served(
+    engine_id: str,
+    routes: Iterable[Any],
+    *,
+    prefixes: Iterable[str] = (),
+) -> None:
+    """Raise when a declared extension is not served by ``routes``.
+
+    ``routes`` are the route objects as declared on their router. ``prefixes``
+    are the extra router-level path prefixes those routes are mounted under
+    (e.g. ``"/{engine_id}/audio"``): a declared ``extension["path"]`` matches a
+    route path as-is, or ``prefix + path``. This lets one engine's declaration
+    span several mounted surfaces (generic lifecycle verbs vs. a typed
+    extension router) while still failing on a drifted declaration.
+    """
     served = served_surfaces(routes)
+    mounts = tuple(str(prefix).rstrip("/") for prefix in prefixes if str(prefix))
     missing = []
     for extension in declared_extensions(engine_id):
         path = str(extension["path"])
         methods = set(extension.get("methods") or ["GET"])
         mounted = served.get(path)
+        if mounted is None:
+            for prefix in mounts:
+                mounted = served.get(f"{prefix}{path}")
+                if mounted is not None:
+                    break
         if mounted is None:
             missing.append(f"{path} (no route)")
         elif not methods <= mounted:

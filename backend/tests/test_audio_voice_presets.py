@@ -13,12 +13,12 @@ from backend.audio.voice_presets import (
 )
 
 
-def test_audio_request_defaults_to_request_params_maps_tts_fields():
+def test_audio_request_defaults_to_request_params_maps_speech_task_fields():
     params = audio_request_defaults_to_request_params(
         {
             "engine": "audio_cpp",
             "task": "vdes",
-            "speech_defaults": {
+            "task_defaults": {
                 "instructions": "warm adult narrator",
                 "temperature": 0.7,
                 "voice": "assistant",
@@ -34,7 +34,7 @@ def test_audio_request_defaults_to_request_params_maps_tts_fields():
     }
 
 
-def test_audio_request_defaults_to_request_params_maps_transcription_fields():
+def test_audio_request_defaults_to_request_params_maps_transcription_task_fields():
     from backend.audio.voice_presets import audio_request_defaults_to_request_params
 
     params = audio_request_defaults_to_request_params(
@@ -42,7 +42,7 @@ def test_audio_request_defaults_to_request_params_maps_transcription_fields():
             "engine": "audio_cpp",
             "task": "asr",
             "family": "qwen3_asr",
-            "transcription_defaults": {
+            "task_defaults": {
                 "language": "en",
                 "stream": True,
                 "prompt": "Transcribe clearly.",
@@ -79,25 +79,13 @@ def test_audio_request_defaults_to_request_params_maps_task_defaults():
     }
 
 
-def test_audio_request_defaults_to_request_params_ignores_non_tts_tasks():
-    assert audio_request_defaults_to_request_params(
-        {
-            "engine": "audio_cpp",
-            "task": "asr",
-            "transcription_defaults": {"language": "en"},
-        }
-    ) == {
-        "language": "en",
-    }
-
-
 def test_audio_request_defaults_to_request_params_ignores_other_engines():
     assert (
         audio_request_defaults_to_request_params(
             {
                 "engine": "llama_cpp",
                 "task": "tts",
-                "speech_defaults": {"instructions": "ignored"},
+                "task_defaults": {"instructions": "ignored"},
             }
         )
         == {}
@@ -227,7 +215,7 @@ def test_audio_request_defaults_to_request_params_for_clon_task():
             "engine": "audio_cpp",
             "task": "clon",
             "family": "chatterbox",
-            "speech_defaults": {"voice": "assistant", "temperature": 0.5},
+            "task_defaults": {"voice": "assistant", "temperature": 0.5},
         }
     )
     assert params == {"voice": "assistant", "temperature": 0.5}
@@ -266,16 +254,18 @@ def test_normalize_default_voice_preset_inline_object(tmp_path):
     assert out["voice_ref"] == str(wav.resolve())
 
 
-def test_speech_defaults_voice_id_maps_to_openai_voice():
+def test_task_defaults_keep_voice_id_without_legacy_voice_mapping():
     params = audio_request_defaults_to_request_params(
         {
             "engine": "audio_cpp",
             "task": "tts",
             "family": "pocket_tts",
-            "speech_defaults": {"voice_id": "alba", "temperature": 0.6},
+            "task_defaults": {"voice_id": "alba", "temperature": 0.6},
         }
     )
-    assert params == {"voice": "alba", "temperature": 0.6}
+    # v1 has no legacy voice_id -> voice rewrite; the generic mapping passes
+    # saved fields through unchanged.
+    assert params == {"voice_id": "alba", "temperature": 0.6}
 
 
 def test_resolve_session_voice_prefers_named_default(tmp_path):
@@ -374,14 +364,14 @@ def test_normalize_speech_defaults_coerces_streaming_fields():
     assert out["voice"] == "alba"
 
 
-def test_speech_stream_defaults_map_to_swap_params():
+def test_stream_task_defaults_map_to_request_params():
     from backend.audio.voice_presets import audio_request_defaults_to_request_params
 
     config = {
         "engine": "audio_cpp",
         "family": "pocket_tts",
         "task": "tts",
-        "speech_defaults": {
+        "task_defaults": {
             "stream": True,
             "stream_format": "sse",
             "voice": "alba",

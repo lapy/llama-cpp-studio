@@ -1,6 +1,8 @@
 /**
  * R95: the build-options catalog fetch dispatches on the engine's DECLARED
- * `buildOptionsPath` instead of engine-id branches in the views.
+ * `buildOptionsPath` instead of engine-id branches in the views. Engines
+ * rendered by the generic panel read the engine-scoped generic catalog; the
+ * declared path stays the fallback for an engine without that surface.
  */
 
 import { describe, it, expect, beforeEach, vi } from 'vitest'
@@ -25,35 +27,27 @@ describe('build-options dispatch', () => {
   })
 
   it('declares a catalog path for the engines that have one', () => {
-    expect(buildOptionsPath('llama_cpp')).toBe('/api/llama-versions/build-options')
-    expect(buildOptionsPath('ik_llama')).toBe('/api/llama-versions/build-options')
-    expect(buildOptionsPath('audio_cpp')).toBe('/api/audio-cpp/build-options')
+    expect(buildOptionsPath('llama_cpp')).toBe('/api/engines/llama_cpp/build-options')
+    expect(buildOptionsPath('ik_llama')).toBe('/api/engines/ik_llama/build-options')
+    expect(buildOptionsPath('audio_cpp')).toBe('/api/engines/audio_cpp/build-options')
     expect(buildOptionsPath('unsloth_llama')).toBeNull()
     expect(buildOptionsPath('not-an-engine')).toBeNull()
   })
 
-  it('fetches from the declared path', async () => {
+  it('fetches the generic catalog for generic-panel engines', async () => {
     const store = useEnginesStore()
-    axios.get.mockResolvedValueOnce({ data: { categories: [] } })
-    await store.fetchBuildOptionsForEngine('audio_cpp')
-    expect(axios.get).toHaveBeenCalledWith('/api/audio-cpp/build-options', {
-      params: { engine: 'audio_cpp' },
-    })
-
-    axios.get.mockResolvedValueOnce({ data: { categories: [] } })
-    await store.fetchBuildOptionsForEngine('ik_llama')
-    expect(axios.get).toHaveBeenCalledWith('/api/llama-versions/build-options', {
-      params: { engine: 'ik_llama' },
-    })
+    for (const engineId of ['llama_cpp', 'ik_llama', 'audio_cpp']) {
+      axios.get.mockResolvedValueOnce({ data: { categories: [] } })
+      await store.fetchBuildOptionsForEngine(engineId)
+      expect(axios.get, engineId).toHaveBeenCalledWith(`/api/engines/${engineId}/build-options`)
+    }
   })
 
-  it('keeps the compat wrapper on the declared path too', async () => {
+  it('routes the audio compat wrapper through the generic catalog too', async () => {
     const store = useEnginesStore()
     axios.get.mockResolvedValueOnce({ data: { categories: ['audio'] } })
     const result = await store.fetchAudioCppBuildOptions()
-    expect(axios.get).toHaveBeenCalledWith('/api/audio-cpp/build-options', {
-      params: { engine: 'audio_cpp' },
-    })
+    expect(axios.get).toHaveBeenCalledWith('/api/engines/audio_cpp/build-options')
     expect(result).toEqual({ categories: ['audio'] })
   })
 })

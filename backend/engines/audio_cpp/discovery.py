@@ -7,9 +7,9 @@ descriptors), the engine's ``model_specs`` contracts, and the version scan's
 stays unclassified — no fuzzy name or layout scoring exists anywhere in
 Studio (audio.cpp#852 supersedes those heuristics).
 
-Request routing knowledge lives in
-:mod:`backend.engines.audio_cpp.integration.contract_registry`; this module
-never encodes endpoints.
+Request routing knowledge lives in the version's v1 OpenAPI-derived contract
+(:mod:`backend.engines.audio_cpp.integration`); this module never encodes
+endpoints and there is no internal operation table.
 """
 
 from __future__ import annotations

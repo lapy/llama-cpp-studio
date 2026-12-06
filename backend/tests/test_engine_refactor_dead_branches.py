@@ -2,22 +2,9 @@
 
 from __future__ import annotations
 
-import ast
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-
-
-def _tree(relative: str) -> ast.Module:
-    return ast.parse((ROOT / relative).read_text(encoding="utf-8"))
-
-
-def _class_methods(node: ast.ClassDef) -> set[str]:
-    return {
-        child.name
-        for child in node.body
-        if isinstance(child, (ast.FunctionDef, ast.AsyncFunctionDef))
-    }
 
 
 def test_no_runtime_branch_reads_the_exporter_tier():
@@ -48,22 +35,29 @@ def test_venv_engine_modules_and_installer_map_are_gone():
     assert not hasattr(adapters, "_NATIVE_HOSTS")
 
 
-def test_compatibility_route_modules_are_thin_delegates():
+def test_compatibility_route_modules_are_gone():
+    """Every converted engine is generic-only: its legacy prefix module is deleted.
+
+    The generic ``/api/engines/{engine_id}`` lifecycle router is the only
+    per-engine lifecycle surface (Unsloth's release verbs come from its declared
+    ``release_assets`` host); the definition-derived compatibility factory has
+    no remaining caller in the route tree.
+    """
     for relative in (
         "backend/routes/lmdeploy_versions.py",
         "backend/routes/vllm_versions.py",
         "backend/routes/onecat_vllm_versions.py",
         "backend/routes/sglang_versions.py",
+        "backend/routes/unsloth_llama_versions.py",
     ):
-        tree = _tree(relative)
-        assert not [
-            node
-            for node in ast.walk(tree)
-            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
-        ], relative
-        source = (ROOT / relative).read_text(encoding="utf-8")
-        assert "python_engine_router" not in source, relative
-        assert "definition_compat_router" in source, relative
+        assert not (ROOT / relative).exists(), relative
+
+    routes = ROOT / "backend/routes"
+    for path in sorted(routes.glob("*.py")):
+        if path.name == "engine_versions.py":  # defines the factory
+            continue
+        source = path.read_text(encoding="utf-8")
+        assert "definition_compat_router" not in source, path.name
 
 
 def test_legacy_scan_adapters_are_gone():

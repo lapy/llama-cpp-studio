@@ -18,7 +18,7 @@ from backend.engines.registry import (
     EngineSpec,
     engine_ids_with_install_kind,
 )
-from backend.routes.llama_versions import _cmake_build_engines
+from backend.engines.llama_cpp.build_service import _cmake_build_engines
 
 VENV_ENGINES = {
     "lmdeploy",
@@ -92,6 +92,8 @@ def test_no_family_tuples_remain_in_shared_code():
 
     root = pathlib.Path(__file__).resolve().parents[2]
     lifecycle_source = (root / "backend/engines/lifecycle.py").read_text(encoding="utf-8")
-    routes_source = (root / "backend/routes/llama_versions.py").read_text(encoding="utf-8")
+    routes_source = (root / "backend/engines/llama_cpp/build_service.py").read_text(
+        encoding="utf-8"
+    )
     assert "_PYTHON_VENV_ENGINES" not in lifecycle_source
     assert "_CMAKE_BUILD_ENGINES" not in routes_source

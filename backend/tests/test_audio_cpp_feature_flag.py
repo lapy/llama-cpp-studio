@@ -4,7 +4,7 @@ import pytest
 from fastapi import HTTPException
 
 from backend.feature_flags import audio_cpp_enabled
-from backend.routes.audio_cpp_versions import _require_audio_cpp_enabled
+from backend.engines.audio_cpp.service import _require_audio_cpp_enabled
 
 
 @pytest.mark.parametrize(

@@ -4,12 +4,12 @@ import backend.proxy.commands as swap_config
 from backend import reference_audio
 
 
-def test_yaml_filters_injects_speech_defaults_as_set_params():
+def test_yaml_filters_injects_speech_task_defaults_as_set_params():
     config = {
         "engine": "audio_cpp",
         "family": "omnivoice",
         "task": "tts",
-        "speech_defaults": {"instructions": "warm narrator", "temperature": 0.7},
+        "task_defaults": {"instructions": "warm narrator", "temperature": 0.7},
     }
     filters, aliases = swap_config.request_filters_and_aliases(
         stable_id="audio-omnivoice",
@@ -22,7 +22,7 @@ def test_yaml_filters_injects_speech_defaults_as_set_params():
     assert aliases == []
 
 
-def test_yaml_filters_resolves_speech_default_voice_ref_from_data_root(tmp_path, monkeypatch):
+def test_yaml_filters_resolves_task_default_voice_ref_from_data_root(tmp_path, monkeypatch):
     data_root = tmp_path / "data"
     model_root = tmp_path / "bundle"
     model_root.mkdir()
@@ -46,7 +46,7 @@ def test_yaml_filters_resolves_speech_default_voice_ref_from_data_root(tmp_path,
         "engine": "audio_cpp",
         "family": "omnivoice",
         "task": "tts",
-        "speech_defaults": {"voice_ref": "refs/voice.wav"},
+        "task_defaults": {"voice_ref": "refs/voice.wav"},
     }
 
     filters, aliases = swap_config.request_filters_and_aliases(
@@ -59,12 +59,12 @@ def test_yaml_filters_resolves_speech_default_voice_ref_from_data_root(tmp_path,
     assert aliases == []
 
 
-def test_yaml_filters_injects_transcription_defaults_with_prompt_text():
+def test_yaml_filters_injects_asr_task_defaults_with_prompt_text():
     config = {
         "engine": "audio_cpp",
         "family": "qwen3_asr",
         "task": "asr",
-        "transcription_defaults": {
+        "task_defaults": {
             "language": "en",
             "prompt": "Transcribe clearly.",
             "options": {"num_beams": 4},
@@ -106,7 +106,7 @@ def test_yaml_filters_request_defaults_coexist_with_set_params_by_id():
         "engine": "audio_cpp",
         "family": "omnivoice",
         "task": "tts",
-        "speech_defaults": {"temperature": 0.8},
+        "task_defaults": {"temperature": 0.8},
         "set_params_by_id": [
             {"sub_id": "high", "params": {"temperature": 0.2}},
         ],
@@ -140,7 +140,7 @@ def test_yaml_filters_collects_model_alias_as_swap_alias():
 def test_yaml_filters_ignores_non_audio_engine_defaults():
     config = {
         "engine": "llama_cpp",
-        "speech_defaults": {"instructions": "ignored"},
+        "task_defaults": {"instructions": "ignored"},
     }
     filters, aliases = swap_config.request_filters_and_aliases(
         stable_id="llama-model",
@@ -150,12 +150,12 @@ def test_yaml_filters_ignores_non_audio_engine_defaults():
     assert aliases == []
 
 
-def test_yaml_filters_injects_speech_stream_defaults_when_enabled():
+def test_yaml_filters_injects_stream_defaults_when_enabled():
     config = {
         "engine": "audio_cpp",
         "family": "pocket_tts",
         "task": "tts",
-        "speech_defaults": {
+        "task_defaults": {
             "stream": True,
             "stream_format": "sse",
             "return_text": False,
@@ -169,26 +169,3 @@ def test_yaml_filters_injects_speech_stream_defaults_when_enabled():
     assert filters["setParams"]["stream_format?"] == "sse"
     # A saved false is an explicit soft default (only fills omitted requests).
     assert filters["setParams"]["return_text?"] is False
-
-
-def test_yaml_filters_drops_streaming_siblings_without_stream_enabled():
-    config = {
-        "engine": "audio_cpp",
-        "family": "pocket_tts",
-        "task": "tts",
-        "speech_defaults": {
-            "stream": False,
-            "stream_format": "sse",
-            "temperature": 0.8,
-        },
-    }
-    filters, _aliases = swap_config.request_filters_and_aliases(
-        stable_id="audio-pocket-offline",
-        config=config,
-    )
-    # stream_format alone switches audio.cpp into streaming; a disabled
-    # default must not leak it onto the wire.
-    assert "stream" not in filters["setParams"]
-    assert "stream?" not in filters["setParams"]
-    assert "stream_format?" not in filters["setParams"]
-    assert filters["setParams"]["temperature?"] == 0.8

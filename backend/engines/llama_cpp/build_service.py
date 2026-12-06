@@ -247,7 +247,7 @@ def _list_llama_versions_payload():
             )
     active_audio = store.get_active_engine_version("audio_cpp")
     active_audio_version = active_audio.get("version") if active_audio else None
-    from backend.routes.audio_cpp_versions import audio_version_list_row
+    from backend.engines.audio_cpp.service import audio_version_list_row
 
     for v in store.get_engine_versions("audio_cpp"):
         result.append(audio_version_list_row("audio_cpp", v, active_audio_version))
@@ -819,7 +819,7 @@ async def sync_version_body(payload: dict = Body(...)):
 
     if engine == "audio_cpp":
         from backend.engines.audio_cpp.manager import get_audio_cpp_manager
-        from backend.routes.audio_cpp_versions import schedule_audio_cpp_sync
+        from backend.engines.audio_cpp.service import schedule_audio_cpp_sync
 
         manager = get_audio_cpp_manager()
         raw_config = (version_entry or {}).get("build_config")
@@ -1564,7 +1564,7 @@ async def retry_version_body(payload: dict = Body(...)):
         )
 
     if engine == "audio_cpp":
-        from backend.routes.audio_cpp_versions import schedule_audio_cpp_retry
+        from backend.engines.audio_cpp.service import schedule_audio_cpp_retry
 
         bind_action_confirmation(payload)
         return await schedule_audio_cpp_retry(version_entry)

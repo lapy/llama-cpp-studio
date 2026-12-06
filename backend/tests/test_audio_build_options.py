@@ -142,7 +142,7 @@ def test_defaults_cover_catalog():
 
 
 def test_build_options_api(client):
-    r = client.get("/api/audio-cpp/build-options")
+    r = client.get("/api/engines/audio_cpp/build-options")
     # Feature flag may 404 in some envs; accept catalog or gated 404
     if r.status_code == 404:
         return

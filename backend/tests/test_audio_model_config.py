@@ -401,7 +401,7 @@ def test_accepts_pocket_tts_with_default_voice_id(tmp_path, monkeypatch):
     assert result["errors"] == []
 
 
-def test_accepts_valid_speech_and_transcription_defaults(tmp_path, monkeypatch):
+def test_accepts_valid_task_and_transcription_defaults(tmp_path, monkeypatch):
     model_root = tmp_path / "model"
     model_root.mkdir()
     (model_root / "config.json").write_text("{}", encoding="utf-8")
@@ -424,7 +424,7 @@ def test_accepts_valid_speech_and_transcription_defaults(tmp_path, monkeypatch):
         _Store(active),
         _model(model_root),
         _config(
-            speech_defaults={
+            task_defaults={
                 "voice": "assistant",
                 "voice_ref": "refs/voice.wav",
                 "temperature": 0.7,
@@ -492,7 +492,7 @@ def test_accepts_transcription_defaults_for_asr_task(tmp_path, monkeypatch):
             family="nemotron_asr",
             task="asr",
             mode="offline",
-            transcription_defaults={"language": "en"},
+            task_defaults={"language": "en"},
         ),
     )
     assert result["errors"] == []
@@ -734,7 +734,7 @@ def test_accepts_instructions_without_a_family_vocabulary(tmp_path, monkeypatch)
         _model(model_root),
         _config(
             family="omnivoice",
-            speech_defaults={
+            task_defaults={
                 "instructions": "female, calm, kind, motherly tone",
             },
         ),
@@ -778,7 +778,7 @@ def test_rejects_speech_defaults_on_vevo2_tts_task(tmp_path, monkeypatch):
         )
 
 
-def test_rejects_voxcpm2_instructions_in_speech_defaults(tmp_path, monkeypatch):
+def test_rejects_voxcpm2_instructions_in_task_defaults(tmp_path, monkeypatch):
     model_root = tmp_path / "model"
     model_root.mkdir()
     (model_root / "config.json").write_text("{}", encoding="utf-8")
@@ -802,7 +802,7 @@ def test_rejects_voxcpm2_instructions_in_speech_defaults(tmp_path, monkeypatch):
             _model(model_root),
             _config(
                 family="voxcpm2",
-                speech_defaults={"instructions": "calm narrator"},
+                task_defaults={"instructions": "calm narrator"},
             ),
         )
 

@@ -1,10 +1,10 @@
 """Integration tests: every task-start surface returns a real ProgressManager task_id.
 
 Surfaces covered:
-  Syncs:      POST /api/llama-versions/versions/sync (llama.cpp, lmdeploy, 1cat-vllm)
-  Installs:   POST /api/lmdeploy/install, /install-source, /remove
-              POST /api/1cat-vllm/install, /install-source, /remove
-              POST /api/llama-versions/cuda-install, /cuda-uninstall
+  Syncs:      POST /api/engines/{engine}/versions/{version}/sync
+  Installs:   POST /api/engines/lmdeploy/install, /install-source, /remove
+              POST /api/engines/1cat_vllm/install, /install-source, /remove
+              POST /api/cuda/install, /api/cuda/uninstall
   Downloads:  POST /api/models/download (gguf, safetensors)
               POST /api/models/safetensors/download-bundle
               POST /api/models/gguf/download-bundle
@@ -203,7 +203,7 @@ def _prevent_background_task(manager):
 
 def _patch_cuda_installer(monkeypatch, tmp_path, manager):
     import backend.cuda_installer as cuda_mod
-    from backend.routes import llama_versions as llama_routes
+    from backend.engines.llama_cpp import build_service as llama_routes
 
     monkeypatch.setattr(cuda_mod, "get_cuda_installer", lambda: manager)
     monkeypatch.setattr(llama_routes, "get_cuda_installer", lambda: manager)
@@ -258,14 +258,13 @@ def test_sync_llama_branch_returns_registered_task_id(client, monkeypatch, tmp_p
         },
     )
 
-    from backend.routes import llama_versions as llama_routes
+    from backend.engines.llama_cpp import build_service as llama_routes
 
     monkeypatch.setattr(llama_routes.asyncio, "create_task", lambda coro: coro.close())
     monkeypatch.setattr(llama_routes.time, "time", lambda: 1_700_000_000)
 
     r = client.post(
-        "/api/llama-versions/versions/sync",
-        json={"version_id": "llama_cpp:source-main"},
+        "/api/engines/llama_cpp/versions/source-main/sync",
     )
     assert r.status_code == 200
     task_id = _assert_started_task(r.json(), task_type="sync_source")
@@ -279,14 +278,14 @@ def test_sync_llama_branch_returns_registered_task_id(client, monkeypatch, tmp_p
             "lmdeploy",
             "lmdeploy:source-main",
             "lmdeploy",
-            "lmdeploy_versions",
+            "engine_lifecycle",
             "get_lmdeploy_manager",
         ),
         (
             "1cat_vllm",
             "1cat_vllm:source-main",
             "onecat_vllm",
-            "onecat_vllm_versions",
+            "engine_lifecycle",
             "get_onecat_vllm_manager",
         ),
     ],
@@ -339,8 +338,7 @@ def test_sync_engine_branch_returns_registered_task_id(
     monkeypatch.setattr(adapters, "get_engine_installer", lambda _engine: manager)
 
     r = client.post(
-        "/api/llama-versions/versions/sync",
-        json={"version_id": version_id},
+        f"/api/engines/{engine}/versions/{version_id}/sync",
     )
     assert r.status_code == 200
     task_id = _assert_started_task(r.json(), task_type="sync_source", manager=manager_name)
@@ -353,8 +351,9 @@ def test_sync_engine_branch_returns_registered_task_id(
 def _stub_route_installer(monkeypatch, engine_id, route_module, manager):
     """Point an engine's HTTP surface at a test manager.
 
-    Every converted engine's compatibility prefix delegates to the shared
-    lifecycle record; inject the stub at that one seam.
+    Every converted engine's install/remove verbs are served by the generic
+    ``/api/engines/{engine_id}`` lifecycle router, which resolves the shared
+    ``EngineLifecycle`` record per request; inject the stub at that one seam.
     """
     from dataclasses import replace
 
@@ -368,8 +367,8 @@ def _stub_route_installer(monkeypatch, engine_id, route_module, manager):
 @pytest.mark.parametrize(
     "route,manager_name,manager_cls",
     [
-        ("/api/lmdeploy/install", "lmdeploy", LMDeployManager),
-        ("/api/1cat-vllm/install", "onecat_vllm", OneCatVllmManager),
+        ("/api/engines/lmdeploy/install", "lmdeploy", LMDeployManager),
+        ("/api/engines/1cat_vllm/install", "onecat_vllm", OneCatVllmManager),
     ],
 )
 def test_install_release_api_returns_real_task_id(
@@ -385,7 +384,7 @@ def test_install_release_api_returns_real_task_id(
     _stub_route_installer(
         monkeypatch,
         manager_name,
-        "lmdeploy_versions" if manager_name == "lmdeploy" else "onecat_vllm_versions",
+        "engine_lifecycle",
         manager,
     )
 
@@ -398,8 +397,8 @@ def test_install_release_api_returns_real_task_id(
 @pytest.mark.parametrize(
     "route,manager_name,manager_cls",
     [
-        ("/api/lmdeploy/install-source", "lmdeploy", LMDeployManager),
-        ("/api/1cat-vllm/install-source", "onecat_vllm", OneCatVllmManager),
+        ("/api/engines/lmdeploy/install-source", "lmdeploy", LMDeployManager),
+        ("/api/engines/1cat_vllm/install-source", "onecat_vllm", OneCatVllmManager),
     ],
 )
 def test_install_from_source_api_returns_real_task_id(
@@ -415,7 +414,7 @@ def test_install_from_source_api_returns_real_task_id(
     _stub_route_installer(
         monkeypatch,
         manager_name,
-        "lmdeploy_versions" if manager_name == "lmdeploy" else "onecat_vllm_versions",
+        "engine_lifecycle",
         manager,
     )
 
@@ -428,8 +427,8 @@ def test_install_from_source_api_returns_real_task_id(
 @pytest.mark.parametrize(
     "route,manager_name,manager_cls",
     [
-        ("/api/lmdeploy/remove", "lmdeploy", LMDeployManager),
-        ("/api/1cat-vllm/remove", "onecat_vllm", OneCatVllmManager),
+        ("/api/engines/lmdeploy/remove", "lmdeploy", LMDeployManager),
+        ("/api/engines/1cat_vllm/remove", "onecat_vllm", OneCatVllmManager),
     ],
 )
 def test_remove_api_returns_real_task_id(
@@ -445,7 +444,7 @@ def test_remove_api_returns_real_task_id(
     _stub_route_installer(
         monkeypatch,
         manager_name,
-        "lmdeploy_versions" if manager_name == "lmdeploy" else "onecat_vllm_versions",
+        "engine_lifecycle",
         manager,
     )
 
@@ -572,7 +571,7 @@ def test_cuda_install_api_returns_real_task_id(client, monkeypatch, tmp_path):
     _patch_cuda_installer(monkeypatch, tmp_path, manager)
 
     r = client.post(
-        "/api/llama-versions/cuda-install",
+        "/api/cuda/install",
         json={"version": "12.6", "install_cudnn": False, "install_tensorrt": False},
     )
     assert r.status_code == 200
@@ -597,7 +596,7 @@ def test_cuda_uninstall_api_returns_real_task_id(client, monkeypatch, tmp_path):
     }
     _patch_cuda_installer(monkeypatch, tmp_path, manager)
 
-    r = client.post("/api/llama-versions/cuda-uninstall", json={"version": "12.6"})
+    r = client.post("/api/cuda/uninstall", json={"version": "12.6"})
     assert r.status_code == 200
     task_id = _assert_started_task(r.json(), task_type="uninstall", manager="cuda")
     _release_task(task_id)

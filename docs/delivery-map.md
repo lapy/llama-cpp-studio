@@ -86,16 +86,60 @@ documents remain as historical evidence, not as the statement of what ships.
   is not created for old installs. A hand-written pre-refactor configuration is
   driven through list/status/activation/launch/remove in
   [`test_pre_refactor_installation_smoke.py`](../backend/tests/test_pre_refactor_installation_smoke.py).
-- **Legacy URLs stay.** LMDeploy, vLLM, SGLang, SGLang V100 and 1Cat prefixes
-  are thin `definition_compat_router` delegates, e.g.
-  [`lmdeploy_versions.py`](../backend/routes/lmdeploy_versions.py). The generic
-  router is byte-equal to them by construction and by test.
+- **Per-engine legacy URLs are gone; the llama-named mount is gone too.**
+  Every engine's lifecycle is served by `/api/engines/{engine_id}/...`, the
+  compatibility-route inventory is empty, and `/api/llama-versions` is
+  unmounted (404; absent from OpenAPI). The module remains only as an internal
+  library for the canonical version store, native build host and CUDA routes;
+  extracting those implementations and deleting the file is the remaining
+  backend cleanup.
 - **Native GGUF argv is characterised, not rewritten.** The shared family
   compiler is pinned against the pre-refactor composer in
   [`test_gguf_launch_characterization.py`](../backend/tests/test_gguf_launch_characterization.py).
-- **Audio endpoints keep their paths and payloads.** The declared extension
-  surface is still mounted under `/api/audio-cpp`; the audio contract tests are
-  [`test_audio_protocol_contract.py`](../backend/tests/test_audio_protocol_contract.py)
+- **Generic engine capabilities are complete for the current engine set.**
+  `/api/engines/{engine_id}` covers status, check-updates, install/source,
+  remove, cancel, build settings/options, scan, build capabilities, settings
+  schema, installer logs and all version actions. Descriptors advertise exactly
+  the served verbs plus `logs`/`build_options`/`version_actions`, and the one
+  generic card/dialog renders every engine. Remaining: ModelConfig/Audio panel
+  consolidation and deleting the two implementation libraries.
+
+- **The legacy implementation libraries are gone.** `routes/llama_versions.py`
+  and `routes/audio_cpp_versions.py` were moved verbatim into
+  `engines/llama_cpp/build_service.py` and `engines/audio_cpp/service.py`, then
+  deleted with no aliases. `backend/routes/` is engine-neutral (8 remaining
+  literal sites, down from 77); native lifecycle registration, audio context
+  and extensions, canonical versions and CUDA all still run through the same
+  behavior.
+
+- **audio.cpp's OpenAPI contract is the dynamic operation source.**
+  OpenAPI 3.1 is always read from `app/server/server_contract.json`,
+  `GET /openapi.json` (when a base URL is supplied), or the prebuilt tag's
+  sidecar fetched best-effort at install. Versions with a usable
+  `POST /v1/tasks/run` emit `audio-cpp.studio-contract/v1`: the operation table,
+  IDs, paths, transport, request/response/SSE schemas and envelope fields come
+  from upstream, all `/v1` operations are proxy-served by prefix, and tasks
+  execute through the generic endpoint using upstream model metadata. There is
+  no v0 registry fallback or custom #852/CLI compatibility: versions without a
+  usable OpenAPI document fail with an explicit unsupported error. `/health`
+  build identity and `/v1/models?include_params=true` are available to
+  integration code.
+
+- **The generic engine UI is refined and audited.** One card/dialog structure,
+  header = reload, install/manage actions in one install section (build options,
+  settings, log, scan), grouped settings from the server schema, installer-log
+  viewer, nested-dialog focus return, and automated WCAG scans of the engine,
+  settings, log and build-options dialogs in both themes. Remaining: final
+  manual keyboard/screen-reader pass and ModelConfig/Audio panel closeout.
+
+- **Audio is fully generic; its old prefix is gone.**
+  audio.cpp has a flag-gated generic lifecycle record that delegates to the
+  existing implementation for install/manage, and the Engines page renders it
+  through the same generic card/dialog as every other engine. Contract and
+  community voices are engine-scoped extensions under
+  `/api/engines/{id}/audio/...`; every `/api/audio-cpp` path is retired. The
+  audio module remains only as the internal implementation library; its tests
+  are [`test_audio_protocol_contract.py`](../backend/tests/test_audio_protocol_contract.py)
   and [`test_audio_cpp_versions_api.py`](../backend/tests/test_audio_cpp_versions_api.py).
 - **Installer imports keep working.** `LMDeployInstaller`, `OneCatVllmInstaller`
   and `SglangManager` remain as constructor-only compatibility facades; the

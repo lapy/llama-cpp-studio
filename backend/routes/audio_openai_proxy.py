@@ -12,8 +12,8 @@ inference-origin dataplane reads the whole request body before forwarding
 (``backend/proxy/studio/dataplane.py``: ``StudioDataPlane._handle`` ->
 ``_read_body`` at L641, then ``StudioDataPlane._proxy`` ->
 ``build_request(..., content=body)`` at L1569), while the engine's live
-handlers require a chunked body. Fixing that belongs in the dataplane; the
-contract registry marks both operations ``served=False`` until it does.
+handlers require a chunked body. Fixing that belongs in the dataplane; the v1
+descriptor has no separate Studio surface for the live transport variants.
 """
 
 from __future__ import annotations
@@ -42,10 +42,9 @@ from backend.audio.format_convert import (
     normalize_speech_response_format,
 )
 from backend.proxy.client import get_proxy_port
-from backend.engines.audio_cpp.integration import (
+from backend.engines.audio_cpp.integration.constants import (
     NATIVE_AUDIO_BASE,
     TASKS_RUN_ALIAS,
-    operation_by_id,
 )
 from backend.logging_config import get_logger
 
@@ -88,17 +87,9 @@ def _upstream_base() -> str:
     return f"http://127.0.0.1:{_get_proxy_port()}"
 
 
-def _native_operation(operation_id: str):
-    """Contract operation for an id (registry is declarative; None = coding error)."""
-    operation = operation_by_id(operation_id)
-    if operation is None:  # pragma: no cover
-        raise HTTPException(500, f"Unknown audio.cpp operation {operation_id!r}")
-    return operation
-
-
-def _native_path(operation_id: str) -> str:
-    """Native engine path for an operation id, resolved from the contract registry."""
-    return _native_operation(operation_id).native_path
+def _native_audio_path(rest: str) -> str:
+    """Native path of a dedicated ``/v1/audio`` shim route."""
+    return f"{NATIVE_AUDIO_BASE}/{rest}"
 
 
 def _filter_headers(
@@ -261,14 +252,14 @@ def _query_without_model(request: Request) -> str:
     return urlencode([(key, value) for key, value in pairs if key.lower() != "model"])
 
 
-async def _json_upstream_target(request: Request, operation_id: str):
+async def _json_upstream_target(request: Request, native_path: str):
     """Read a bounded JSON body, resolve its ``model``, rewrite it natively."""
     body = await _read_body(request)
     payload = _json_object(body, message="Expected a JSON audio task request")
     model = payload.get("model")
     if not isinstance(model, str) or not model.strip():
         raise HTTPException(400, "A model field is required")
-    target = await _resolve_target(model, _native_path(operation_id))
+    target = await _resolve_target(model, native_path)
     payload["model"] = target.model
     return target, json.dumps(payload).encode("utf-8")
 
@@ -373,17 +364,19 @@ async def _audio_upload(
 
 @router.post("/transcriptions")
 async def proxy_transcriptions(request: Request):
-    return await _audio_upload(request, _native_path("transcriptions"))
+    return await _audio_upload(request, _native_audio_path("transcriptions"))
 
 
 @router.post("/transcriptions/details")
 async def proxy_transcription_details(request: Request):
-    return await _audio_upload(request, _native_path("transcriptions_details"), generic_route=True)
+    return await _audio_upload(
+        request, _native_audio_path("transcriptions/details"), generic_route=True
+    )
 
 
 @router.post("/alignments")
 async def proxy_alignments(request: Request):
-    return await _audio_upload(request, _native_path("alignments"), generic_route=True)
+    return await _audio_upload(request, _native_audio_path("alignments"), generic_route=True)
 
 
 def _speech_format_from_body(body: bytes) -> str:
@@ -412,7 +405,7 @@ async def proxy_speech(request: Request):
     response_format = _speech_format_from_body(body)
     client, upstream = await _open_upstream(
         request,
-        _native_path("speech"),
+        _native_audio_path("speech"),
         headers=_filter_headers(request.headers.items()),
         content=body,
     )
@@ -460,7 +453,7 @@ async def proxy_batch_transcriptions(request: Request):
     """Native multi-file batch. Studio proxy has no route, so use /upstream."""
     return await _audio_upload(
         request,
-        _native_path("batch_transcriptions"),
+        "/v1/batches/transcriptions",
         generic_route=True,
         max_files=MAX_BATCH_FILES,
     )
@@ -480,7 +473,7 @@ async def proxy_tasks_stream(request: Request):
     native id and the upstream response is streamed unbuffered, so
     ``stream_format: "sse"`` reaches the client event by event.
     """
-    target, body = await _json_upstream_target(request, "tasks_stream")
+    target, body = await _json_upstream_target(request, "/v1/tasks/stream")
     return await _passthrough(request, target.path, body=body, sse=True)
 
 
@@ -491,7 +484,7 @@ async def proxy_tasks_batch(request: Request):
     ``requests`` is forwarded untouched; the engine owns its shape and answers
     with SSE, so the response is streamed unbuffered with SSE headers.
     """
-    target, body = await _json_upstream_target(request, "tasks_batch")
+    target, body = await _json_upstream_target(request, "/v1/tasks/batch")
     return await _passthrough(request, target.path, body=body, sse=True)
 
 
@@ -515,12 +508,12 @@ async def proxy_tasks_unload_models(request: Request):
     for item in raw_ids:
         if not isinstance(item, str) or not item.strip():
             raise HTTPException(400, "each element of 'model_ids' must be a non-empty string")
-        target = await _resolve_target(item, _native_path("tasks_unload_models"))
+        target = await _resolve_target(item, "/v1/tasks/unload_models")
         pinned = pinned or target
         stable_ids.append(target.model)
     pin = str(request.query_params.get("model") or "").strip()
     if pin:
-        pinned = await _resolve_target(pin, _native_path("tasks_unload_models"))
+        pinned = await _resolve_target(pin, "/v1/tasks/unload_models")
     if pinned is None:
         raise HTTPException(400, "model_ids must name at least one audio model, or pass ?model=")
     payload["model_ids"] = stable_ids
@@ -550,7 +543,7 @@ async def proxy_tasks_unload_all_models(request: Request):
     # Upstream ignores a body here; forward whatever the client sent under the
     # same bounded read as every other audio transport.
     body = await _read_body(request)
-    target = await _resolve_target(pin, _native_path("tasks_unload_all_models"))
+    target = await _resolve_target(pin, "/v1/tasks/unload_all_models")
     return await _passthrough(
         request,
         target.path,
@@ -564,7 +557,7 @@ async def proxy_audio_passthrough(request: Request, rest: str = ""):
     # the proxy dataplane buffers the request body before forwarding
     # (backend/proxy/studio/dataplane.py: _read_body at L641, content=body at
     # L1569), so the engine never sees the chunked PCM its live handlers
-    # require. The registry keeps speech_live/transcriptions_live served=False.
+    # require. The v1 descriptor defines no separate Studio surface for them.
     return await _passthrough(request, f"{NATIVE_AUDIO_BASE}/{rest}" if rest else NATIVE_AUDIO_BASE)
 
 

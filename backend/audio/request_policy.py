@@ -1,11 +1,13 @@
 """Engine-observed request policy for audio.cpp models.
 
 Endpoint and defaults-key resolution is a contract lookup
-(:mod:`backend.engines.audio_cpp.integration`): inspect
-``preferred_api_endpoint`` first, then the family's advertised
-``api_endpoints`` from ``--list-loaders --json``, then the model spec, then the
-registry's deterministic task table. There is no task-set arbitration tree and
-no option-name heuristics — an unreported field stays ``none`` / ``unreported``.
+(:mod:`backend.engines.audio_cpp.integration`): a version descriptor composed
+from an upstream OpenAPI document with generic execution routes every task
+through ``tasks_run`` first; otherwise inspect ``preferred_api_endpoint`` wins,
+then the family's advertised ``api_endpoints`` from ``--list-loaders --json``,
+then the model spec, then the registry's deterministic task table. There is no
+task-set arbitration tree and no option-name heuristics — an unreported field
+stays ``none`` / ``unreported``.
 """
 
 from __future__ import annotations
@@ -133,6 +135,7 @@ def build_request_policy(
         "api_endpoint": composed["api_endpoint"],
         "studio_path": composed["studio_path"],
         "operation_id": composed["operation_id"],
+        "body_shape": composed["body_shape"],
         "upstream_only": composed["upstream_only"],
         "encodings": composed["encodings"],
         "responses": composed["responses"],

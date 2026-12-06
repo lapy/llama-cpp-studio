@@ -1,6 +1,6 @@
 """A version installed for a YAML/definition-registered engine must be listed.
 
-The frontend builds its per-engine cards from `/api/llama-versions`; before
+The frontend builds its per-engine cards from `/api/engine-versions`; before
 this, the endpoint enumerated only the original hardcoded engines, so a
 successful YAML-engine install produced no card entry at all.
 """
@@ -27,7 +27,7 @@ def test_definition_registered_engine_versions_are_listed(client, _yaml_engine_s
     """
     from types import SimpleNamespace
 
-    import backend.routes.llama_versions as route
+    import backend.engines.llama_cpp.build_service as route
 
     class _Definition:
         repository_source = "Yaml Test"
@@ -51,7 +51,7 @@ def test_definition_registered_engine_versions_are_listed(client, _yaml_engine_s
         },
     )
 
-    response = client.get("/api/llama-versions")
+    response = client.get("/api/engine-versions")
 
     assert response.status_code == 200
     ids = {row.get("id") for row in response.json()}

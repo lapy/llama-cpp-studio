@@ -372,8 +372,12 @@ def test_unsloth_routes_and_status(client, monkeypatch, tmp_path):
 
 
 def test_unsloth_check_updates_uses_mix_freshness(client, monkeypatch, tmp_path):
+    from dataclasses import replace
+
     from backend import data_store
-    import backend.routes.unsloth_llama_versions as uv
+    from backend.engines.definitions.loader import load_default_engine_definitions
+    from backend.engines.python import release_host
+    from backend.routes import engine_versions
 
     store = data_store.DataStore(config_dir=str(tmp_path / "config"))
     monkeypatch.setattr(data_store, "_store", store)
@@ -391,8 +395,19 @@ def test_unsloth_check_updates_uses_mix_freshness(client, monkeypatch, tmp_path)
         async def latest_published_tag(self):
             return "b11160"
 
-    monkeypatch.setattr(uv, "get_release_installer", lambda *_: StubManager())
-    response = client.get("/api/unsloth-llama/check-updates")
+    # The generic record is built at import; rebuild its verbs through the
+    # release host's factory so the stub is the installer it resolves.
+    monkeypatch.setattr(release_host, "get_release_installer", lambda *_: StubManager())
+    definition = load_default_engine_definitions().definitions["unsloth_llama"]
+    monkeypatch.setitem(
+        engine_versions.LIFECYCLE,
+        "unsloth_llama",
+        replace(
+            engine_versions.LIFECYCLE["unsloth_llama"],
+            verbs=release_host.release_assets_lifecycle_verbs(definition),
+        ),
+    )
+    response = client.get("/api/engines/unsloth_llama/check-updates")
     assert response.status_code == 200
     body = response.json()
     assert body["latest_version"] == "b11160"

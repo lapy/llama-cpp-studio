@@ -32,7 +32,7 @@ from backend.audio.voice_presets import (
     seed_session_voice_from_ids,
 )
 from backend.engines.params import get_version_entry, param_index_from_entry
-from backend.engines.audio_cpp.integration import STUDIO_OWNED_FLAGS as _STUDIO_FLAGS
+from backend.engines.audio_cpp.integration.constants import STUDIO_OWNED_FLAGS as _STUDIO_FLAGS
 from backend.engines.scan.scanner import (
     _audio_cpp_model_spec_override,
     _audio_cpp_source_root,

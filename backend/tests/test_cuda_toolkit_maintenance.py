@@ -119,9 +119,11 @@ def test_cuda_cleanup_api_reports_freed_bytes(client, monkeypatch):
         async def cleanup_installers(self):
             return {"freed_bytes": 5120, "removed": 2}
 
-    monkeypatch.setattr("backend.routes.llama_versions.get_cuda_installer", lambda: Installer())
+    monkeypatch.setattr(
+        "backend.engines.llama_cpp.build_service.get_cuda_installer", lambda: Installer()
+    )
 
-    response = client.post("/api/llama-versions/cuda-cleanup")
+    response = client.post("/api/cuda/cleanup")
 
     assert response.status_code == 200
     assert response.json() == {"freed_bytes": 5120, "removed": 2}
@@ -132,9 +134,11 @@ def test_cuda_cleanup_api_refuses_during_running_operation(client, monkeypatch):
         async def cleanup_installers(self):
             raise RuntimeError("Another CUDA installer operation is already running")
 
-    monkeypatch.setattr("backend.routes.llama_versions.get_cuda_installer", lambda: Installer())
+    monkeypatch.setattr(
+        "backend.engines.llama_cpp.build_service.get_cuda_installer", lambda: Installer()
+    )
 
-    response = client.post("/api/llama-versions/cuda-cleanup")
+    response = client.post("/api/cuda/cleanup")
 
     assert response.status_code == 400
     assert "already running" in response.json()["detail"]

@@ -2,7 +2,7 @@
   <div class="audio-workspace page-shell page-shell--relaxed page-shell--wide">
     <PageHeader
       title="Audio"
-      description="Run speech, transcription, and audio tasks on an audio.cpp model, then play or download the result."
+      description="Run audio tasks on an audio.cpp model, then play or download the result."
     >
       <template #meta>
         <Tag v-if="selectedConfig?.family" :value="selectedConfig.family" severity="secondary" />
@@ -170,14 +170,6 @@
           </template>
           <template #actions>
             <Button
-              v-if="!communityVoicesReady"
-              label="Download preset voices"
-              size="small"
-              severity="secondary"
-              :loading="communityVoicesInstalling"
-              @click="installCommunityVoices"
-            />
-            <Button
               label="Add reference audio"
               size="small"
               severity="secondary"
@@ -212,225 +204,7 @@
         Start this model and wait for a verified running state before inference.
       </StateBanner>
 
-      <!-- Speech -->
       <div
-        v-if="activeTab === 'speech'"
-        id="audio-panel-speech"
-        role="tabpanel"
-        aria-labelledby="audio-tab-speech"
-        tabindex="0"
-        class="config-tab-panel audio-task-layout"
-      >
-        <PageSection
-          title="Speech"
-          description="Synthesize text with the selected voice preset or a reference clip."
-        >
-          <div class="param-field">
-            <label class="param-field__label" for="audio-speech-text">Text</label>
-            <Textarea
-              id="audio-speech-text"
-              v-model="speechText"
-              rows="4"
-              class="w-full textarea-cli"
-              placeholder="Text to synthesize"
-            />
-          </div>
-          <div class="params-grid section-params">
-            <div class="param-field">
-              <span class="param-field__label" id="audio-speech-voice-label">Voice preset</span>
-              <Select
-                input-id="audio-speech-voice"
-                aria-labelledby="audio-speech-voice-label"
-                v-model="speechVoice"
-                :options="voicePresetOptions"
-                optionLabel="label"
-                optionValue="value"
-                showClear
-                placeholder="Default"
-                class="param-input"
-              />
-            </div>
-            <div class="param-field">
-              <span class="param-field__label" id="audio-speech-reference-label"
-                >Reference audio</span
-              >
-              <Select
-                input-id="audio-speech-reference"
-                aria-labelledby="audio-speech-reference-label"
-                v-model="speechVoiceRef"
-                :options="referenceAudioOptions"
-                optionLabel="label"
-                optionValue="value"
-                showClear
-                placeholder="From Assets (optional)"
-                class="param-input"
-                :loading="referenceAudioLoading"
-              />
-            </div>
-            <div class="param-field">
-              <label class="param-field__label" for="audio-speech-language">Language</label>
-              <InputText
-                id="audio-speech-language"
-                v-model="speechLanguage"
-                class="param-input"
-                placeholder="optional"
-              />
-            </div>
-            <div v-if="speechStreamingAvailable" class="param-field">
-              <label class="param-field__label" for="audio-stream-pcm">Play while generating</label>
-              <ToggleSwitch
-                v-model="speechStream"
-                input-id="audio-stream-pcm"
-                aria-label="Stream PCM"
-              />
-            </div>
-          </div>
-          <p v-if="speechStreamingAvailable && speechStream" class="page-form__hint">
-            Play speech as it is generated. Enable streaming mode in the model configuration first.
-          </p>
-          <div class="page-form__actions">
-            <Button
-              :label="speechStream && speechStreamingAvailable ? 'Speak' : 'Generate'"
-              icon="pi pi-volume-up"
-              :loading="speechLoading"
-              :disabled="!canRun || !speechText.trim()"
-              @click="runSpeech"
-            />
-            <Button
-              v-if="speechLoading"
-              label="Cancel"
-              icon="pi pi-stop"
-              size="small"
-              severity="secondary"
-              outlined
-              @click="cancelSpeech"
-            />
-            <Button
-              label="Edit defaults"
-              icon="pi pi-cog"
-              size="small"
-              text
-              severity="secondary"
-              @click="openConfig"
-            />
-          </div>
-        </PageSection>
-        <AudioResultPanel
-          :error="speechError"
-          :clips="resultAudioClips"
-          :loading="speechLoading"
-          @download="onDownloadClip"
-        />
-        <p v-if="speechStreamTiming" class="page-form__hint">{{ speechStreamTiming }}</p>
-      </div>
-
-      <!-- Transcribe -->
-      <div
-        v-if="activeTab === 'transcribe'"
-        id="audio-panel-transcribe"
-        role="tabpanel"
-        aria-labelledby="audio-tab-transcribe"
-        tabindex="0"
-        class="config-tab-panel audio-task-layout"
-      >
-        <PageSection
-          title="Transcribe"
-          description="Upload or record audio. Non-WAV formats are converted to WAV at the file's sample rate and channel count. Several files are sent together as one batch of up to 32."
-        >
-          <div class="param-field section-params">
-            <label class="param-field__label" for="audio-asr-file">Audio</label>
-            <input
-              ref="asrFileInput"
-              id="audio-asr-file"
-              type="file"
-              multiple
-              accept="audio/*,.wav,.ogg,.opus,.mp3,.webm,.m4a"
-              class="sr-only"
-              @change="onAsrFile"
-            />
-            <div class="audio-file-actions">
-              <Button
-                label="Choose files"
-                icon="pi pi-upload"
-                size="small"
-                severity="secondary"
-                outlined
-                @click="asrFileInput?.click()"
-              />
-              <Button
-                :label="recording ? 'Stop' : 'Record'"
-                :icon="recording ? 'pi pi-stop' : 'pi pi-microphone'"
-                size="small"
-                severity="secondary"
-                outlined
-                :aria-pressed="recording ? 'true' : 'false'"
-                @click="toggleRecord"
-              />
-            </div>
-            <ul v-if="asrFiles.length" class="asr-file-list">
-              <li v-for="(file, index) in asrFiles" :key="`${file.name}-${index}`">
-                <span>{{ file.name }}</span>
-                <button type="button" @click="removeAsrFile(index)">Remove</button>
-              </li>
-            </ul>
-          </div>
-          <div class="params-grid section-params">
-            <div class="param-field">
-              <label class="param-field__label" for="audio-asr-language">Language</label>
-              <InputText
-                id="audio-asr-language"
-                v-model="asrLanguage"
-                class="param-input"
-                placeholder="en"
-              />
-            </div>
-            <div class="param-field">
-              <label class="param-field__label" for="audio-asr-prompt">Prompt</label>
-              <InputText
-                id="audio-asr-prompt"
-                v-model="asrPrompt"
-                class="param-input"
-                placeholder="optional context"
-              />
-            </div>
-          </div>
-          <div class="page-form__actions">
-            <label class="audio-checkbox-field">
-              <input v-model="asrDetails" type="checkbox" :disabled="asrFiles.length > 1" />
-              Include timestamps and speaker labels when available
-            </label>
-            <span v-if="asrFiles.length > 1" class="param-key-hint">
-              Timestamps stay on a single file.
-            </span>
-            <Button
-              :label="asrFiles.length > 1 ? `Transcribe ${asrFiles.length}` : 'Transcribe'"
-              icon="pi pi-file"
-              :loading="asrLoading"
-              :disabled="!canRun || !asrFiles.length"
-              @click="runAsr"
-            />
-            <Button
-              v-if="asrLoading"
-              label="Cancel"
-              icon="pi pi-stop"
-              size="small"
-              severity="secondary"
-              outlined
-              @click="cancelAsr"
-            />
-          </div>
-        </PageSection>
-        <AudioTranscriptPanel
-          :error="asrError"
-          :loading="asrLoading"
-          :text="asrText"
-          :metadata="asrMetadata"
-          :batch-results="asrBatchResults"
-        />
-      </div>
-
-      <div
-        v-if="!['speech', 'transcribe'].includes(activeTab)"
         :id="`audio-panel-${activeTab}`"
         role="tabpanel"
         :aria-labelledby="`audio-tab-${activeTab}`"
@@ -499,9 +273,6 @@ import { useToast } from 'primevue/usetoast'
 import Button from 'primevue/button'
 import Tag from 'primevue/tag'
 import Select from 'primevue/select'
-import ToggleSwitch from 'primevue/toggleswitch'
-import InputText from 'primevue/inputtext'
-import Textarea from 'primevue/textarea'
 import EmptyState from '@/components/common/EmptyState.vue'
 import LoadingState from '@/components/common/LoadingState.vue'
 import PageHeader from '@/components/common/PageHeader.vue'
@@ -511,7 +282,6 @@ import SectionTabs from '@/components/common/SectionTabs.vue'
 import StateBanner from '@/components/common/StateBanner.vue'
 import AudioResultPanel from '@/components/audio/AudioResultPanel.vue'
 import AudioParamField from '@/components/audio/AudioParamField.vue'
-import AudioTranscriptPanel from '@/components/audio/AudioTranscriptPanel.vue'
 import { requireSingleConfirmation } from '@/composables/singleConfirm'
 import { withheldConfirmation } from '@/composables/actionConfirmation'
 import { useModelStore } from '@/stores/models'
@@ -520,21 +290,12 @@ import { DEFAULT_AUDIO_ENGINE_ID } from '@/engines/registry'
 import {
   audioInferenceModelId,
   extractAudioClipsFromTaskResult,
-  acceptedSpeechRateKeys,
-  fetchAudioVoices,
-  speechRateRequestFields,
-  streamSpeech,
-  synthesizeSpeech,
-  taskKindFromConfig,
-  transcribeAudio,
-  transcribeAudioBatch,
   runAudioTask,
+  taskKindFromConfig,
 } from '@/composables/useAudioInferenceClient'
 import {
   audioContract,
   audioContractError,
-  audioEndpointIsGeneric,
-  audioOperationForTask,
   audioTaskDefaultsKey,
   fetchAudioContract,
 } from '@/composables/useAudioContract'
@@ -548,8 +309,6 @@ const enginesStore = useEnginesStore()
 
 const ALL_TABS = [
   { id: 'task', label: 'Run task', icon: 'pi pi-play', kinds: ['task'] },
-  { id: 'speech', label: 'Speech', icon: 'pi pi-volume-up', kinds: ['speech'] },
-  { id: 'transcribe', label: 'Transcribe', icon: 'pi pi-microphone', kinds: ['transcribe'] },
   { id: 'music', label: 'Music', icon: 'pi pi-headphones', kinds: ['music'] },
   { id: 'convert', label: 'Convert', icon: 'pi pi-sync', kinds: ['convert'] },
   { id: 'separate', label: 'Separate', icon: 'pi pi-filter', kinds: ['separate'] },
@@ -577,46 +336,16 @@ const bootLoading = ref(true)
 const refreshing = ref(false)
 const selectedModelId = ref('')
 const selectedConfig = ref(null)
-const acceptedSpeechRates = ref([])
-const activeTab = ref('speech')
+const activeTab = ref('task')
 const starting = ref(false)
 
-const speechText = ref('')
-const speechVoice = ref(null)
-const speechVoiceRef = ref(null)
-const speechLanguage = ref('')
-const speechLoading = ref(false)
-const speechError = ref('')
-const speechStream = ref(false)
-const speechStreamTiming = ref('')
-const SPEECH_STREAM_SAMPLE_RATE = 24000
-let pcmPlayer = null
 const referenceAudioItems = ref([])
-const referenceAudioLoading = ref(false)
 const referenceAudioUploading = ref(false)
-const communityVoicesInstalling = ref(false)
 const referenceUploadInput = ref(null)
 const REFERENCE_AUDIO_MAX_BYTES = 60 * 1024 * 1024
-const engineVoices = ref([])
-let voicesController = null
 let disposed = false
-/** One controller per inference surface; Cancel aborts the current run. */
-const runControllers = { speech: null, asr: null, task: null }
-
-const asrFiles = ref([])
-const asrFileInput = ref(null)
-const asrBatchResults = ref([])
-const asrLanguage = ref('en')
-const asrPrompt = ref('')
-const asrLoading = ref(false)
-const asrError = ref('')
-const asrText = ref('')
-const asrDetails = ref(false)
-const asrMetadata = ref('')
-const recording = ref(false)
-let mediaRecorder = null
-let recordStream = null
-let recordChunks = []
+/** One controller for the generic task run; Cancel aborts the current run. */
+let runController = null
 
 const modelRegistry = ref(null)
 const requestValues = ref({})
@@ -639,7 +368,7 @@ const canRunTask = computed(
 const taskLoading = ref(false)
 const taskError = ref('')
 const taskResult = ref('')
-/** Shared playable outputs for speech, music, VC, separation, design, etc. */
+/** Shared playable outputs for the generic task form. */
 const resultAudioClips = ref([])
 
 const audioModels = computed(() => modelStore.allQuantizations.filter((m) => isAudioPackage(m)))
@@ -679,40 +408,6 @@ const canRun = computed(() =>
     !configError.value,
   ),
 )
-
-const communityVoiceIds = computed(() =>
-  (referenceAudioItems.value || [])
-    .filter((item) => item.storage === 'community' && item.voice_id)
-    .map((item) => item.voice_id),
-)
-
-const communityVoicesReady = computed(() => communityVoiceIds.value.length > 0)
-
-const voicePresetOptions = computed(() => {
-  const presets = selectedConfig.value?.voice_presets
-  const names = presets && typeof presets === 'object' ? Object.keys(presets) : []
-  return [...new Set([...engineVoices.value, ...names, ...communityVoiceIds.value])].map(
-    (name) => ({
-      label: name,
-      value: name,
-    }),
-  )
-})
-
-watch([inferenceModelId, canRun], async ([modelId, running]) => {
-  voicesController?.abort()
-  engineVoices.value = []
-  if (!modelId || !running) return
-  const controller = new AbortController()
-  voicesController = controller
-  try {
-    const voices = await fetchAudioVoices({ modelId, signal: controller.signal })
-    if (!controller.signal.aborted) engineVoices.value = voices
-  } catch {
-    // Configured presets remain usable when an older engine lacks voices API.
-  }
-})
-onUnmounted(() => voicesController?.abort())
 
 const referenceAudioOptions = computed(() =>
   (referenceAudioItems.value || []).map((item) => ({
@@ -777,46 +472,15 @@ const configuredTask = computed(() =>
 )
 
 /**
- * Tab presentation for a configured task. Dedicated contract operations map a
- * task to Speech/Transcribe/Analyze, but UI-only generic surfaces (Music,
- * Convert, Separate, Design) keep their schema-driven forms because the
- * contract has no operation that renders their request fields. Without a
- * contract this is the last-resort offline map.
+ * Tab presentation for a configured task. Generic execution renders every task
+ * in the schema-driven task form; Speech and transcription task names therefore
+ * open the generic ``Run task`` surface, while family surfaces (Music, Convert,
+ * Separate, Analyze, Design) keep their presentation label.
  */
-function workspaceKindForOperation(operationId, task) {
+function workspaceKindForOperation(task) {
   const presentation = taskKindFromConfig({ task })
-  if (!operationId) return presentation
-  if (['music', 'convert', 'separate', 'analyze', 'design'].includes(presentation)) {
-    return presentation
-  }
-  if (operationId === 'speech') return 'speech'
-  if (['transcriptions', 'transcriptions_details', 'batch_transcriptions'].includes(operationId)) {
-    return 'transcribe'
-  }
-  if (operationId === 'alignments') return 'analyze'
-  if (operationId === 'tasks_run') {
-    // A per-model policy can force a speech/ASR task through tasks/run.
-    return ['speech', 'transcribe'].includes(presentation) ? 'task' : presentation
-  }
-  // A contract operation Studio has no dedicated form for: render the
-  // schema-driven task form instead of guessing at a surface.
-  return 'task'
+  return ['speech', 'transcribe'].includes(presentation) ? 'task' : presentation
 }
-
-const modelOperationId = computed(() => {
-  const policy = modelRegistry.value?.request_policy || null
-  if (policy?.operation_id) return policy.operation_id
-  const endpoint = modelRegistry.value?.api_endpoint
-  if (endpoint) {
-    const byPath = (audioContract.value.operations || []).find(
-      (operation) => operation.studio_path === endpoint,
-    )
-    if (byPath) return byPath.id
-    if (audioEndpointIsGeneric(endpoint)) return 'tasks_run'
-  }
-  const task = configuredTask.value
-  return task ? audioOperationForTask(task)?.id || '' : ''
-})
 
 function familyPresentationTask() {
   const family = String(selectedConfig.value?.family || '')
@@ -831,7 +495,7 @@ const modelKind = computed(() => {
   // Contract/model task routing chooses the tab; the configured task is the
   // input, and family routing fills in when a model has no task row yet.
   const task = configuredTask.value || familyPresentationTask()
-  return workspaceKindForOperation(modelOperationId.value, task)
+  return workspaceKindForOperation(task)
 })
 
 const visibleTabs = computed(() => {
@@ -841,7 +505,7 @@ const visibleTabs = computed(() => {
 })
 
 const needsReferenceHint = computed(() =>
-  ['speech', 'convert', 'separate', 'analyze'].includes(activeTab.value),
+  ['convert', 'separate', 'analyze'].includes(activeTab.value),
 )
 
 function openReferenceUpload() {
@@ -885,36 +549,10 @@ async function onReferenceAudioSelected(event) {
   }
 }
 
-async function installCommunityVoices() {
-  if (typeof modelStore.installCommunityVoices !== 'function' || !selectedModelId.value) return
-  communityVoicesInstalling.value = true
-  try {
-    await modelStore.installCommunityVoices()
-    await loadReferenceAudio(selectedModelId.value)
-    toast.add({
-      severity: 'success',
-      summary: 'Community preset voices installed',
-      detail:
-        'Apply the proxy config and restart the model, then pick a voice name or a community clip.',
-      life: 5000,
-    })
-  } catch (error) {
-    toast.add({
-      severity: 'error',
-      summary: 'Preset voice download failed',
-      detail: error?.response?.data?.detail || error?.message || String(error),
-      life: 5000,
-    })
-  } finally {
-    communityVoicesInstalling.value = false
-  }
-}
-
 async function loadReferenceAudio(modelId) {
   referenceAudioError.value = ''
   if (modelId !== selectedModelId.value) return
   if (!modelId) return
-  referenceAudioLoading.value = true
   try {
     const items = await modelStore.listReferenceAudio(modelId)
     if (selectedModelId.value === modelId)
@@ -923,13 +561,10 @@ async function loadReferenceAudio(modelId) {
     if (selectedModelId.value === modelId)
       referenceAudioError.value =
         'Could not refresh reference audio. Previously loaded choices are retained.'
-  } finally {
-    if (selectedModelId.value === modelId) referenceAudioLoading.value = false
   }
 }
 
-async function loadAcceptedSpeechRates(modelId) {
-  acceptedSpeechRates.value = []
+async function loadModelRegistry(modelId) {
   modelRegistry.value = null
   if (!modelId) return
   try {
@@ -940,9 +575,8 @@ async function loadAcceptedSpeechRates(modelId) {
     const registry = await response.json()
     if (selectedModelId.value !== modelId) return
     modelRegistry.value = registry
-    acceptedSpeechRates.value = acceptedSpeechRateKeys(registry)
   } catch {
-    if (selectedModelId.value === modelId) acceptedSpeechRates.value = []
+    // The generic form stays unavailable until a scan publishes fields.
   }
 }
 
@@ -990,7 +624,7 @@ async function refreshWorkspace() {
                 'Could not load the model configuration. Retry before running inference.'
           }),
         loadReferenceAudio(modelId),
-        loadAcceptedSpeechRates(modelId),
+        loadModelRegistry(modelId),
       ])
       if (selectedModelId.value === modelId) initializeRequestValues(selectedConfig.value)
     }
@@ -1001,16 +635,10 @@ async function refreshWorkspace() {
 
 watch(selectedModelId, async (id) => {
   abortAllRuns()
-  stopPcmPlayer()
-  stopRecorder({ discard: true })
   referenceAudioItems.value = []
   referenceAudioError.value = ''
   selectedConfig.value = null
   configError.value = ''
-  acceptedSpeechRates.value = []
-  speechVoiceRef.value = null
-  speechVoice.value = null
-  speechLanguage.value = ''
   requestValues.value = {}
   modelRegistry.value = null
   clearOutputs()
@@ -1019,24 +647,15 @@ watch(selectedModelId, async (id) => {
     const [cfg] = await Promise.all([
       modelStore.getModelConfig(id),
       loadReferenceAudio(id),
-      loadAcceptedSpeechRates(id),
+      loadModelRegistry(id),
     ])
     if (selectedModelId.value !== id) return
     selectedConfig.value = cfg
     const kind = modelKind.value
-    const preferred = kind === 'design' ? 'design' : kind
     if (!route.query.tab || !visibleTabs.value.some((t) => t.id === route.query.tab)) {
-      activeTab.value = preferred
+      activeTab.value = kind
     } else if (!visibleTabs.value.some((t) => t.id === activeTab.value)) {
-      activeTab.value = visibleTabs.value[0]?.id || preferred
-    }
-    const defaults = selectedConfig.value?.speech_defaults || {}
-    if (defaults.language && !speechLanguage.value) speechLanguage.value = defaults.language
-    if (defaults.voice_ref) speechVoiceRef.value = defaults.voice_ref
-    const tDefaults = selectedConfig.value?.transcription_defaults || {}
-    if (tDefaults.language) asrLanguage.value = tDefaults.language
-    if (selectedConfig.value?.default_voice_preset) {
-      speechVoice.value = selectedConfig.value.default_voice_preset
+      activeTab.value = visibleTabs.value[0]?.id || kind
     }
     initializeRequestValues(selectedConfig.value)
   } catch (error) {
@@ -1066,7 +685,7 @@ watch(
 
 watch(visibleTabs, (tabs) => {
   if (!tabs.some((t) => t.id === activeTab.value)) {
-    activeTab.value = tabs[0]?.id || 'speech'
+    activeTab.value = tabs[0]?.id || 'task'
   }
 })
 
@@ -1078,8 +697,6 @@ watch([selectedModelId, activeTab], ([model, tab]) => {
 })
 
 watch(activeTab, () => {
-  // Avoid showing Speech audio on Convert/Design after switching tabs.
-  speechError.value = ''
   taskError.value = ''
 })
 
@@ -1106,8 +723,6 @@ onUnmounted(() => {
   disposed = true
   abortAllRuns()
   clearResultAudio()
-  stopRecorder({ discard: true })
-  stopPcmPlayer()
 })
 
 function clearResultAudio() {
@@ -1126,82 +741,38 @@ function publishAudioClips(clips) {
   }))
 }
 
-function stopPcmPlayer() {
-  const player = pcmPlayer
-  pcmPlayer = null
-  if (player) player.stop()
-}
-
-function beginRun(kind) {
-  runControllers[kind]?.abort()
+function beginRun() {
+  runController?.abort()
   const controller = new AbortController()
-  runControllers[kind] = controller
+  runController = controller
   return controller
 }
 
-function runWasCancelled(kind, controller) {
-  return disposed || controller.signal.aborted || runControllers[kind] !== controller
+function runWasCancelled(controller) {
+  return disposed || controller.signal.aborted || runController !== controller
 }
 
-function finishRun(kind, controller) {
-  if (runControllers[kind] !== controller) return false
-  runControllers[kind] = null
+function finishRun(controller) {
+  if (runController !== controller) return false
+  runController = null
   return true
 }
 
 function abortAllRuns() {
-  for (const kind of Object.keys(runControllers)) {
-    const controller = runControllers[kind]
-    if (!controller) continue
-    controller.abort()
-    runControllers[kind] = null
-  }
-  speechLoading.value = false
-  asrLoading.value = false
+  if (!runController) return
+  runController.abort()
+  runController = null
   taskLoading.value = false
 }
 
-function cancelRun(kind) {
-  const controller = runControllers[kind]
-  if (!controller) return
-  controller.abort()
-  runControllers[kind] = null
-  if (kind === 'speech') stopPcmPlayer()
-  if (kind === 'speech') speechLoading.value = false
-  if (kind === 'asr') asrLoading.value = false
-  if (kind === 'task') taskLoading.value = false
-}
-
-function cancelSpeech() {
-  cancelRun('speech')
-}
-
-function cancelAsr() {
-  cancelRun('asr')
-}
-
 function cancelTask() {
-  cancelRun('task')
-}
-
-function setSpeechResult(blob, filename = 'speech.wav') {
-  taskResult.value = ''
-  if (!blob) {
-    clearResultAudio()
-    return
-  }
-  publishAudioClips([
-    {
-      id: 'audio',
-      label: 'Audio',
-      blob,
-      filename,
-    },
-  ])
+  if (!runController) return
+  runController.abort()
+  runController = null
+  taskLoading.value = false
 }
 
 function setTaskResult(result, { defaultFilename = 'audio.wav' } = {}) {
-  speechError.value = ''
   taskResult.value = ''
   if (result == null) {
     clearResultAudio()
@@ -1226,9 +797,6 @@ function onDownloadClip(clip) {
 }
 
 function clearOutputs() {
-  speechError.value = ''
-  asrError.value = ''
-  asrText.value = ''
   taskError.value = ''
   taskResult.value = ''
   clearResultAudio()
@@ -1283,256 +851,12 @@ async function startSelected(confirmation = null) {
   }
 }
 
-const speechStreamingAvailable = computed(() => selectedConfig.value?.mode === 'streaming')
-
-/** Gapless queue for SSE PCM deltas: one AudioContext, scheduled by sample index. */
-function createPcmPlayer(sampleRate) {
-  const Ctx = window.AudioContext || window.webkitAudioContext
-  const context = new Ctx()
-  let nextTime = 0
-  let sourceEnded = null
-  let resolveSourceEnded = null
-  return {
-    push(pcmBytes) {
-      const samples = new Int16Array(
-        pcmBytes.buffer,
-        pcmBytes.byteOffset,
-        Math.floor(pcmBytes.byteLength / 2),
-      )
-      if (!samples.length) return
-      // Declared-rate buffers are resampled by the context, so playback pitch
-      // follows the model's stream rate even on 48 kHz output devices.
-      const buffer = context.createBuffer(1, samples.length, sampleRate)
-      const channel = buffer.getChannelData(0)
-      for (let index = 0; index < samples.length; index += 1) {
-        channel[index] = samples[index] / 32768
-      }
-      const source = context.createBufferSource()
-      source.buffer = buffer
-      source.connect(context.destination)
-      sourceEnded = new Promise((resolve) => {
-        resolveSourceEnded = resolve
-      })
-      source.onended = () => {
-        resolveSourceEnded?.()
-        resolveSourceEnded = null
-      }
-      const start = Math.max(context.currentTime + 0.02, nextTime)
-      source.start(start)
-      nextTime = start + buffer.duration
-    },
-    async finish() {
-      if (sourceEnded) await sourceEnded.catch(() => {})
-    },
-    stop() {
-      // A cancel can land while finish() is awaiting playback; resolve it so
-      // the aborted run settles instead of leaving a pending promise.
-      resolveSourceEnded?.()
-      resolveSourceEnded = null
-      context.close().catch(() => {})
-    },
-  }
-}
-
-async function runSpeech() {
-  if (speechLoading.value) return
-  speechError.value = ''
-  taskError.value = ''
-  speechStreamTiming.value = ''
-  speechLoading.value = true
-  setSpeechResult(null)
-  stopPcmPlayer()
-  const extras = {}
-  const defaults = selectedConfig.value?.speech_defaults || {}
-  Object.assign(extras, pickDefined(defaults, ['voice_ref', 'reference_text', 'instruct']))
-  Object.assign(extras, speechRateRequestFields(defaults, acceptedSpeechRates.value))
-  if (speechVoiceRef.value) {
-    extras.voice_ref = speechVoiceRef.value
-    const match = (referenceAudioItems.value || []).find(
-      (item) => item.path === speechVoiceRef.value,
-    )
-    if (match?.reference_text && !extras.reference_text) {
-      extras.reference_text = match.reference_text
-    }
-  }
-  const controller = beginRun('speech')
-  const task = configuredTask.value || 'tts'
-  let player = null
-  try {
-    if (speechStreamingAvailable.value && speechStream.value) {
-      player = createPcmPlayer(SPEECH_STREAM_SAMPLE_RATE)
-      pcmPlayer = player
-      const { blob, timing } = await streamSpeech({
-        task,
-        modelId: inferenceModelId.value,
-        input: speechText.value,
-        voice: speechVoice.value || undefined,
-        sampleRate: SPEECH_STREAM_SAMPLE_RATE,
-        extras,
-        signal: controller.signal,
-        onAudio: (bytes) => {
-          if (!runWasCancelled('speech', controller)) player.push(bytes)
-        },
-      })
-      if (runWasCancelled('speech', controller)) return
-      await player.finish()
-      if (runWasCancelled('speech', controller)) return
-      if (timing?.ttft_ms != null) {
-        speechStreamTiming.value = `First audio in ${Math.round(timing.ttft_ms)} ms`
-      }
-      setSpeechResult(blob, 'speech.wav')
-    } else {
-      const { blob } = await synthesizeSpeech({
-        task,
-        modelId: inferenceModelId.value,
-        input: speechText.value,
-        voice: speechVoice.value || undefined,
-        extras,
-        signal: controller.signal,
-      })
-      if (runWasCancelled('speech', controller)) return
-      setSpeechResult(blob, 'speech.wav')
-    }
-  } catch (error) {
-    if (runWasCancelled('speech', controller) || error?.name === 'AbortError') return
-    speechError.value = error?.message || String(error)
-  } finally {
-    if (pcmPlayer === player) stopPcmPlayer()
-    if (finishRun('speech', controller)) speechLoading.value = false
-  }
-}
-
-function onAsrFile(event) {
-  const picked = Array.from(event.target.files || [])
-  event.target.value = ''
-  if (!picked.length) return
-  if (picked.length > 32) {
-    toast.add({
-      severity: 'warn',
-      summary: 'Batch limit',
-      detail: 'Only the first 32 files were kept.',
-      life: 4000,
-    })
-  }
-  asrFiles.value = picked.slice(0, 32)
-  asrBatchResults.value = []
-}
-
-function removeAsrFile(index) {
-  asrFiles.value = asrFiles.value.filter((_, itemIndex) => itemIndex !== index)
-}
-
-async function toggleRecord() {
-  if (recording.value) {
-    stopRecorder()
-    return
-  }
-  try {
-    const stream = await navigator.mediaDevices.getUserMedia({ audio: true })
-    if (disposed) {
-      stream.getTracks().forEach((track) => track.stop())
-      return
-    }
-    recordChunks = []
-    recordStream = stream
-    const recorder = new MediaRecorder(stream)
-    recorder.__studioDiscard = false
-    mediaRecorder = recorder
-    recorder.ondataavailable = (ev) => {
-      if (ev.data?.size) recordChunks.push(ev.data)
-    }
-    recorder.onstop = () => {
-      recordStream?.getTracks().forEach((track) => track.stop())
-      recordStream = null
-      if (mediaRecorder === recorder) mediaRecorder = null
-      if (recorder.__studioDiscard || disposed) return
-      const blob = new Blob(recordChunks, { type: recorder.mimeType || 'audio/webm' })
-      asrFiles.value = [new File([blob], 'recording.webm', { type: blob.type })]
-      asrBatchResults.value = []
-      recording.value = false
-    }
-    recorder.start()
-    recording.value = true
-  } catch (error) {
-    if (disposed) return
-    toast.add({
-      severity: 'error',
-      summary: 'Microphone unavailable',
-      detail: error?.message || String(error),
-      life: 4000,
-    })
-  }
-}
-
-function stopRecorder({ discard = false } = {}) {
-  const recorder = mediaRecorder
-  recording.value = false
-  if (recorder) recorder.__studioDiscard = discard
-  if (recorder && recorder.state !== 'inactive') {
-    recorder.stop()
-  } else if (!recorder) {
-    recordStream?.getTracks().forEach((track) => track.stop())
-    recordStream = null
-  }
-}
-
-async function runAsr() {
-  if (asrLoading.value) return
-  asrError.value = ''
-  asrText.value = ''
-  asrMetadata.value = ''
-  asrBatchResults.value = []
-  asrLoading.value = true
-  const controller = beginRun('asr')
-  const task = configuredTask.value || 'asr'
-  try {
-    if (asrFiles.value.length > 1) {
-      const result = await transcribeAudioBatch({
-        task: 'batch_transcribe',
-        modelId: inferenceModelId.value,
-        files: asrFiles.value,
-        language: asrLanguage.value || undefined,
-        prompt: asrPrompt.value || undefined,
-        signal: controller.signal,
-      })
-      if (runWasCancelled('asr', controller)) return
-      asrBatchResults.value = Array.isArray(result?.results) ? result.results : []
-      if (!asrBatchResults.value.length && result?.text) {
-        asrText.value = result.text
-      }
-      return
-    }
-    const file = asrFiles.value[0]
-    const result = await transcribeAudio({
-      task,
-      modelId: inferenceModelId.value,
-      file,
-      filename: file?.name,
-      language: asrLanguage.value || undefined,
-      prompt: asrPrompt.value || undefined,
-      details: asrDetails.value,
-      signal: controller.signal,
-    })
-    if (runWasCancelled('asr', controller)) return
-    asrText.value = result?.text || JSON.stringify(result, null, 2)
-    if (asrDetails.value && result && typeof result === 'object') {
-      const { text: _text, ...metadata } = result
-      asrMetadata.value = Object.keys(metadata).length ? JSON.stringify(metadata, null, 2) : ''
-    }
-  } catch (error) {
-    if (runWasCancelled('asr', controller) || error?.name === 'AbortError') return
-    asrError.value = error?.message || String(error)
-  } finally {
-    if (finishRun('asr', controller)) asrLoading.value = false
-  }
-}
-
 async function runTask(input, { defaultFilename = 'audio.wav' } = {}) {
   if (taskLoading.value) return
   taskError.value = ''
   setTaskResult(null)
   taskLoading.value = true
-  const controller = beginRun('task')
+  const controller = beginRun()
   try {
     const result = await runAudioTask({
       modelId: inferenceModelId.value,
@@ -1540,13 +864,13 @@ async function runTask(input, { defaultFilename = 'audio.wav' } = {}) {
       input,
       signal: controller.signal,
     })
-    if (runWasCancelled('task', controller)) return
+    if (runWasCancelled(controller)) return
     setTaskResult(result, { defaultFilename })
   } catch (error) {
-    if (runWasCancelled('task', controller) || error?.name === 'AbortError') return
+    if (runWasCancelled(controller) || error?.name === 'AbortError') return
     taskError.value = error?.message || String(error)
   } finally {
-    if (finishRun('task', controller)) taskLoading.value = false
+    if (finishRun(controller)) taskLoading.value = false
   }
 }
 
@@ -1583,14 +907,6 @@ function downloadBlob(blob, name) {
   a.click()
   URL.revokeObjectURL(url)
 }
-
-function pickDefined(obj, keys) {
-  const out = {}
-  for (const key of keys) {
-    if (obj?.[key] != null && obj[key] !== '') out[key] = obj[key]
-  }
-  return out
-}
 </script>
 
 <style scoped>
@@ -1615,47 +931,6 @@ function pickDefined(obj, keys) {
     align-items: start;
     gap: 0.75rem;
   }
-}
-
-.audio-file-actions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.5rem;
-}
-
-.audio-checkbox-field {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.5rem;
-  min-height: 2.125rem;
-  font-size: var(--text-sm);
-}
-
-.asr-file-list {
-  display: grid;
-  gap: 0.25rem;
-  margin: 0.4rem 0 0;
-  padding: 0;
-  list-style: none;
-}
-
-.asr-file-list li {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.5rem;
-  min-height: 2rem;
-  font-size: var(--text-sm);
-}
-
-.asr-file-list button {
-  min-height: 2rem;
-  border: 0;
-  background: transparent;
-  color: var(--text-secondary);
-  font: inherit;
-  cursor: pointer;
 }
 
 .audio-transcript {
@@ -1697,16 +972,6 @@ function pickDefined(obj, keys) {
     flex: 1 1 100%;
     min-width: 0;
     max-width: none;
-  }
-}
-
-@media (max-width: 640px), (pointer: coarse) {
-  .audio-checkbox-field {
-    min-height: 2.75rem;
-  }
-
-  .asr-file-list button {
-    min-height: 2.75rem;
   }
 }
 </style>

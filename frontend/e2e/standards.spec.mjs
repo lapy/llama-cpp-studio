@@ -36,6 +36,77 @@ async function audit(page, testInfo, state) {
 }
 
 for (const theme of ['dark', 'light']) {
+  test(`engine dialogs follow automated WCAG rules in ${theme} mode`, async ({
+    page,
+  }, testInfo) => {
+    test.setTimeout(120000)
+    await page.setViewportSize({ width: 1440, height: 1000 })
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await page.addInitScript((value) => localStorage.setItem('theme', value), theme)
+    await installWorkspaceApi(page, { audio: true })
+    await page.goto('/engines')
+
+    const engineCard = page.getByRole('button', { name: /^LMDeploy / })
+    await engineCard.click()
+    let dialog = page.getByRole('dialog')
+    await expect(dialog.getByRole('heading', { name: 'LMDeploy' })).toBeVisible()
+    await audit(page, testInfo, `${theme}-engine-dialog`)
+
+    await dialog.getByRole('button', { name: 'Settings', exact: true }).click()
+    const settings = page.getByRole('dialog', { name: /Install settings/ })
+    await expect(settings).toBeVisible()
+    await audit(page, testInfo, `${theme}-engine-settings-dialog`)
+    await page.keyboard.press('Escape')
+    await expect(settings).toBeHidden()
+    await page.keyboard.press('Escape')
+    await expect(dialog).toBeHidden()
+    await expect(engineCard).toBeFocused()
+
+    await engineCard.click()
+    dialog = page.getByRole('dialog')
+    await dialog.getByRole('button', { name: 'View install log' }).click()
+    const log = page.getByRole('dialog', { name: /Install log/ })
+    await expect(log).toBeVisible()
+    await expect(log.getByText('The log is empty or has not been written yet.')).toBeVisible()
+    await audit(page, testInfo, `${theme}-engine-log-dialog`)
+    await page.keyboard.press('Escape')
+    await expect(log).toBeHidden()
+    await page.keyboard.press('Escape')
+    await expect(dialog).toBeHidden()
+
+    const llama = page.getByRole('button', { name: /^llama\.cpp / })
+    await llama.click()
+    dialog = page.getByRole('dialog')
+    await dialog.getByRole('button', { name: 'Build options' }).click()
+    const buildOptions = page.getByRole('dialog', { name: /Build settings/ })
+    await expect(buildOptions).toBeVisible()
+    await audit(page, testInfo, `${theme}-engine-build-options-dialog`)
+    await page.keyboard.press('Escape')
+    await expect(buildOptions).toBeHidden()
+    await page.keyboard.press('Escape')
+    await expect(dialog).toBeHidden()
+    await expect(llama).toBeFocused()
+  })
+}
+
+for (const theme of ['dark', 'light']) {
+  test(`v1 dynamic audio contract follows WCAG rules in ${theme} mode`, async ({
+    page,
+  }, testInfo) => {
+    test.setTimeout(120000)
+    await page.setViewportSize({ width: 1440, height: 1000 })
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await page.addInitScript((value) => localStorage.setItem('theme', value), theme)
+    await installWorkspaceApi(page, { audio: true })
+    for (const path of ['/audio', '/models/speech-model/config']) {
+      await page.goto(path)
+      await expect(page.locator('main h1').first()).toBeVisible()
+      await audit(page, testInfo, `${theme}-v1-${path.replaceAll('/', '-')}`)
+    }
+  })
+}
+
+for (const theme of ['dark', 'light']) {
   test(`workspace follows automated WCAG rules in ${theme} mode`, async ({ page }, testInfo) => {
     test.setTimeout(120000)
     await page.setViewportSize({ width: 1440, height: 1000 })
@@ -48,6 +119,7 @@ for (const theme of ['dark', 'light']) {
       '/audio',
       '/engines',
       '/models/demo-model/config',
+      '/models/speech-model/config',
       '/system',
       '/system#config-backup',
       '/system#history',
@@ -57,12 +129,7 @@ for (const theme of ['dark', 'light']) {
       if (path === '/audio') {
         const modelPicker = page.getByRole('combobox', { name: 'Audio model', exact: true })
         await expect(modelPicker).toBeVisible()
-        await expect(
-          page.getByRole('combobox', { name: 'Voice preset', exact: true }),
-        ).toBeVisible()
-        await expect(
-          page.getByRole('combobox', { name: 'Reference audio', exact: true }),
-        ).toBeVisible()
+        await expect(page.getByRole('region', { name: 'Run task' })).toBeVisible()
         await modelPicker.press('ArrowDown')
         await expect(modelPicker).toHaveAttribute('aria-expanded', 'true')
         const controls = await modelPicker.getAttribute('aria-controls')

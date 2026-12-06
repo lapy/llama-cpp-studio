@@ -1344,7 +1344,7 @@ class GenericVenvInstaller(PythonVenvInstaller):
         The remove recipe is version-scoped by contract (the legacy plan pins
         its step sequence and only deletes the active version). Engine-wide
         removal still has to clear the other associations, or
-        ``/api/llama-versions`` keeps reporting stale rows after the engine
+        ``/api/engine-versions`` keeps reporting stale rows after the engine
         says it is gone.
         """
         try:

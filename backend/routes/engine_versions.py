@@ -14,7 +14,7 @@ from backend.data_store import get_store
 from backend.engines.adapters import get_native_installer
 from backend.engines.protocol import EngineInstaller
 from backend.logging_config import get_logger
-from backend.venv_install_settings import coerce_install_settings
+from backend.venv_install_settings import coerce_install_settings, install_settings_fields
 
 
 logger = get_logger(__name__)
@@ -80,12 +80,12 @@ class EngineLifecycle:
     construction (pinned by tests/test_generic_engine_router.py).
 
     Native (llama-family) engines share the generic route SPACE but not the
-    venv installer machinery: they register a ``verbs`` override map whose
-    callables delegate to their own route functions, so both surfaces still
-    run the same implementation byte-for-byte. A verb that is neither
-    overridden nor backed by an installer answers 405 — e.g. native
+    venv installer machinery: the source-build engines register a ``verbs``
+    override map delegating to their own route functions, and the
+    release-assets host supplies its three verbs directly. A verb that is
+    neither overridden nor backed by an installer answers 405 — e.g. native
     engines have no per-engine ``status`` (versions ride the shared
-    ``/api/llama-versions`` list) and no engine-wide ``remove`` (deletion
+    ``/api/engine-versions`` list) and no engine-wide ``remove`` (deletion
     is version-scoped). The overrides are exercised by
     tests/test_native_engine_lifecycle.py.
 
@@ -95,6 +95,12 @@ class EngineLifecycle:
     it serves install/status/check-updates/cancel/build-settings/remove on
     ``/api/engines/{id}`` with no legacy prefix. ``install-source`` is served
     only when the definition declares a ``source`` recipe.
+
+    A ``native_host: release_assets`` definition declares NO ``lifecycle``
+    block: its record is created by ``register_definition_lifecycles`` from
+    ``release_assets_lifecycle_verbs``, carrying the release host's three
+    verbs (check-updates/install/cancel) and no installer handle, so the
+    installer-backed verbs answer 405.
     """
 
     engine_id: str
@@ -109,6 +115,11 @@ class EngineLifecycle:
     # instead of accepting a request it cannot serve. Native and venv
     # definition-built records both derive this from their YAML.
     supports_source_install: bool = True
+    # Optional per-engine override for the descriptor's version-action list;
+    # empty means "derive from install_kind". Used when a generic verb exists
+    # but its implementation is not meaningful for the engine (e.g. the
+    # llama-family binary verify probe does not apply to audio.cpp).
+    version_actions: tuple[str, ...] = ()
     verbs: Dict[str, Callable[..., Any]] = field(default_factory=dict)
 
 
@@ -399,6 +410,50 @@ async def lifecycle_cancel(lc: EngineLifecycle, payload: dict) -> Dict[str, Any]
     return lc.get_installer().cancel_task(str(task_id))
 
 
+async def lifecycle_settings_schema(lc: EngineLifecycle) -> Dict[str, Any]:
+    """Server-authoritative install-settings schema for one generic engine.
+
+    ``install_settings`` whenever the engine declares install-settings
+    defaults (the defaults mapping owns order/type/group); otherwise a generic
+    cmake engine advertises empty ``build_options`` (native llama-family,
+    audio.cpp) and every other record has no settings surface (``none``, e.g.
+    the release-assets Unsloth engine).
+    """
+    fields = install_settings_fields(lc.engine_id)
+    if fields is not None:
+        return {"engine": lc.engine_id, "kind": "install_settings", "fields": fields}
+    from backend.engines.registry import get_engine_spec
+
+    spec = get_engine_spec(lc.engine_id)
+    kind = "build_options" if spec is not None and spec.install_kind == "cmake" else "none"
+    return {"engine": lc.engine_id, "kind": kind, "fields": []}
+
+
+async def lifecycle_logs(lc: EngineLifecycle, max_bytes: int) -> Dict[str, Any]:
+    """Tail one engine's installer log (installer-backed engines only).
+
+    A missing log file is a valid empty tail, not an error: an engine that has
+    never installed still has a declared log path. File/OS failures are
+    reported as a short 500 instead of leaking a traceback.
+    """
+    if lc.get_installer is None:
+        raise _verb_unavailable(lc, "logs")
+    installer = lc.get_installer()
+    log_path = str(installer.log_path)
+    try:
+        text = await run_blocking(installer.read_log_tail, max_bytes)
+    except FileNotFoundError:
+        text = ""
+    except OSError as exc:
+        raise HTTPException(status_code=500, detail=f"Failed to read installer log: {exc}") from exc
+    return {
+        "engine": lc.engine_id,
+        "log_path": log_path,
+        "text": text,
+        "max_bytes": max_bytes,
+    }
+
+
 async def _check_updates(engine_id: str, source: UpdateSource) -> Dict[str, Any]:
     active = get_store().get_active_engine_version(engine_id) or {}
     try:
@@ -648,6 +703,12 @@ def generic_verb_names(lc: EngineLifecycle) -> list[str]:
         verbs.append("status")
     if lc.get_installer is not None or "get_build_settings" in lc.verbs:
         verbs.append("build-settings")
+    # Only records that serve their OWN catalog advertise the verb; the shared
+    # llama-family implementation stays the unadvertised fallback for the
+    # definition-owned records (the legacy descriptors already expose
+    # ``build_options`` for cmake engines).
+    if "build_options" in lc.verbs:
+        verbs.append("build-options")
     if lc.get_installer is not None or "install" in lc.verbs:
         verbs.append("install")
     if (lc.get_installer is not None and lc.supports_source_install) or (
@@ -658,6 +719,10 @@ def generic_verb_names(lc: EngineLifecycle) -> list[str]:
         verbs.append("remove")
     if lc.get_installer is not None or "cancel" in lc.verbs:
         verbs.append("cancel")
+    # The log tail is served from the installer handle; records without one
+    # (native/release/audio) must not advertise it.
+    if lc.get_installer is not None:
+        verbs.append("logs")
     return verbs
 
 
@@ -690,7 +755,7 @@ def definition_install_defaults(definition) -> dict:
 def register_definition_lifecycles() -> list[str]:
     """Finish definition-driven startup wiring for every non-generated engine.
 
-    Two independent responsibilities:
+    Three independent responsibilities:
 
     1. Register install-settings defaults for every definition that declares a
        ``lifecycle`` block (so the settings verbs work even when a
@@ -703,16 +768,36 @@ def register_definition_lifecycles() -> list[str]:
        installer and verbs follow the definition (see
        ``build_definition_lifecycle``), so a native YAML engine needs no
        legacy prefix and no Python registration.
+    3. A definition that declares ``native_host: release_assets`` instead of a
+       ``lifecycle`` block gets the release host's three verbs from
+       ``release_assets_lifecycle_verbs`` and no installer handle, so only
+       check-updates/install/cancel are served on ``/api/engines/{id}``. The
+       dispatch is on the DECLARED host string, never on an engine id.
 
     Called once at startup after definition verification; returns the ids for
     which a NEW lifecycle record was created.
     """
     from backend.engines.definitions.loader import load_default_engine_definitions
+    from backend.engines.python.release_host import release_assets_lifecycle_verbs
     from backend.venv_install_settings import register_engine_install_settings
 
     registered = []
     for engine_id, definition in sorted(load_default_engine_definitions().definitions.items()):
         if not definition.lifecycle:
+            native_host = str(getattr(definition, "native_host", "") or "").strip()
+            if native_host != "release_assets":
+                continue
+            # The release-assets host declares its verbs; it has no lifecycle
+            # section to derive a record from. A record already present (an
+            # import-time registration) is kept, matching the lifecycle path.
+            if engine_id in LIFECYCLE:
+                continue
+            LIFECYCLE[engine_id] = EngineLifecycle(
+                engine_id=engine_id,
+                url_prefix=f"/api/{engine_id}",
+                verbs=release_assets_lifecycle_verbs(definition),
+            )
+            registered.append(engine_id)
             continue
         register_engine_install_settings(engine_id, definition_install_defaults(definition))
         # A definition-derived compatibility router may already have registered
