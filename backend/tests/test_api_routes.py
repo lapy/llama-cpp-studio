@@ -1087,7 +1087,7 @@ def test_param_registry_audio_cpp_with_model_id(client, monkeypatch, tmp_path):
     assert data["request_defaults_key"] == "task_defaults"
     assert data["api_endpoint"] == "/v1/tasks/run"
     assert data["request_field_groups"]
-    assert data["supports_voice_presets"] is False
+    assert data["supports_voice_presets"] is True
     assert data["instructions_policy"]
 
 

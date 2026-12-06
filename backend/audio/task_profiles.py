@@ -404,7 +404,11 @@ def api_example_hint_for(
 
 def supports_voice_presets_for(
     *,
-    request_defaults_key: Optional[str],
+    request_defaults_key: Optional[str] = None,
+    task: Optional[str] = None,
+    family: Optional[str] = None,
 ) -> bool:
-    """Voice presets apply only when the model routes through speech_defaults."""
-    return str(request_defaults_key or "").strip() == "speech_defaults"
+    """Voice presets apply to TTS and session-voice tasks under the v1 bucket."""
+    from backend.audio.families.tts import family_requires_session_voice, is_tts_task
+
+    return is_tts_task(task) or family_requires_session_voice(family)

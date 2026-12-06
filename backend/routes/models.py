@@ -588,7 +588,7 @@ def _build_param_registry_payload(
                 payload["instructions_policy_source"] = policy.get("instructions_policy_source")
                 payload["instructions_vocabulary"] = policy.get("instructions_vocabulary")
                 payload["supports_voice_presets"] = supports_voice_presets_for(
-                    request_defaults_key=policy["request_defaults_key"]
+                    task=task, family=family
                 )
                 payload["api_example_hint"] = api_example_hint_for(
                     task,

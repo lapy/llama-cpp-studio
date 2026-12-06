@@ -83,7 +83,7 @@ def test_param_registry_includes_task_profile_metadata(monkeypatch, family, task
     assert payload["request_field_groups"] == []
     assert payload["api_example_hint"]
     assert "instructions_policy" in payload
-    assert payload["supports_voice_presets"] is False
+    assert payload["supports_voice_presets"] is (task in {"tts", "clon"})
 
 
 def test_param_registry_overlays_packaged_voice_id_options(tmp_path, monkeypatch):
@@ -249,7 +249,7 @@ def test_param_registry_includes_generic_profile_for_unknown_family(monkeypatch)
     assert payload["task_profile"].get("generic") is True
     assert payload["api_endpoint"] == "/v1/tasks/run"
     assert payload["request_defaults_key"] == "task_defaults"
-    assert payload["supports_voice_presets"] is False
+    assert payload["supports_voice_presets"] is True
     assert payload["instructions_policy"]
     assert "tts_profile" not in payload
     assert "asr_profile" not in payload
@@ -314,7 +314,7 @@ def test_param_registry_uses_selected_task_for_multi_task_routing(monkeypatch):
 
     assert payload["api_endpoint"] == "/v1/tasks/run"
     assert payload["request_defaults_key"] == "task_defaults"
-    assert payload["supports_voice_presets"] is False
+    assert payload["supports_voice_presets"] is True
 
 
 def test_param_registry_inspected_conversion_uses_tasks_run(monkeypatch):
