@@ -33,10 +33,10 @@ the *key sets* and *status codes* are the load-bearing claims, pinned by
 | Family | Router file | Mount | Engine id in path? |
 |---|---|---|---|
 | venv ×5 (lmdeploy, vllm, sglang, sglang_v100, 1cat_vllm) | `routes/engine_versions.py::python_engine_router` | `/api` + per-engine static prefix (`/lmdeploy`, `/vllm`, `/sglang`, `/sglang-v100`, `/1cat-vllm`) | **No** — baked into prefix; hyphen↔underscore mismatch (`/sglang-v100`↔`sglang_v100`) |
-| llama family (llama_cpp, ik_llama, unsloth_llama) | `routes/llama_versions.py` | `/api/llama-versions` | **No** — `engine` is a query/body field or inferred from `version_id` prefix |
+| llama family (llama_cpp, ik_llama, unsloth_llama) | `engines/llama_cpp/build_service.py` (library; route prefix retired) | `/api/engines/{id}` | **No** — engine path scoped |
 | unsloth (extra) | `routes/unsloth_llama_versions.py` | `/api` + `/unsloth-llama` | **No** |
-| audio.cpp | `routes/audio_cpp_versions.py` | `/api/audio-cpp` | **No** — single-engine, flag-gated (404 when `AUDIO_CPP_ENABLED` off) |
-| cross-family DELETE | `routes/llama_versions.py::DELETE /{version_id}` | `/api/llama-versions/{version_id}` | **Yes** — `version_id` = `engine:version`, dispatches through the now-plan-driven `_remove_engine_version` |
+| audio.cpp | generic lifecycle + `routes/engine_audio_extensions.py` | `/api/engines/audio_cpp` (extensions under `/audio`) | **No** — flag-gated (404 when `AUDIO_CPP_ENABLED` off) |
+| cross-family DELETE | `engines/llama_cpp/build_service.py::_remove_engine_version` | `/api/engines/{id}/versions/{version_id}` | **Yes** — engine path + `version_id` = `engine:version` |
 
 **None of these declare `response_model`** except llama's `check-updates`
 (`response_model=UpdateCheckResponse`, `llama_versions.py:553`). Every other
