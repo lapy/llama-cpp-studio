@@ -460,6 +460,13 @@ def workspace_request_fields(
     # Text and voice reference are protocol inputs rather than request-default
     # options. The OpenAPI request field list is authoritative for their names.
     request_keys = {str(key) for key in ((contract or {}).get("request_fields") or [])}
+    family_tasks = {
+        str(item).strip().lower() for item in ((contract or {}).get("tasks") or []) if item
+    }
+    if family_tasks & {"tts", "clon"}:
+        # Speech family inputs are protocol fields even when the installed model
+        # spec does not repeat them in its legacy options block.
+        request_keys.update({"text", "voice_ref"})
     for key in ("text", "voice_ref"):
         if key in request_keys and key not in fields:
             fields[key] = {
