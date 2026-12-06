@@ -3,6 +3,7 @@
 import pytest
 
 from backend.audio.model_config import (
+    migrate_audio_request_defaults,
     sanitize_audio_engine_section,
     selectable_package_assets,
     validate_audio_model_config,
@@ -856,6 +857,37 @@ def test_save_path_rejects_speech_defaults_when_inspect_help_forces_tasks_run(
                 speech_defaults={"temperature": 0.7},
             ),
         )
+
+
+def test_migrate_audio_request_defaults_moves_legacy_buckets():
+    config = {
+        "engine": "audio_cpp",
+        "speech_defaults": {"options": {"temperature": 0.7}},
+        "transcription_defaults": {"language": "en"},
+        "engines": {
+            "audio_cpp": {
+                "engine": "audio_cpp",
+                "speech_defaults": {"options": {"seed": 7}},
+            }
+        },
+    }
+    migrated = migrate_audio_request_defaults(config)
+    assert migrated["task_defaults"] == {"options": {"temperature": 0.7}}
+    assert migrated["engines"]["audio_cpp"]["task_defaults"] == {"options": {"seed": 7}}
+    assert "speech_defaults" not in migrated
+    assert "transcription_defaults" not in migrated
+    assert "speech_defaults" not in migrated["engines"]["audio_cpp"]
+
+
+def test_migrate_audio_request_defaults_keeps_task_defaults_authoritative():
+    config = {
+        "engine": "audio_cpp",
+        "task_defaults": {"options": {"temperature": 0.2}},
+        "speech_defaults": {"options": {"temperature": 0.9}},
+    }
+    migrated = migrate_audio_request_defaults(config)
+    assert migrated["task_defaults"] == {"options": {"temperature": 0.2}}
+    assert "speech_defaults" not in migrated
 
 
 def test_selectable_package_assets_drops_ephemeral_and_shared_gguf(tmp_path):

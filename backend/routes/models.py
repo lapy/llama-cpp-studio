@@ -1851,7 +1851,11 @@ def _local_model_limits(model: Dict[str, Any]) -> Dict[str, Optional[int]]:
 
 
 def _model_config_response(model: Dict[str, Any]) -> Dict[str, Any]:
-    payload = config_api_response(normalize_model_config(model.get("config")))
+    from backend.audio.model_config import migrate_audio_request_defaults
+
+    payload = config_api_response(
+        migrate_audio_request_defaults(normalize_model_config(model.get("config")))
+    )
     payload["runtime_limits"] = _local_model_limits(model)
     return payload
 
@@ -1989,9 +1993,13 @@ async def update_model_config(model_id: str, config: dict):
 
 
 def _update_model_config_payload(model_id: str, config: dict):
+    from backend.audio.model_config import migrate_audio_request_defaults
+
     store = get_store()
     model = _get_model_or_404(store, model_id)
-    merged = merge_model_config_put(model.get("config"), config)
+    merged = migrate_audio_request_defaults(
+        merge_model_config_put(model.get("config"), config)
+    )
     _validate_model_runtime_config(store, model, merged)
     eff = effective_model_config(merged)
     conflicts = find_model_name_conflicts(store, model_id, eff)
