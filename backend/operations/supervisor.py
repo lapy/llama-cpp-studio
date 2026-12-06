@@ -688,6 +688,18 @@ class OperationSupervisor:
             self._last_reconcile = dict(result)
         return result
 
+    def forget_finished_operations(self) -> int:
+        """Drop every durable terminal row that is not active work."""
+        with self._lock:
+            finished = [
+                operation_id
+                for operation_id, row in self._records.items()
+                if str(row.get("status") or "") in TERMINAL_STATES
+            ]
+        for operation_id in finished:
+            self.forget_operation(operation_id)
+        return len(finished)
+
     def forget_operation(self, operation_id: str) -> None:
         """Drop a record in memory and queue the disk delete behind any pending write."""
         operation_id = str(operation_id or "").strip()
@@ -695,6 +707,12 @@ class OperationSupervisor:
             return
         with self._lock:
             self._records.pop(operation_id, None)
+            if self._last_reconcile is not None:
+                self._last_reconcile["kept_terminal"] = sum(
+                    1
+                    for row in self._records.values()
+                    if str(row.get("status") or "") in TERMINAL_STATES
+                )
         from backend.data_store import get_store
         from backend.store_io import run_store
 

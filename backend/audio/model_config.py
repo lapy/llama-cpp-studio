@@ -323,6 +323,39 @@ def _validate_core_runtime_options(config: dict, errors: List[str]) -> None:
             errors.append(f"{key} must be bool")
 
 
+def migrate_audio_request_defaults(config: dict) -> dict:
+    """Move pre-v1 speech/transcription defaults into the generic task bucket.
+
+    Existing model rows may still carry the old per-task buckets. The v1
+    contract stores request defaults in ``task_defaults`` only, so migrate them
+    once when a config is read or written instead of making the old shape a
+    permanent compatibility path.
+    """
+    if not isinstance(config, dict):
+        return config
+    from backend.engines.audio_cpp.identity import is_audio_engine_id
+
+    sections = [config]
+    engines = config.get("engines")
+    if isinstance(engines, dict):
+        for key, section in engines.items():
+            if isinstance(section, dict) and is_audio_engine_id(str(section.get("engine") or key)):
+                sections.append(section)
+
+    for section in sections:
+        if not isinstance(section, dict):
+            continue
+        if not isinstance(section.get("task_defaults"), dict):
+            for legacy_key in ("speech_defaults", "transcription_defaults"):
+                legacy = section.get(legacy_key)
+                if isinstance(legacy, dict):
+                    section["task_defaults"] = legacy
+                    break
+        for legacy_key in ("speech_defaults", "transcription_defaults"):
+            section.pop(legacy_key, None)
+    return config
+
+
 def validate_audio_model_config(
     store: Any,
     model: dict,

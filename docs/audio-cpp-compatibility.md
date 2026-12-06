@@ -79,6 +79,16 @@ integration surface before it:
 - **0.9.5** — inline `voice_ref`, `models-root`, and explicit model-variant routing;
   validated end-to-end, including a real CPU inference run.
 - **0.9.6–0.9.7** — pre-OpenAPI releases; unsupported by this Studio build.
+
+### Update channel
+
+The release channel never advertises a tag that cannot be activated. If the
+latest GitHub release has no OpenAPI contract (for example `v0.9.7`), the
+check-updates payload reports `update_channel: "branch"`, a `latest_commit` for
+`main`, `latest_release: null`, and a `release_skipped` note. Update then builds
+the upstream branch instead of rebuilding the unsupported tag. The tracking ref
+is persisted as `main`, so subsequent checks stay on the branch channel until an
+OpenAPI-capable release is published.
 - **0.9.8** — publishes OpenAPI 3.1 (`app/server/server_contract.json`,
   `GET /openapi.json`) and the `POST /v1/tasks/run` route Studio requires.
 
