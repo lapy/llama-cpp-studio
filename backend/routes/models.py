@@ -1997,9 +1997,7 @@ def _update_model_config_payload(model_id: str, config: dict):
 
     store = get_store()
     model = _get_model_or_404(store, model_id)
-    merged = migrate_audio_request_defaults(
-        merge_model_config_put(model.get("config"), config)
-    )
+    merged = migrate_audio_request_defaults(merge_model_config_put(model.get("config"), config))
     _validate_model_runtime_config(store, model, merged)
     eff = effective_model_config(merged)
     conflicts = find_model_name_conflicts(store, model_id, eff)

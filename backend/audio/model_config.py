@@ -339,9 +339,7 @@ def migrate_audio_request_defaults(config: dict) -> dict:
     engines = config.get("engines")
     if isinstance(engines, dict):
         for key, section in engines.items():
-            if isinstance(section, dict) and is_audio_engine_id(
-                str(section.get("engine") or key)
-            ):
+            if isinstance(section, dict) and is_audio_engine_id(str(section.get("engine") or key)):
                 sections.append(section)
 
     for section in sections:

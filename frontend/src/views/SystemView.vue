@@ -20,6 +20,15 @@
       >
         <template #actions>
           <Button
+            label="Clear finished activity"
+            icon="pi pi-trash"
+            severity="secondary"
+            outlined
+            size="small"
+            :loading="clearing"
+            @click="clearFinishedActivity"
+          />
+          <Button
             label="Refresh status"
             icon="pi pi-refresh"
             severity="secondary"
@@ -63,6 +72,7 @@
         <p class="page-form__hint">
           The diagnostic bundle contains redacted service information for troubleshooting.
         </p>
+        <p v-if="clearNotice" class="page-form__hint" role="status">{{ clearNotice }}</p>
       </PageSection>
     </template>
     <HardwarePanel v-else-if="activeSection === 'hardware'" />
@@ -75,6 +85,7 @@
 <script setup>
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRoute } from 'vue-router'
+import axios from 'axios'
 import Button from 'primevue/button'
 import { useEnginesStore } from '@/stores/engines'
 import ConfigBackupPanel from '@/components/system/ConfigBackupPanel.vue'
@@ -100,6 +111,8 @@ const systemStore = useEnginesStore()
 const route = useRoute()
 const clock = ref(Date.now())
 const refreshing = ref(false)
+const clearing = ref(false)
+const clearNotice = ref('')
 const activeSection = computed(() =>
   route.hash === '#hardware'
     ? 'hardware'
@@ -146,6 +159,23 @@ const persistenceFailureLabel = computed(() => {
   }
   return 'A persistence error occurred. Its details were not exported.'
 })
+
+async function clearFinishedActivity() {
+  if (clearing.value) return
+  clearing.value = true
+  clearNotice.value = ''
+  try {
+    const { data } = await axios.post('/api/tasks/dismiss-finished')
+    const count = Number(data?.dismissed) || 0
+    clearNotice.value = count
+      ? `Cleared ${count} finished ${count === 1 ? 'activity' : 'activities'}.`
+      : 'No finished activity to clear.'
+  } catch {
+    clearNotice.value = 'Finished activity could not be cleared. Try again.'
+  } finally {
+    clearing.value = false
+  }
+}
 
 async function refreshStatus() {
   if (refreshing.value) return

@@ -577,6 +577,22 @@ async def dismiss_activity_task(request: Request):
     return {"ok": True}
 
 
+@app.post("/api/tasks/dismiss-finished")
+async def dismiss_finished_activity():
+    """Clear finished activity, including durable rows no longer in the snapshot."""
+    pm = get_progress_manager()
+    dismissed = 0
+    for task in list(pm.snapshot_tasks()):
+        if str(task.get("status") or "") in {"queued", "running", "cancelling"}:
+            continue
+        if pm.dismiss_task(str(task.get("task_id") or "")):
+            dismissed += 1
+    from backend.operations.supervisor import get_supervisor
+
+    dismissed += get_supervisor().forget_finished_operations()
+    return {"ok": True, "dismissed": dismissed}
+
+
 @app.get("/api/events")
 async def sse_events(request: Request):
     """Server-Sent Events endpoint for progress tracking."""
