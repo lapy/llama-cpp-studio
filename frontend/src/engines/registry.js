@@ -346,11 +346,10 @@ export const ENGINE_DESCRIPTORS = Object.freeze({
     // descriptor. With this flag the pinned-card set is empty.
     genericPanel: true,
     buildOptionsPath: '/api/engines/audio_cpp/build-options',
-    // Extension routes that are NOT lifecycle verbs: the composed contract and
-    // the community voice-preset set live under the engine's `/audio` prefix.
+    // Extension routes that are NOT lifecycle verbs: the composed contract
+    // lives under the engine's `/audio` prefix.
     audioExtensions: Object.freeze({
       contract: '/api/engines/audio_cpp/audio/contract',
-      communityVoices: '/api/engines/audio_cpp/audio/community-voices',
     }),
     // R101: ModelConfig renders the audio panel for this family (declared here
     // instead of comparing engine ids at every site).
@@ -364,17 +363,22 @@ export const ENGINE_DESCRIPTORS = Object.freeze({
     cancelPath: '/api/engines/audio_cpp/cancel',
     // No fallbackFormats: curated audio packages are gated by package_kind,
     // not by artifact format (see inferredEnginesForModel).
-    configCopy: Object.freeze({
-      stableIdLabel: 'Model ID while running',
-      stableIdAria: 'Stable model ID',
-      aliasLabel: 'Friendly API name',
-      aliasTooltip: 'Optional name apps send as model. Running state uses the stable ID.',
-      unknownKeysPrefix: 'Unrecognized audio.cpp keys are preserved on save:',
-    }),
     configTabs: Object.freeze([
       Object.freeze({ id: 'server', label: 'Runtime', icon: 'pi pi-server' }),
-      Object.freeze({ id: 'assets', label: 'Assets', icon: 'pi pi-folder-open' }),
-      Object.freeze({ id: 'api', label: 'Defaults', icon: 'pi pi-sliders-h' }),
+      Object.freeze({
+        id: 'assets',
+        label: 'Voice assets',
+        icon: 'pi pi-folder-open',
+        // `#assets` remains a working deep link for existing bookmarks.
+        aliases: Object.freeze(['assets']),
+      }),
+      Object.freeze({
+        id: 'api',
+        label: 'Request defaults',
+        icon: 'pi pi-sliders-h',
+        // `#defaults` was the visible label before this rename.
+        aliases: Object.freeze(['defaults']),
+      }),
       Object.freeze({ id: 'launch', label: 'Launch', icon: 'pi pi-play' }),
     ]),
     configCapabilities: Object.freeze({
@@ -512,10 +516,10 @@ export function buildOptionsPath(engineId) {
 }
 
 /**
- * Declared server path of an audio.cpp EXTENSION route (`contract` or
- * `communityVoices`). The audio engine's lifecycle verbs ride the generic
- * engine-scoped router; its extension routes are declared on the descriptor so
- * no caller hardcodes the engine-id prefix.
+ * Declared server path of an audio.cpp EXTENSION route (`contract`). The audio
+ * engine's lifecycle verbs ride the generic engine-scoped router; its extension
+ * routes are declared on the descriptor so no caller hardcodes the engine-id
+ * prefix.
  */
 export function audioExtensionPath(kind) {
   const descriptor = ENGINE_DESCRIPTORS[DEFAULT_AUDIO_ENGINE_ID]

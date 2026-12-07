@@ -65,131 +65,26 @@
       tabindex="0"
       class="config-tab-panel"
     >
-      <div class="config-card">
-        <div class="runtime-common-head">
-          <h3 class="page-subheading">Common settings</h3>
-          <div class="toggle-field runtime-advanced-toggle">
-            <ToggleSwitch v-model="showAdvancedRuntime" input-id="audio-runtime-advanced" />
-            <label for="audio-runtime-advanced">Advanced</label>
-          </div>
-        </div>
-
-        <div
-          v-if="commonRuntimeParams.length"
-          class="params-grid section-params runtime-common-grid"
-        >
-          <div
-            v-for="param in commonRuntimeParams"
-            :key="`common-${param.scope}-${param.key}`"
-            class="param-field"
-            :class="{ 'param-field--unsupported': param.supported === false }"
-          >
-            <div class="param-field__head">
-              <label :for="`audio-common-${param.scope}-${param.key}`" class="param-field__label">
-                {{ param.label }}
-                <Tag
-                  v-if="param.required && !param.dependency"
-                  value="Required"
-                  severity="danger"
-                />
-                <Tag
-                  v-if="param.supported === false"
-                  value="Not in this build"
-                  severity="secondary"
-                  class="param-supported-tag"
-                />
-                <Tag
-                  v-for="tag in dependencyFieldTags(param)"
-                  :key="`common-dep-${param.key}-${tag.key}`"
-                  :value="tag.label"
-                  :severity="tag.severity"
-                />
-                <i
-                  v-if="paramHasExtraInfo(param)"
-                  class="pi pi-info-circle param-info"
-                  v-tooltip.top="paramDescriptionTooltip(param)"
-                />
-              </label>
-            </div>
-            <AudioParamField
-              :id="`audio-common-${param.scope}-${param.key}`"
-              :param="param"
-              :model-value="audioParamValue(param)"
-              :options="audioParamOptions(param)"
-              :disabled="param.supported === false"
-              @update:model-value="(value) => setAudioParamValue(param, value)"
-              @update:json="(value) => updateAudioJsonParam(param, value)"
-            />
-            <small
-              v-if="param.install_hint && !audioParamHasExplicitValue(param)"
-              class="param-install-hint"
-              >{{ param.install_hint }}</small
-            >
-          </div>
-        </div>
-        <StateBanner v-else severity="info" icon="" class="runtime-empty-message">
-          No common runtime settings were found in the current audio.cpp parameter index.
-        </StateBanner>
-
-        <template v-if="showAdvancedRuntime">
-          <div class="audio-advanced">
-            <div class="config-toolbar__row">
-              <span class="p-input-icon-left config-search-wrap">
-                <i class="pi pi-search" aria-hidden="true" />
-                <InputText
-                  v-model="serverSearchQuery"
-                  type="search"
-                  placeholder="Search to add a parameter…"
-                  class="config-search-input"
-                  aria-label="Search parameters to add"
-                />
-              </span>
-              <Button
-                v-if="serverSearchQuery"
-                icon="pi pi-times"
-                text
-                rounded
-                severity="secondary"
-                aria-label="Clear search"
-                @click="serverSearchQuery = ''"
-              />
-              <div class="toggle-field">
-                <ToggleSwitch v-model="hideUnsupportedParams" input-id="audio-hide-unsupported" />
-                <label for="audio-hide-unsupported">Hide unsupported</label>
-              </div>
-            </div>
-
-            <div v-if="serverSearchQuery.trim()" class="param-tag-cloud-wrap">
-              <h3 class="page-subheading">Add parameter</h3>
-              <div v-if="advancedSearchTagResults.length" class="param-tag-cloud" role="list">
-                <button
-                  v-for="param in advancedSearchTagResults"
-                  :key="`tag-${advancedParamId(param)}`"
-                  type="button"
-                  class="param-search-tag"
-                  role="listitem"
-                  @click="addAdvancedParam(param)"
-                >
-                  <span class="param-search-tag__label">{{ param.label }}</span>
-                  <code class="param-search-tag__key">{{ param.key }}</code>
-                </button>
-              </div>
-              <StateBanner v-else severity="info" icon="">No parameters match.</StateBanner>
-            </div>
-
-            <h3 class="page-subheading">Parameters</h3>
-            <StateBanner v-if="!advancedPaneParams.length" severity="info" icon="">
-              Search above to add advanced options. Saved values appear here automatically.
-            </StateBanner>
-            <div v-else class="params-grid section-params">
+      <PageSection
+        variant="plain"
+        title="Runtime"
+        description="Choose the audio engine parameters used when this model starts."
+      >
+        <div class="config-card">
+          <section class="runtime-section" aria-labelledby="audio-runtime-common-title">
+            <h3 id="audio-runtime-common-title" class="page-subheading">Common settings</h3>
+            <div v-if="commonRuntimeParams.length" class="params-grid section-params">
               <div
-                v-for="param in advancedPaneParams"
-                :key="`adv-${advancedParamId(param)}`"
+                v-for="param in commonRuntimeParams"
+                :key="`common-${param.scope}-${param.key}`"
                 class="param-field"
                 :class="{ 'param-field--unsupported': param.supported === false }"
               >
                 <div class="param-field__head">
-                  <label :for="`audio-${param.scope}-${param.key}`" class="param-field__label">
+                  <label
+                    :for="`audio-common-${param.scope}-${param.key}`"
+                    class="param-field__label"
+                  >
                     {{ param.label }}
                     <Tag
                       v-if="param.required && !param.dependency"
@@ -204,7 +99,7 @@
                     />
                     <Tag
                       v-for="tag in dependencyFieldTags(param)"
-                      :key="`dep-${param.key}-${tag.key}`"
+                      :key="`common-dep-${param.key}-${tag.key}`"
                       :value="tag.label"
                       :severity="tag.severity"
                     />
@@ -214,21 +109,9 @@
                       v-tooltip.top="paramDescriptionTooltip(param)"
                     />
                   </label>
-                  <Button
-                    v-if="canRemoveAdvancedParam(param)"
-                    type="button"
-                    icon="pi pi-times"
-                    text
-                    rounded
-                    severity="secondary"
-                    class="param-remove-btn"
-                    aria-label="Remove parameter (reset to default)"
-                    v-tooltip.top="'Remove from pane (reset to default)'"
-                    @click="removeAdvancedParam(param)"
-                  />
                 </div>
                 <AudioParamField
-                  :id="`audio-${param.scope}-${param.key}`"
+                  :id="`audio-common-${param.scope}-${param.key}`"
                   :param="param"
                   :model-value="audioParamValue(param)"
                   :options="audioParamOptions(param)"
@@ -243,9 +126,135 @@
                 >
               </div>
             </div>
-          </div>
-        </template>
-      </div>
+            <StateBanner v-else severity="info" icon="" class="runtime-empty-message">
+              No common runtime settings were found in the current audio.cpp parameter index.
+            </StateBanner>
+          </section>
+          <section
+            class="runtime-section runtime-section--advanced"
+            aria-labelledby="audio-runtime-parameters-title"
+          >
+            <div class="runtime-section__head">
+              <h3 id="audio-runtime-parameters-title" class="page-subheading">Parameters</h3>
+              <div class="toggle-field">
+                <ToggleSwitch v-model="showAdvancedRuntime" input-id="audio-runtime-advanced" />
+                <label for="audio-runtime-advanced">Show advanced parameters</label>
+              </div>
+            </div>
+            <div v-if="showAdvancedRuntime" class="audio-advanced">
+              <div class="config-toolbar__row">
+                <span class="p-input-icon-left config-search-wrap">
+                  <i class="pi pi-search" aria-hidden="true" />
+                  <InputText
+                    v-model="serverSearchQuery"
+                    type="search"
+                    placeholder="Search to add a parameter…"
+                    class="config-search-input"
+                    aria-label="Search parameters to add"
+                  />
+                </span>
+                <Button
+                  v-if="serverSearchQuery"
+                  icon="pi pi-times"
+                  text
+                  rounded
+                  severity="secondary"
+                  aria-label="Clear search"
+                  @click="serverSearchQuery = ''"
+                />
+                <div class="toggle-field">
+                  <ToggleSwitch v-model="hideUnsupportedParams" input-id="audio-hide-unsupported" />
+                  <label for="audio-hide-unsupported">Hide unsupported</label>
+                </div>
+              </div>
+
+              <div v-if="serverSearchQuery.trim()" class="param-tag-cloud-wrap">
+                <h4 class="page-subheading">Add parameter</h4>
+                <div v-if="advancedSearchTagResults.length" class="param-tag-cloud" role="list">
+                  <button
+                    v-for="param in advancedSearchTagResults"
+                    :key="`tag-${advancedParamId(param)}`"
+                    type="button"
+                    class="param-search-tag"
+                    role="listitem"
+                    @click="addAdvancedParam(param)"
+                  >
+                    <span class="param-search-tag__label">{{ param.label }}</span>
+                    <code class="param-search-tag__key">{{ param.key }}</code>
+                  </button>
+                </div>
+                <StateBanner v-else severity="info" icon="">No parameters match.</StateBanner>
+              </div>
+
+              <StateBanner v-if="!advancedPaneParams.length" severity="info" icon="">
+                Search above to add advanced options. Saved values appear here automatically.
+              </StateBanner>
+              <div v-else class="params-grid section-params">
+                <div
+                  v-for="param in advancedPaneParams"
+                  :key="`adv-${advancedParamId(param)}`"
+                  class="param-field"
+                  :class="{ 'param-field--unsupported': param.supported === false }"
+                >
+                  <div class="param-field__head">
+                    <label :for="`audio-${param.scope}-${param.key}`" class="param-field__label">
+                      {{ param.label }}
+                      <Tag
+                        v-if="param.required && !param.dependency"
+                        value="Required"
+                        severity="danger"
+                      />
+                      <Tag
+                        v-if="param.supported === false"
+                        value="Not in this build"
+                        severity="secondary"
+                        class="param-supported-tag"
+                      />
+                      <Tag
+                        v-for="tag in dependencyFieldTags(param)"
+                        :key="`dep-${param.key}-${tag.key}`"
+                        :value="tag.label"
+                        :severity="tag.severity"
+                      />
+                      <i
+                        v-if="paramHasExtraInfo(param)"
+                        class="pi pi-info-circle param-info"
+                        v-tooltip.top="paramDescriptionTooltip(param)"
+                      />
+                    </label>
+                    <Button
+                      v-if="canRemoveAdvancedParam(param)"
+                      type="button"
+                      icon="pi pi-times"
+                      text
+                      rounded
+                      severity="secondary"
+                      class="param-remove-btn"
+                      aria-label="Remove parameter (reset to default)"
+                      v-tooltip.top="'Remove from pane (reset to default)'"
+                      @click="removeAdvancedParam(param)"
+                    />
+                  </div>
+                  <AudioParamField
+                    :id="`audio-${param.scope}-${param.key}`"
+                    :param="param"
+                    :model-value="audioParamValue(param)"
+                    :options="audioParamOptions(param)"
+                    :disabled="param.supported === false"
+                    @update:model-value="(value) => setAudioParamValue(param, value)"
+                    @update:json="(value) => updateAudioJsonParam(param, value)"
+                  />
+                  <small
+                    v-if="param.install_hint && !audioParamHasExplicitValue(param)"
+                    class="param-install-hint"
+                    >{{ param.install_hint }}</small
+                  >
+                </div>
+              </div>
+            </div>
+          </section>
+        </div>
+      </PageSection>
     </div>
 
     <!-- Assets -->
@@ -257,122 +266,56 @@
       tabindex="0"
       class="config-tab-panel"
     >
-      <div class="config-card">
-        <div class="tts-subsection__head">
-          <h3 class="page-subheading">Community preset voices</h3>
-          <Button
-            :label="
-              communityVoicesInstalled ? 'Re-download preset voices' : 'Download preset voices'
-            "
-            icon="pi pi-download"
-            size="small"
-            severity="secondary"
-            outlined
-            type="button"
-            :loading="communityVoicesInstalling"
-            @click="installCommunityVoices"
-          />
-          <Button
-            v-if="communityVoicesAnyInstalled"
-            label="Remove preset voices"
-            icon="pi pi-trash"
-            size="small"
-            severity="danger"
-            outlined
-            type="button"
-            :loading="communityVoicesRemoving"
-            @click="confirmRemoveCommunityVoices"
-          />
-        </div>
-        <p class="config-muted-hint">
-          Demo clips from audio.cpp. After download, use a voice name such as demo_1_man, then apply
-          and restart so the server picks them up.
-        </p>
-        <div v-if="communityVoicesLoading && !communityVoiceItems.length" class="config-muted-hint">
-          Loading community preset voices…
-        </div>
-        <div v-else-if="!communityVoiceItems.length" class="config-muted-hint">
-          Community preset voices are unavailable.
-        </div>
-        <div v-else class="reference-audio-list">
-          <div v-for="item in communityVoiceItems" :key="item.id" class="reference-audio-row">
-            <div class="reference-audio-row__meta">
-              <code class="reference-audio-row__path">{{ item.label || item.id }}</code>
-              <span class="reference-audio-row__size">{{ item.reference_text }}</span>
-              <Tag
-                :value="item.installed ? 'Installed' : 'Not downloaded'"
-                :severity="item.installed ? 'success' : 'secondary'"
-              />
-            </div>
-          </div>
-        </div>
-      </div>
-
-      <div class="config-card">
-        <div class="tts-subsection__head">
-          <h3 class="page-subheading">Reference audio</h3>
-          <div class="reference-audio-actions">
-            <input
-              ref="referenceUploadInput"
-              type="file"
-              accept=".wav,audio/wav,audio/x-wav"
-              class="reference-audio-upload-input"
-              @change="onReferenceAudioSelected"
-            />
+      <PageSection
+        variant="plain"
+        title="Voice assets"
+        description="Save voice presets and upload the reference clips that support them."
+      >
+        <div v-if="supportsVoicePresets" class="config-card">
+          <div class="tts-subsection__head">
+            <h3 class="page-subheading">Voice presets</h3>
             <Button
-              label="Upload WAV"
-              icon="pi pi-upload"
+              label="Add preset"
+              icon="pi pi-plus"
               size="small"
               severity="secondary"
               outlined
               type="button"
-              :loading="referenceAudioUploading"
-              v-tooltip.top="'Max 60 MB per file'"
-              @click="openReferenceAudioUpload"
-            />
-            <Button
-              icon="pi pi-refresh"
-              size="small"
-              severity="secondary"
-              text
-              rounded
-              type="button"
-              aria-label="Refresh reference audio list"
-              :loading="referenceAudioLoading"
-              @click="loadReferenceAudio"
+              @click="addVoicePreset"
             />
           </div>
-        </div>
 
-        <div v-if="referenceAudioLoading && !referenceAudioItems.length" class="config-muted-hint">
-          Loading reference audio…
-        </div>
-        <div v-else-if="!uploadedReferenceAudio.length" class="config-muted-hint">
-          No reference audio uploaded yet.
-        </div>
-        <div v-else class="reference-audio-list">
-          <div v-for="item in uploadedReferenceAudio" :key="item.path" class="reference-audio-row">
-            <div class="reference-audio-row__meta">
-              <code class="reference-audio-row__path">
-                {{ item.display_path || item.relative_path || item.path }}
-              </code>
-              <span class="reference-audio-row__size">{{ formatBytes(item.size_bytes) }}</span>
-              <Tag
-                v-for="usage in item.used_by || []"
-                :key="`${item.path}-${usage}`"
-                :value="usage"
-                severity="info"
-              />
-            </div>
-            <div class="reference-audio-row__actions">
-              <Button
-                v-if="supportsVoicePresets && voicePresetRows.length"
-                label="Use in preset"
-                icon="pi pi-link"
-                size="small"
-                text
-                type="button"
-                @click="openUseReferenceInPreset(item)"
+          <div class="voice-preset-card voice-preset-defaults param-field">
+            <label class="param-field__label">
+              {{
+                requiresSessionVoice ? 'Default voice preset (required)' : 'Default voice preset'
+              }}
+            </label>
+            <Select
+              :model-value="defaultVoicePresetSelection"
+              :options="defaultVoicePresetOptions"
+              optionLabel="label"
+              optionValue="value"
+              :placeholder="
+                requiresSessionVoice ? 'Required for session prepare' : 'Use Defaults tab values'
+              "
+              showClear
+              class="param-input"
+              @update:model-value="setDefaultVoicePresetSelection"
+            />
+          </div>
+
+          <div v-if="!voicePresetRows.length" class="config-muted-hint">
+            {{ emptyVoicePresetsHint }}
+          </div>
+          <div v-for="row in voicePresetRows" :key="row.id" class="voice-preset-card">
+            <div class="voice-preset-card__head">
+              <InputText
+                :model-value="voicePresetNameDraft(row.name)"
+                class="voice-preset-card__name"
+                placeholder="preset-name"
+                @update:model-value="(value) => setVoicePresetNameDraft(row.name, value)"
+                @blur="() => commitVoicePresetRename(row.name)"
               />
               <Button
                 icon="pi pi-trash"
@@ -380,122 +323,147 @@
                 text
                 rounded
                 type="button"
-                aria-label="Delete reference audio"
-                :loading="referenceAudioDeleting === item.filename"
-                @click="deleteReferenceAudioItem(item)"
+                aria-label="Remove preset"
+                @click="removeVoicePreset(row.name)"
               />
             </div>
-          </div>
-        </div>
-      </div>
-
-      <div v-if="supportsVoicePresets" class="config-card">
-        <div class="tts-subsection__head">
-          <h3 class="page-subheading">Voice presets</h3>
-          <Button
-            label="Add preset"
-            icon="pi pi-plus"
-            size="small"
-            severity="secondary"
-            outlined
-            type="button"
-            @click="addVoicePreset"
-          />
-        </div>
-
-        <div v-if="!voicePresetRows.length" class="config-muted-hint">
-          {{ emptyVoicePresetsHint }}
-        </div>
-        <div v-for="row in voicePresetRows" :key="row.id" class="voice-preset-card">
-          <div class="voice-preset-card__head">
-            <InputText
-              :model-value="voicePresetNameDraft(row.name)"
-              class="voice-preset-card__name"
-              placeholder="preset-name"
-              @update:model-value="(value) => setVoicePresetNameDraft(row.name, value)"
-              @blur="() => commitVoicePresetRename(row.name)"
-            />
-            <Button
-              icon="pi pi-trash"
-              severity="danger"
-              text
-              rounded
-              type="button"
-              aria-label="Remove preset"
-              @click="removeVoicePreset(row.name)"
-            />
-          </div>
-          <div class="voice-preset-card__grid">
-            <div
-              v-for="field in voicePresetFieldDefs"
-              :key="`${row.id}-${field.key}`"
-              class="param-field"
-            >
-              <label class="param-field__label">
-                {{ field.label }}
-              </label>
-              <div v-if="field.type === 'path'" class="reference-path-field">
-                <Select
+            <div class="voice-preset-card__grid">
+              <div
+                v-for="field in voicePresetFieldDefs"
+                :key="`${row.id}-${field.key}`"
+                class="param-field"
+              >
+                <label class="param-field__label">
+                  {{ field.label }}
+                </label>
+                <div v-if="field.type === 'path'" class="reference-path-field">
+                  <Select
+                    :model-value="row.preset[field.key] || ''"
+                    :options="referenceAudioPathOptions"
+                    optionLabel="label"
+                    optionValue="value"
+                    placeholder="Choose uploaded clip or type below"
+                    showClear
+                    editable
+                    class="param-input reference-path-field__dropdown"
+                    @update:model-value="(value) => setVoicePresetField(row.name, field.key, value)"
+                  />
+                </div>
+                <Textarea
+                  v-else-if="field.type === 'textarea'"
                   :model-value="row.preset[field.key] || ''"
-                  :options="referenceAudioPathOptions"
+                  :placeholder="field.placeholder || ''"
+                  rows="2"
+                  class="w-full textarea-cli param-input"
+                  @update:model-value="(value) => setVoicePresetField(row.name, field.key, value)"
+                />
+                <Select
+                  v-else-if="fieldSelectOptions(field).length"
+                  :model-value="row.preset[field.key] || ''"
+                  :options="fieldSelectOptions(field)"
                   optionLabel="label"
                   optionValue="value"
-                  placeholder="Choose uploaded clip or type below"
+                  :placeholder="field.placeholder || 'Choose a packaged voice'"
                   showClear
                   editable
-                  class="param-input reference-path-field__dropdown"
+                  class="param-input"
+                  @update:model-value="(value) => setVoicePresetField(row.name, field.key, value)"
+                />
+                <InputText
+                  v-else-if="field.type !== 'path'"
+                  :model-value="row.preset[field.key] || ''"
+                  :placeholder="field.placeholder || ''"
+                  class="param-input"
                   @update:model-value="(value) => setVoicePresetField(row.name, field.key, value)"
                 />
               </div>
-              <Textarea
-                v-else-if="field.type === 'textarea'"
-                :model-value="row.preset[field.key] || ''"
-                :placeholder="field.placeholder || ''"
-                rows="2"
-                class="w-full textarea-cli param-input"
-                @update:model-value="(value) => setVoicePresetField(row.name, field.key, value)"
-              />
-              <Select
-                v-else-if="fieldSelectOptions(field).length"
-                :model-value="row.preset[field.key] || ''"
-                :options="fieldSelectOptions(field)"
-                optionLabel="label"
-                optionValue="value"
-                :placeholder="field.placeholder || 'Choose a packaged voice'"
-                showClear
-                editable
-                class="param-input"
-                @update:model-value="(value) => setVoicePresetField(row.name, field.key, value)"
-              />
-              <InputText
-                v-else-if="field.type !== 'path'"
-                :model-value="row.preset[field.key] || ''"
-                :placeholder="field.placeholder || ''"
-                class="param-input"
-                @update:model-value="(value) => setVoicePresetField(row.name, field.key, value)"
-              />
             </div>
           </div>
         </div>
+        <div class="config-card">
+          <div class="tts-subsection__head">
+            <h3 class="page-subheading">Reference audio</h3>
+            <div class="reference-audio-actions">
+              <input
+                ref="referenceUploadInput"
+                type="file"
+                accept=".wav,audio/wav,audio/x-wav"
+                class="reference-audio-upload-input"
+                @change="onReferenceAudioSelected"
+              />
+              <Button
+                label="Upload WAV"
+                icon="pi pi-upload"
+                size="small"
+                severity="secondary"
+                outlined
+                type="button"
+                :loading="referenceAudioUploading"
+                v-tooltip.top="'Max 60 MB per file'"
+                @click="openReferenceAudioUpload"
+              />
+              <Button
+                icon="pi pi-refresh"
+                size="small"
+                severity="secondary"
+                text
+                rounded
+                type="button"
+                aria-label="Refresh reference audio list"
+                :loading="referenceAudioLoading"
+                @click="loadReferenceAudio"
+              />
+            </div>
+          </div>
 
-        <div class="param-field">
-          <label class="param-field__label">
-            {{ requiresSessionVoice ? 'Default voice preset (required)' : 'Default voice preset' }}
-          </label>
-          <Select
-            :model-value="defaultVoicePresetSelection"
-            :options="defaultVoicePresetOptions"
-            optionLabel="label"
-            optionValue="value"
-            :placeholder="
-              requiresSessionVoice ? 'Required for session prepare' : 'Use Defaults tab values'
-            "
-            showClear
-            class="param-input"
-            @update:model-value="setDefaultVoicePresetSelection"
-          />
+          <div
+            v-if="referenceAudioLoading && !referenceAudioItems.length"
+            class="config-muted-hint"
+          >
+            Loading reference audio…
+          </div>
+          <div v-else-if="!referenceAudioItems.length" class="config-muted-hint">
+            No reference audio uploaded yet.
+          </div>
+          <div v-else class="reference-audio-list">
+            <div v-for="item in referenceAudioItems" :key="item.path" class="reference-audio-row">
+              <div class="reference-audio-row__meta">
+                <code class="reference-audio-row__path">
+                  {{ item.display_path || item.relative_path || item.path }}
+                </code>
+                <span class="reference-audio-row__size">{{ formatBytes(item.size_bytes) }}</span>
+                <Tag
+                  v-for="usage in item.used_by || []"
+                  :key="`${item.path}-${usage}`"
+                  :value="usage"
+                  severity="info"
+                />
+              </div>
+              <div class="reference-audio-row__actions">
+                <Button
+                  v-if="supportsVoicePresets && voicePresetRows.length"
+                  label="Use in preset"
+                  icon="pi pi-link"
+                  size="small"
+                  text
+                  type="button"
+                  @click="openUseReferenceInPreset(item)"
+                />
+                <Button
+                  icon="pi pi-trash"
+                  severity="danger"
+                  text
+                  rounded
+                  type="button"
+                  aria-label="Delete reference audio"
+                  :loading="referenceAudioDeleting === item.filename"
+                  @click="deleteReferenceAudioItem(item)"
+                />
+              </div>
+            </div>
+          </div>
         </div>
-      </div>
+      </PageSection>
     </div>
 
     <!-- Defaults (+ API reference) -->
@@ -507,20 +475,26 @@
       tabindex="0"
       class="config-tab-panel"
     >
-      <ModelConfigAudioProfiles
-        :title="requestDefaultsSectionTitle"
-        :endpoint="apiEndpoint"
-        :guidance="instructionsPolicyGuidance"
-        :profiled="isProfiledAudioModel"
-        :groups="requestFieldGroups"
-        :resolve-value="requestDefaultValue"
-        :resolve-options="fieldSelectOptions"
-        :defaults-preview="swapSetParamsPreview"
-        :api-example="requestApiExample"
-        :model-id="config.model_alias || stableModelId || 'your-model-id'"
-        :capabilities="audioRequestCapabilities"
-        @update-request-default="applyProfileDefault"
-      />
+      <PageSection
+        variant="plain"
+        title="Request defaults"
+        description="Values applied to requests that do not provide them."
+      >
+        <ModelConfigAudioProfiles
+          :title="requestDefaultsSectionTitle"
+          :endpoint="apiEndpoint"
+          :guidance="instructionsPolicyGuidance"
+          :profiled="isProfiledAudioModel"
+          :groups="requestFieldGroups"
+          :resolve-value="requestDefaultValue"
+          :resolve-options="fieldSelectOptions"
+          :defaults-preview="swapSetParamsPreview"
+          :api-example="requestApiExample"
+          :model-id="config.model_alias || stableModelId || 'your-model-id'"
+          :capabilities="audioRequestCapabilities"
+          @update-request-default="applyProfileDefault"
+        />
+      </PageSection>
     </div>
   </div>
 </template>
@@ -528,8 +502,6 @@
 <script setup>
 import { computed, onMounted, ref, watch, onUnmounted } from 'vue'
 import { useToast } from 'primevue/usetoast'
-import { useConfirm } from 'primevue/useconfirm'
-import { requireSingleConfirmation } from '@/composables/singleConfirm'
 import Button from 'primevue/button'
 import Tag from 'primevue/tag'
 import InputText from 'primevue/inputtext'
@@ -538,6 +510,7 @@ import Select from 'primevue/select'
 import Textarea from 'primevue/textarea'
 import SectionTabs from '@/components/common/SectionTabs.vue'
 import StateBanner from '@/components/common/StateBanner.vue'
+import PageSection from '@/components/common/PageSection.vue'
 import AudioParamField from '@/components/audio/AudioParamField.vue'
 import AudioContractNotice from '@/components/audio/AudioContractNotice.vue'
 import ModelConfigAudioProfiles from '@/components/models/ModelConfigAudioProfiles.vue'
@@ -582,7 +555,6 @@ const props = defineProps({
 const emit = defineEmits(['rescan-complete'])
 
 const toast = useToast()
-const confirm = useConfirm()
 const enginesStore = useEnginesStore()
 const modelStore = useModelStore()
 
@@ -598,10 +570,6 @@ const referenceAudioItems = ref([])
 const referenceAudioLoading = ref(false)
 const referenceAudioUploading = ref(false)
 const referenceAudioDeleting = ref('')
-const communityVoiceItems = ref([])
-const communityVoicesLoading = ref(false)
-const communityVoicesInstalling = ref(false)
-const communityVoicesRemoving = ref(false)
 const referenceUploadInput = ref(null)
 const REFERENCE_AUDIO_MAX_BYTES = 60 * 1024 * 1024
 
@@ -701,20 +669,6 @@ function paramHasExtraInfo(param) {
   )
 }
 
-const uploadedReferenceAudio = computed(() =>
-  referenceAudioItems.value.filter((item) => item.storage !== 'community'),
-)
-
-const communityVoicesInstalled = computed(
-  () =>
-    communityVoiceItems.value.length > 0 &&
-    communityVoiceItems.value.every((item) => item.installed),
-)
-
-const communityVoicesAnyInstalled = computed(() =>
-  communityVoiceItems.value.some((item) => item.installed),
-)
-
 const referenceAudioPathOptions = computed(() =>
   referenceAudioItems.value.map((item) => ({
     label: item.display_path || item.relative_path || item.path,
@@ -769,13 +723,10 @@ watch(
   (modelId) => {
     if (modelId) {
       void loadReferenceAudio()
-      void loadCommunityVoices()
     } else {
       referenceAudioEpoch += 1
       referenceAudioItems.value = []
       referenceAudioLoading.value = false
-      communityVoiceItems.value = []
-      communityVoicesLoading.value = false
     }
   },
   { immediate: true },
@@ -784,7 +735,6 @@ watch(
 watch(currentTab, (tab) => {
   if (tab === 'assets' && props.modelId) {
     void loadReferenceAudio()
-    void loadCommunityVoices()
   }
 })
 
@@ -816,96 +766,6 @@ async function loadReferenceAudio() {
       referenceAudioLoading.value = false
     }
   }
-}
-
-async function loadCommunityVoices() {
-  if (typeof modelStore.listCommunityVoices !== 'function') return
-  communityVoicesLoading.value = true
-  try {
-    const payload = await modelStore.listCommunityVoices()
-    if (referenceAudioDisposed) return
-    communityVoiceItems.value = Array.isArray(payload?.items) ? payload.items : []
-  } catch (error) {
-    if (referenceAudioDisposed) return
-    toast.add({
-      severity: 'error',
-      summary: 'Failed to load community preset voices',
-      detail: error?.response?.data?.detail || error?.message || String(error),
-      life: 5000,
-    })
-  } finally {
-    if (!referenceAudioDisposed) communityVoicesLoading.value = false
-  }
-}
-
-async function installCommunityVoices() {
-  if (typeof modelStore.installCommunityVoices !== 'function') return
-  communityVoicesInstalling.value = true
-  try {
-    const payload = await modelStore.installCommunityVoices()
-    if (referenceAudioDisposed) return
-    communityVoiceItems.value = Array.isArray(payload?.items) ? payload.items : []
-    await loadReferenceAudio()
-    if (referenceAudioDisposed) return
-    toast.add({
-      severity: 'success',
-      summary: 'Community preset voices installed',
-      detail:
-        'Apply the proxy config and restart the model so audio.cpp can use these voice names.',
-      life: 5000,
-    })
-  } catch (error) {
-    if (referenceAudioDisposed) return
-    toast.add({
-      severity: 'error',
-      summary: 'Preset voice download failed',
-      detail: error?.response?.data?.detail || error?.message || String(error),
-      life: 5000,
-    })
-  } finally {
-    if (!referenceAudioDisposed) communityVoicesInstalling.value = false
-  }
-}
-
-async function removeCommunityVoices() {
-  if (typeof modelStore.removeCommunityVoices !== 'function') return
-  communityVoicesRemoving.value = true
-  try {
-    const payload = await modelStore.removeCommunityVoices()
-    if (referenceAudioDisposed) return
-    communityVoiceItems.value = Array.isArray(payload?.items) ? payload.items : []
-    await loadReferenceAudio()
-    if (referenceAudioDisposed) return
-    toast.add({
-      severity: 'success',
-      summary: 'Community preset voices removed',
-      detail: 'Voice presets pointing at community clips stop resolving after apply and restart.',
-      life: 6000,
-    })
-  } catch (error) {
-    if (referenceAudioDisposed) return
-    toast.add({
-      severity: 'error',
-      summary: 'Preset voice removal failed',
-      detail: error?.response?.data?.detail || error?.message || String(error),
-      life: 6000,
-    })
-  } finally {
-    if (!referenceAudioDisposed) communityVoicesRemoving.value = false
-  }
-}
-
-function confirmRemoveCommunityVoices() {
-  requireSingleConfirmation(confirm, {
-    header: 'Remove community preset voices',
-    message:
-      'Delete the installed community demo clips from the Studio data root? ' +
-      'Voice presets that reference them will need new voices. Uploaded reference audio is not affected.',
-    accept: removeCommunityVoices,
-    acceptLabel: 'Remove',
-    rejectLabel: 'Cancel',
-    acceptClass: 'p-button-danger',
-  })
 }
 
 function openReferenceAudioUpload() {
@@ -1133,9 +993,7 @@ async function rescanCliParams() {
 }
 
 .audio-advanced {
-  margin-top: 0.75rem;
-  padding-top: 0.75rem;
-  border-top: 1px solid var(--border-primary, #2a2f45);
+  margin-top: 0.85rem;
   display: flex;
   flex-direction: column;
   gap: 0.55rem;
@@ -1148,21 +1006,21 @@ async function rescanCliParams() {
   line-height: 1.35;
 }
 
-.runtime-common-head {
+.runtime-section__head {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   justify-content: space-between;
-  gap: 0.75rem;
+  flex-wrap: wrap;
+  gap: 0.5rem 0.75rem;
 }
 
-.runtime-common-grid {
-  margin-top: 0.85rem;
+.runtime-section + .runtime-section {
+  margin-top: 1rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--border-primary, #2a2f45);
 }
 
-.runtime-advanced-toggle {
-  flex-shrink: 0;
-}
-
+.runtime-section .params-grid,
 .runtime-empty-message {
   margin-top: 0.85rem;
 }

@@ -1594,7 +1594,5 @@ onUnmounted(() => {
 .safetensors-header .group-meta {
   width: 100%;
   justify-content: flex-start;
-  padding-top: 0.75rem;
-  border-top: 1px solid var(--border-primary);
 }
 </style>

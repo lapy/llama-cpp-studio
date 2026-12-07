@@ -1,51 +1,51 @@
 <template>
   <div class="model-actions" :class="{ 'model-actions--compact': compact }">
-    <div class="model-actions__row">
+    <!-- Status stays on its own line so the primary keeps its full, unclipped width. -->
+    <div v-if="needsSetup" class="model-actions__status">
       <Tag
-        v-if="needsSetup"
         class="model-actions__setup-tag"
         value="Needs setup"
         severity="warn"
         :title="setupHint"
         v-tooltip.top="setupHint"
       />
+    </div>
 
+    <Button
+      ref="primaryRef"
+      class="model-actions__primary"
+      :label="primary.label"
+      :icon="primary.icon"
+      :severity="primary.severity"
+      :size="compact ? 'small' : undefined"
+      :loading="primary.loading"
+      :disabled="primary.disabled"
+      :aria-busy="primary.busy ? 'true' : undefined"
+      :aria-label="primary.ariaLabel"
+      :aria-describedby="primary.describedby"
+      v-tooltip.top="primary.tooltip"
+      @click="onPrimary"
+    />
+
+    <!-- One equal-width row: two or three cells, never a ragged wrap. -->
+    <div class="model-actions__secondary">
       <Button
-        ref="primaryRef"
-        class="model-actions__primary"
-        :label="primary.label"
-        :icon="primary.icon"
-        :severity="primary.severity"
-        :size="compact ? 'small' : undefined"
-        :loading="primary.loading"
-        :disabled="primary.disabled"
-        :aria-busy="primary.busy ? 'true' : undefined"
-        :aria-label="primary.ariaLabel"
-        :aria-describedby="primary.describedby"
-        v-tooltip.top="primary.tooltip"
-        @click="onPrimary"
+        v-if="showStop"
+        ref="stopRef"
+        class="model-actions__chip model-actions__stop"
+        :label="compact ? undefined : 'Stop'"
+        :icon="compact ? 'pi pi-stop-circle' : undefined"
+        size="small"
+        :aria-label="stopLabel"
+        v-tooltip.top="stopTooltip"
+        @click="activate('stop', $event)"
       />
-
-      <span class="model-actions__slot model-actions__slot--stop">
-        <Button
-          v-if="showStop"
-          ref="stopRef"
-          icon="pi pi-stop-circle"
-          text
-          severity="warning"
-          size="small"
-          :aria-label="stopLabel"
-          v-tooltip.top="stopTooltip"
-          @click="activate('stop', $event)"
-        />
-      </span>
 
       <Button
         v-if="isAudio && runtimeState.key !== 'running'"
+        class="model-actions__chip"
         :label="compact ? undefined : 'Open Audio'"
-        icon="pi pi-volume-up"
-        text
-        severity="secondary"
+        :icon="compact ? 'pi pi-volume-up' : undefined"
         size="small"
         :aria-label="`Open audio for ${label}`"
         v-tooltip.top="'Open audio'"
@@ -54,10 +54,9 @@
 
       <Button
         v-if="!needsSetup"
+        class="model-actions__chip"
         :label="compact ? undefined : 'Configure'"
-        icon="pi pi-cog"
-        text
-        severity="secondary"
+        :icon="compact ? 'pi pi-cog' : undefined"
         size="small"
         :aria-label="`Configure ${label}`"
         v-tooltip.top="'Configure'"
@@ -65,27 +64,29 @@
       />
 
       <details class="model-actions__menu" @click.stop>
-        <summary :aria-label="`More actions for ${label}`">
+        <summary class="model-actions__chip" :aria-label="`More actions for ${label}`">
           <i v-if="compact" class="pi pi-ellipsis-v" aria-hidden="true" />
           <template v-else>More</template>
         </summary>
-        <button
-          v-if="needsSetup"
-          type="button"
-          class="model-actions__start-defaults"
-          :aria-label="`Start ${label} with defaults`"
-          title="Start without reviewing settings. The engine and context defaults are used."
-          @click="activate('start', $event)"
-        >
-          Start with defaults
-        </button>
-        <ModelWarmupButton
-          :model="model"
-          :disabled="runtimeState.key === 'starting' || runtimeState.key === 'stopping'"
-        />
-        <button type="button" class="model-actions__delete" @click="activate('delete', $event)">
-          Delete
-        </button>
+        <div class="model-actions__menu-panel">
+          <button
+            v-if="needsSetup"
+            type="button"
+            class="model-actions__start-defaults"
+            :aria-label="`Start ${label} with defaults`"
+            title="Start without reviewing settings. The engine and context defaults are used."
+            @click="activate('start', $event)"
+          >
+            Start with defaults
+          </button>
+          <ModelWarmupButton
+            :model="model"
+            :disabled="runtimeState.key === 'starting' || runtimeState.key === 'stopping'"
+          />
+          <button type="button" class="model-actions__delete" @click="activate('delete', $event)">
+            Delete
+          </button>
+        </div>
       </details>
     </div>
 
@@ -299,130 +300,247 @@ watch(
 
 <style scoped>
 .model-actions {
+  --model-action-height: 2.75rem;
+  --model-action-gap: 0.375rem;
+
   display: flex;
   flex-direction: column;
-  align-items: flex-end;
-  gap: 0.25rem;
-  min-width: 15rem;
+  flex-wrap: nowrap;
+  align-items: stretch;
+  gap: var(--model-action-gap);
+  inline-size: 18rem;
+  max-inline-size: 100%;
+  min-inline-size: 0;
 }
 
-.model-actions__row {
+.model-actions__status {
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
   justify-content: flex-end;
-  gap: 0.4rem;
-  width: 100%;
-  min-height: 2.75rem;
+  min-inline-size: 0;
 }
 
-/* Reserve width so swapping Start/Starting…/Connect/Refresh status never reflows the row. */
-.model-actions__primary {
-  min-width: 10rem;
-}
-
-/* Keep the tag beside the primary action without growing the row much. */
 .model-actions__setup-tag {
   white-space: nowrap;
   font-size: var(--text-xs, 0.75rem);
-  /* Keep the setup tag at the start of the action row while the buttons stay
-     right-aligned; without this the shrink-wrapped tag floats mid-row. */
-  margin-right: auto;
+}
+
+/* The primary owns its row; it stays full width without reserving dead space. */
+.model-actions__primary {
+  inline-size: 100%;
+  min-inline-size: 0;
+  height: var(--model-action-height);
+  min-height: var(--model-action-height);
+  padding-block: 0;
+  padding-inline: 0.75rem;
+  border-radius: var(--radius-md);
+  font-size: var(--text-sm);
+  white-space: nowrap;
 }
 
 .model-actions__primary :deep(.p-button-label) {
+  overflow: hidden;
   white-space: nowrap;
+  text-overflow: ellipsis;
 }
 
-.model-actions__slot {
+/* Equal-width cells, always one row, regardless of two or three actions. */
+.model-actions__secondary {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  align-items: start;
+  gap: var(--model-action-gap);
+  inline-size: 100%;
+  min-inline-size: 0;
+}
+
+/* Buttons and the details summary share one compact chip geometry. */
+.model-actions .model-actions__secondary .model-actions__chip {
+  box-sizing: border-box;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-}
-
-/* Keep the icon-only Stop position reserved in states that do not offer it. */
-.model-actions__slot--stop {
-  min-width: 2.75rem;
-}
-
-.model-actions--compact .model-actions__primary {
-  min-width: 10.5rem;
-}
-
-.model-actions__error {
+  gap: 0.3rem;
+  inline-size: 100%;
+  min-inline-size: 0;
+  height: var(--model-action-height);
+  min-height: var(--model-action-height);
   margin: 0;
-  max-width: 22rem;
+  padding-block: 0;
+  padding-inline: 0.4rem;
+  border: 1px solid var(--border-primary);
+  border-radius: var(--radius-md);
+  background: transparent;
+  box-shadow: none;
+  color: var(--text-secondary);
+  font-size: var(--text-xs);
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+  user-select: none;
+  list-style: none;
+  transition:
+    border-color 0.15s ease,
+    background 0.15s ease,
+    color 0.15s ease;
+}
+
+.model-actions .model-actions__secondary .model-actions__chip :deep(.p-button-label) {
   overflow: hidden;
   text-overflow: ellipsis;
-  white-space: nowrap;
-  color: var(--status-error, #f87171);
-  font-size: var(--text-xs, 0.75rem);
-  line-height: 1.25;
-  text-align: right;
+}
+
+.model-actions .model-actions__secondary .model-actions__chip:enabled:hover {
+  border-color: var(--border-secondary);
+  background: var(--hover-bg);
+  color: var(--text-primary);
+}
+
+.model-actions .model-actions__secondary .model-actions__chip:focus-visible {
+  outline: 2px solid var(--accent-cyan);
+  outline-offset: 2px;
 }
 
 .model-actions__menu {
-  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 0;
+  min-inline-size: 0;
 }
 
-.model-actions__menu summary {
-  list-style: none;
-  cursor: pointer;
-  min-height: 2rem;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  border: 1px solid var(--border-primary);
-  border-radius: var(--radius-md);
-  padding: 0.2rem 0.55rem;
-  font-size: 0.8rem;
+.model-actions__menu[open] {
+  gap: 0.35rem;
+}
+
+.model-actions .model-actions__menu > summary:hover {
+  border-color: var(--border-secondary);
+  background: var(--hover-bg);
   color: var(--text-primary);
-  background: var(--bg-secondary);
 }
 
 .model-actions__menu summary::-webkit-details-marker {
   display: none;
 }
 
-.model-actions__menu button {
-  display: block;
-  width: 100%;
-  margin-top: 0.25rem;
-  color: var(--text-primary);
-  background: var(--bg-secondary);
-  border: 1px solid var(--border-primary);
-  border-radius: var(--radius-md);
-  cursor: pointer;
-  font: inherit;
-  padding: 0.25rem 0.5rem;
+/* The panel stays in flow so the card grows instead of clipping the menu. */
+.model-actions__menu-panel {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0.25rem;
+  inline-size: max-content;
+  min-inline-size: 10rem;
 }
 
-.model-actions__menu .model-actions__delete {
+.model-actions__menu-panel button {
+  display: block;
+  inline-size: 100%;
+  margin: 0;
+  padding: 0.3rem 0.5rem;
+  border: 1px solid var(--border-primary);
+  border-radius: var(--radius-sm);
+  background: var(--bg-secondary);
+  color: var(--text-primary);
+  cursor: pointer;
+  font: inherit;
+  font-size: var(--text-xs);
+  text-align: start;
+}
+
+.model-actions__menu-panel .model-actions__delete {
   color: var(--status-error);
+}
+
+.model-actions__error {
+  margin: 0;
+  max-inline-size: 22rem;
+  overflow: hidden;
+  color: var(--status-error, #f87171);
+  font-size: var(--text-xs, 0.75rem);
+  line-height: 1.25;
+  text-align: right;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Compact list rows keep the old icon-only, single-line action strip. */
+.model-actions--compact {
+  --model-action-height: 2rem;
+  --model-action-gap: 0.25rem;
+
+  flex-flow: row wrap;
+  align-items: center;
+  justify-content: flex-end;
+  inline-size: auto;
+}
+
+.model-actions--compact .model-actions__status {
+  flex: none;
+}
+
+.model-actions.model-actions--compact .model-actions__primary {
+  flex: none;
+  inline-size: auto;
+  padding-inline: 0.55rem;
+  font-size: var(--text-xs);
+}
+
+.model-actions--compact .model-actions__secondary {
+  display: flex;
+  flex: none;
+  flex-wrap: nowrap;
+  align-items: center;
+  inline-size: auto;
+}
+
+.model-actions--compact .model-actions__secondary .model-actions__chip {
+  flex: none;
+  inline-size: 2rem;
+  padding-inline: 0;
+}
+
+.model-actions--compact .model-actions__chip :deep(.p-button-icon) {
+  margin: 0;
+  font-size: 1rem;
+}
+
+.model-actions--compact .model-actions__menu {
+  flex: none;
+  inline-size: 2rem;
+}
+
+.model-actions--compact .model-actions__menu > summary {
+  inline-size: 2rem;
+  padding-inline: 0;
+}
+
+.model-actions--compact .model-actions__error {
+  flex: 1 0 100%;
+  max-inline-size: 100%;
+}
+
+/* The library view raises card buttons to a 2.5rem touch target on narrow
+   screens. Match it on the summary so the secondary row stays one size. */
+@media (max-width: 768px) {
+  .model-actions:not(.model-actions--compact) .model-actions__secondary .model-actions__chip {
+    min-block-size: 2.5rem;
+  }
 }
 
 @media (max-width: 600px) {
   .model-actions {
-    min-width: 0;
-    align-items: flex-start;
+    --model-action-gap: 0.25rem;
   }
 
-  .model-actions__row {
-    flex-wrap: nowrap;
-    justify-content: flex-start;
-    gap: 0.25rem;
-  }
-
-  .model-actions__primary {
-    min-width: 0;
-  }
-
-  .model-actions__slot--stop {
-    min-width: 0;
+  .model-actions .model-actions__secondary .model-actions__chip {
+    padding-inline: 0.25rem;
+    font-size: 0.75rem;
   }
 
   .model-actions__error {
-    max-width: 100%;
+    max-inline-size: 100%;
     text-align: left;
   }
 }

@@ -153,16 +153,53 @@ describe('ModelCardActions state matrix', () => {
     wrapper.unmount()
   })
 
-  it('running: Connect primary and an icon-only Stop with an accessible label', async () => {
+  it('running: Connect primary and a labeled Stop in the equal-width secondary row', async () => {
     const wrapper = mountActions({ is_active: true, status: 'ready' })
     const connect = button(wrapper, 'Connect Q4_K_M')
     expect(connect.text()).toBe('Connect')
+    expect(connect.classes()).toContain('model-actions__primary')
     await connect.trigger('click')
     expect(wrapper.emitted('connect')?.[0]?.[0]).toMatchObject({ id: 'm1' })
 
     const stop = button(wrapper, 'Stop Q4_K_M')
-    expect(stop.text()).toBe('')
+    expect(stop.text()).toBe('Stop')
     expect(stop.attributes('aria-label')).toBe('Stop Q4_K_M')
+    expect(stop.classes()).toContain('model-actions__chip')
+    expect(wrapper.get('.model-actions__secondary').element.contains(stop.element)).toBe(true)
+    wrapper.unmount()
+  })
+
+  it('standard card: setup status sits above the primary and More shares the secondary row', () => {
+    const wrapper = mountActions({ config_reviewed: false })
+    const status = wrapper.get('.model-actions__status')
+    const primary = button(wrapper, 'Set up Q4_K_M')
+    const secondary = wrapper.get('.model-actions__secondary')
+
+    expect(status.get('.model-actions__setup-tag').text()).toBe('Needs setup')
+    expect(secondary.element.contains(status.element)).toBe(false)
+    expect(secondary.element.contains(primary.element)).toBe(false)
+
+    const children = Array.from(wrapper.get('.model-actions').element.children)
+    expect(children.indexOf(status.element)).toBeLessThan(children.indexOf(primary.element))
+
+    // Configure is folded into the Set up primary, so More is the only secondary cell.
+    expect(secondary.findAll('.model-actions__chip')).toHaveLength(1)
+    expect(secondary.get('summary').classes()).toContain('model-actions__chip')
+    expect(secondary.get('summary').text()).toBe('More')
+    expect(secondary.get('summary').attributes('aria-label')).toBe('More actions for Q4_K_M')
+    // No legacy icon-only stop slot remains.
+    expect(wrapper.find('.model-actions__slot').exists()).toBe(false)
+    wrapper.unmount()
+  })
+
+  it('compact list: secondary actions stay icon-only and the primary stays labeled', () => {
+    const wrapper = mountActions({ is_active: true, status: 'ready' }, { compact: true })
+    expect(wrapper.classes()).toContain('model-actions--compact')
+    expect(button(wrapper, 'Connect Q4_K_M').text()).toBe('Connect')
+    expect(button(wrapper, 'Stop Q4_K_M').text()).toBe('')
+    expect(button(wrapper, 'Configure Q4_K_M').text()).toBe('')
+    expect(button(wrapper, 'Stop Q4_K_M').classes()).toContain('model-actions__chip')
+    expect(wrapper.get('.model-actions__secondary').findAll('.model-actions__chip')).toHaveLength(3)
     wrapper.unmount()
   })
 
@@ -210,6 +247,8 @@ describe('ModelCardActions state matrix', () => {
   it('audio: a stopped audio model keeps its audio action alongside Start', async () => {
     const wrapper = mountActions({ format: AUDIO_PACKAGE })
     expect(button(wrapper, 'Start Q4_K_M')).toBeTruthy()
+    // Open Audio, Configure and More share the single secondary row.
+    expect(wrapper.get('.model-actions__secondary').findAll('.model-actions__chip')).toHaveLength(3)
     await button(wrapper, 'Open audio for Q4_K_M').trigger('click')
     expect(wrapper.emitted('audio')?.[0]).toEqual(['m1'])
     wrapper.unmount()

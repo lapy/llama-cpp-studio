@@ -209,7 +209,10 @@ describe('ModelConfig deep-linkable sections', () => {
     expect(tabIdForHash('#overview', [MODEL_CONFIG_OVERVIEW_TAB, ...tabs])).toBe('overview')
     expect(tabIdForHash('#runtime', tabs)).toBe('server')
     expect(tabIdForHash('#defaults', tabs)).toBe('api')
+    expect(tabIdForHash('#request-defaults', tabs)).toBe('api')
     expect(tabIdForHash('#api', tabs)).toBe('api')
+    expect(tabIdForHash('#assets', tabs)).toBe('assets')
+    expect(tabIdForHash('#voice-assets', tabs)).toBe('assets')
     expect(sectionHashForTab(tabs[0])).toBe('runtime')
   })
 
@@ -281,7 +284,7 @@ describe('ModelConfig deep-linkable sections', () => {
     const wrapper = await mountReady()
 
     const tabs = wrapper.findAll('.section-tabs [role="tab"]')
-    expect(tabs.map((tab) => tab.text())).toEqual(['Overview', 'Runtime', 'Names', 'Launch'])
+    expect(tabs.map((tab) => tab.text())).toEqual(['Overview', 'Names', 'Runtime', 'Launch'])
 
     const namesTab = wrapper.get('#config-tab-names')
     expect(namesTab.attributes('aria-controls')).toBe('config-panel-names')

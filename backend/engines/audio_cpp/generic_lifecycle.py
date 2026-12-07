@@ -1,8 +1,8 @@
 """Generic ``/api/engines/{engine_id}`` lifecycle record for audio.cpp.
 
 audio.cpp is managed through the generic engine lifecycle plus its engine-scoped
-extension router (``routes/engine_audio_extensions.py`` for contract and
-community voices). The implementation library
+extension router (``routes/engine_audio_extensions.py`` for the integration
+contract). The implementation library
 (``backend/engines/audio_cpp/service.py``) stays the single source of the
 version verbs and is not mounted at a legacy prefix any more. This module
 registers the GENERIC engine lifecycle record for the same engines, so

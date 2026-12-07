@@ -3,8 +3,8 @@
 Audio.cpp's HTTP surface is the generic engine lifecycle
 (``routes/engine_lifecycle.py``) backed by the record
 ``backend/engines/audio_cpp/generic_lifecycle.py`` registers, plus the typed
-extension router (``routes/engine_audio_extensions.py``) for contract and
-community voices. The implementation library remains
+extension router (``routes/engine_audio_extensions.py``) for the integration
+contract. The implementation library remains
 ``backend/engines/audio_cpp/service.py``; the retired legacy prefix is pinned absent in
 ``test_engine_audio_extensions.py``.
 

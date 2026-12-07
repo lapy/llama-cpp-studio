@@ -691,8 +691,8 @@ register_definition_lifecycles()
 # Audio's implementation library is not mounted at a legacy prefix any more;
 # register the matching generic ``/api/engines/{id}`` lifecycle record here so
 # importing the app (TestClient) sees it without entering the lifespan. The
-# contract/community-voice extensions are mounted above as an engine-scoped
-# router. Idempotent, and skipped entirely when AUDIO_CPP_ENABLED is off.
+# contract extension is mounted above as an engine-scoped router. Idempotent,
+# and skipped entirely when AUDIO_CPP_ENABLED is off.
 from backend.engines.audio_cpp.generic_lifecycle import register_audio_lifecycle
 
 register_audio_lifecycle()

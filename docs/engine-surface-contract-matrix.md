@@ -154,14 +154,13 @@ lifecycle route:
 |---|---|---|
 | audio `/contract` | `AudioContractResponse` | composed descriptor (schema/operations/task_routing/family_routing/drift_warnings/descriptor_fingerprint) + envelope; 409 string when no composed contract |
 | audio `/status` | `AudioEngineStatus` | §3 |
-| audio `/community-voices{,/install}`, DELETE | `CommunityVoicesStatus` | `{source, installed, voice_dir, items[]}`; 502 install / 500 remove on `CommunityVoiceError` |
 | llama `/build-capabilities` | (extension, Dict today) | CUDA/OpenBLAS probe with safe-default fallback |
 | llama `/cuda-status`, `/cuda-install`, `/cuda-logs`, `/cuda-uninstall` | (extension, Dict today) | host CUDA toolkit management, not engine-version lifecycle |
 | llama `/build-options` | (extension, Dict today) | cmake catalog for the settings dialog |
 | venv `verify`? | — | venv has **no** verify; llama has `GET /verify/{version}` → `{version, verification, commands, all_available}`. Keep llama-only. |
 
-`engine_contracts.py` ships typed models for the three **audio** extensions
-(the ones the plan explicitly names); the llama build/cuda extensions are
+`engine_contracts.py` ships typed models for the **audio** extensions (the ones
+the plan explicitly names); the llama build/cuda extensions are
 documented here but left Dict-typed — they are host-management surfaces with no
 cross-family sharing, so typing them adds ceremony without a delegation win.
 A future tranche may type them if a stable client contract is desired.
@@ -227,9 +226,9 @@ existing list route. What v1 does and how it honors this seam:
   venv engines). Native/audio join only when their definitions declare the
   generic lifecycle AND a family installer adapter exists (matrix §4/§6.3,6).
 - `activate` (sync-vs-background divergence, §4) and `verify` (llama-only).
-- The llama/audio **extension** surfaces (audio `/contract`, `/community-voices`,
-  drift `/status`; llama `/build-capabilities`, `/cuda-*`, `/build-options`)
-  stay on their current routers as declared extensions.
+- The llama/audio **extension** surfaces (audio `/contract`, drift `/status`;
+  llama `/build-capabilities`, `/cuda-*`, `/build-options`) stay on their
+  current routers as declared extensions.
 - The frontend still calls legacy prefixes; migrating it (and possibly
   retiring the prefixes) is the frontend tranche.
 

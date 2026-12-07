@@ -370,7 +370,9 @@ describe('ModelConfig audio profiles', () => {
     expect(wrapper.text()).toContain('RTX 4090')
     expect(wrapper.get('.gpu-card').text()).toContain('Not used')
 
-    const assets = wrapper.findAll('button').find((button) => button.text().includes('Assets'))
+    const assets = wrapper
+      .findAll('button')
+      .find((button) => button.text().includes('Voice assets'))
     await assets.trigger('click')
     expect(wrapper.find('#gpu-mode').exists()).toBe(false)
   })
@@ -381,7 +383,14 @@ describe('ModelConfig audio profiles', () => {
     await settleView(wrapper)
 
     const labels = wrapper.findAll('.section-tabs [role="tab"]').map((tab) => tab.text())
-    expect(labels).toEqual(['Overview', 'Runtime', 'Assets', 'Defaults', 'Names', 'Launch'])
+    expect(labels).toEqual([
+      'Overview',
+      'Names',
+      'Runtime',
+      'Voice assets',
+      'Request defaults',
+      'Launch',
+    ])
 
     expect(wrapper.get('#audio-config-tab-server').attributes('aria-controls')).toBe(
       'audio-config-panel-server',
@@ -581,7 +590,7 @@ describe('ModelConfig audio profiles', () => {
     await wrapper.vm.$nextTick()
     await flushPromises()
 
-    const assetsTab = wrapper.findAll('button').find((btn) => btn.text().includes('Assets'))
+    const assetsTab = wrapper.findAll('button').find((btn) => btn.text().includes('Voice assets'))
     expect(assetsTab).toBeTruthy()
     await assetsTab.trigger('click')
     await flushPromises()

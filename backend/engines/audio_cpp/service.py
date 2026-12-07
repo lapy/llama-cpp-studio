@@ -1,10 +1,9 @@
 """Install and manage native audio.cpp engine versions (implementation library).
 
 This module is the audio domain implementation: the generic engine lifecycle
-delegates its version verbs here, and the typed ``contract`` /
-``community-voices`` extensions are served by
-``backend.routes.engine_audio_extensions``. The historical per-engine HTTP
-prefix is retired, so ``router`` is no longer mounted; it remains the
+delegates its version verbs here, and the typed ``contract`` extension is
+served by ``backend.routes.engine_audio_extensions``. The historical per-engine
+HTTP prefix is retired, so ``router`` is no longer mounted; it remains the
 declaration site for the route functions the library exposes.
 """
 
@@ -1443,61 +1442,3 @@ async def cancel(payload: dict = Body(default_factory=dict)):
     if not task_id:
         raise HTTPException(status_code=400, detail="task_id is required")
     return BuildTaskManager.cancel(task_id)
-
-
-@router.get("/community-voices")
-async def get_community_voices():
-    """List the active checkout's demo voices and whether they are installed."""
-    from backend.audio.community_voices import library_status
-
-    active = get_store().get_active_engine_version(current_engine_id()) or {}
-    return library_status(source_root=str(active.get("source_path") or ""))
-
-
-@router.post("/community-voices/install")
-async def install_community_voices():
-    """Install demo voices from the active checkout, or the pinned GitHub commit."""
-    from backend.audio.community_voices import CommunityVoiceError, install_community_voices
-    from backend.proxy.control import mark_runtime_changed
-
-    active = get_store().get_active_engine_version(current_engine_id()) or {}
-    source_root = str(active.get("source_path") or "")
-    try:
-        payload = await install_community_voices(source_root=source_root)
-    except CommunityVoiceError as exc:
-        raise HTTPException(status_code=502, detail=str(exc)) from exc
-    except OSError as exc:
-        raise HTTPException(
-            status_code=500,
-            detail=f"Could not store community preset voices: {exc}",
-        ) from exc
-    try:
-        mark_runtime_changed()
-    except Exception as exc:
-        logger.debug("mark_runtime_changed: %s", exc)
-    return payload
-
-
-@router.delete("/community-voices")
-async def remove_community_voices():
-    """Remove the installed community preset voice library from the data root."""
-    from backend.audio.community_voices import CommunityVoiceError
-    from backend.audio.community_voices import remove_community_voices as remove_library
-    from backend.proxy.control import mark_runtime_changed
-
-    active = get_store().get_active_engine_version(current_engine_id()) or {}
-    source_root = str(active.get("source_path") or "")
-    try:
-        payload = await asyncio.to_thread(remove_library, source_root=source_root)
-    except CommunityVoiceError as exc:
-        raise HTTPException(status_code=500, detail=str(exc)) from exc
-    except OSError as exc:
-        raise HTTPException(
-            status_code=500,
-            detail=f"Could not remove community preset voices: {exc}",
-        ) from exc
-    try:
-        mark_runtime_changed()
-    except Exception as exc:
-        logger.debug("mark_runtime_changed: %s", exc)
-    return payload

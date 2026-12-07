@@ -17,7 +17,6 @@ from backend.models.engine_contracts import (
     AudioEngineStatus,
     CancelAccepted,
     CommitCheckUpdates,
-    CommunityVoicesStatus,
     InstallAccepted,
     PypiCheckUpdates,
     ReleasesCheckUpdates,
@@ -169,36 +168,6 @@ def test_audio_contract_response_envelope():
     assert parsed.generic_studio_path == "/audioapi/v1/tasks/run"
     assert parsed.schema_ == "audio-cpp.studio-contract/v1"
     assert parsed.model_dump(by_alias=True)["schema"] == "audio-cpp.studio-contract/v1"
-
-
-def test_community_voices_shape():
-    # backend/audio/community_voices.py:220-250
-    parsed = CommunityVoicesStatus.model_validate(
-        {
-            "source": {
-                "repository": "https://github.com/0xShug0/audio.cpp",
-                "path": "webui/native/demo_voices",
-                "checkout": "",
-            },
-            "installed": False,
-            "voice_dir": None,
-            "items": [
-                {
-                    "id": "voice_a",
-                    "filename": "voice_a.wav",
-                    "label": "Voice A",
-                    "reference_text": "hello",
-                    "size_bytes": 123,
-                    "installed": False,
-                    "path": "",
-                    "voice_id": "voice_a",
-                    "storage": "community",
-                    "modified_at": None,
-                }
-            ],
-        }
-    )
-    assert parsed.items[0].storage == "community"
 
 
 @pytest.mark.parametrize(

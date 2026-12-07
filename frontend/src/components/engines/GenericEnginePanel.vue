@@ -1545,11 +1545,12 @@ function restoreMainDialogFocus() {
   window.setTimeout(() => mainDialogFocus.restore(), 350)
 }
 
-async function openDialog() {
+async function openDialog(event) {
   if (engineDisabled.value) return
-  // Capture the card before the modal moves focus into the dialog; PrimeVue
-  // emits `hide` after its focus trap is torn down, so restoring there wins.
-  mainDialogFocus.remember()
+  // WebKit does not focus buttons on click, so the card is captured from the
+  // event rather than `document.activeElement`; otherwise focus returns to the
+  // document body after the modal closes.
+  mainDialogFocus.remember(event?.currentTarget)
   visible.value = true
   await Promise.allSettled([
     serves('status') ? store.venvFetchStatus(engineId.value) : Promise.resolve(),

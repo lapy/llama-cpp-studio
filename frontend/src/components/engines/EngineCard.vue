@@ -4,7 +4,7 @@
     class="engine-card"
     :disabled="disabled"
     aria-haspopup="dialog"
-    @click="$emit('open')"
+    @click="$emit('open', $event)"
   >
     <div class="engine-card-head">
       <div class="engine-card-title">

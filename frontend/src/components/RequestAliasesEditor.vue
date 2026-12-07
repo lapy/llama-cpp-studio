@@ -9,7 +9,7 @@
         </p>
       </div>
       <Button
-        label="Add alias"
+        label="Add request alias"
         icon="pi pi-plus"
         size="small"
         severity="secondary"
@@ -387,9 +387,15 @@ function onParamChanged(row, param) {
 }
 .request-aliases__heading {
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
   align-items: flex-start;
   gap: 1rem;
+}
+
+.request-aliases__heading :deep(.p-button) {
+  flex-shrink: 0;
+  white-space: nowrap;
 }
 .request-aliases__heading > div {
   display: grid;

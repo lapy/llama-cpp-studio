@@ -99,9 +99,12 @@
   border-top: 1px solid var(--border-primary);
 }
 
-.model-actions .p-button {
-  flex: 1;
-  min-width: 120px;
+/* Model-library cards already separate the action row with their own spacing;
+   the shared divider would draw a second rule above the buttons. */
+.model-group .model-actions {
+  margin-top: 0;
+  padding-top: 0;
+  border-top: 0;
 }
 
 .model-tags {

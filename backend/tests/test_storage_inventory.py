@@ -35,7 +35,6 @@ def _build_tree(tmp_path, data):
     _write(models / "keep" / "model.gguf", 100)
     _write(models / "orphan-a" / "weights.gguf", 50)
     _write(models / "reference-audio" / "clip.wav", 20)
-    _write(models / "community-voices" / "voice.wav", 30)
 
     hub = data / "hf-cache" / "hub"
     _write(hub / "models--org--keep" / "blobs" / "a", 60)
@@ -98,8 +97,7 @@ def test_inventory_is_seven_disjoint_categories_with_expected_bytes(tmp_path, mo
     assert _unit(models, "audio-cpp/keep")["blocked"]["code"] == "CATALOG_MODEL"
     assert _unit(models, "audio-cpp/orphan-a")["cleanable"] is True
     assert _unit(models, "audio-cpp/reference-audio")["blocked"]["code"] == "SHARED_DATA"
-    assert _unit(models, "audio-cpp/community-voices")["blocked"]["code"] == "SHARED_DATA"
-    assert models["bytes"] == 200
+    assert models["bytes"] == 170
     assert models["cleanable_bytes"] == 50
     assert models["manage_path"] == "/models"
 
@@ -148,7 +146,7 @@ def test_inventory_is_seven_disjoint_categories_with_expected_bytes(tmp_path, mo
     assert all_units["jit_caches"][0]["path"].startswith(
         all_units["engine_installs"][0]["path"] + os.sep
     )
-    expected = 200 + 100 + 30 + 11 + 91 + 13 + _category(payload, "history_backups")["bytes"]
+    expected = 170 + 100 + 30 + 11 + 91 + 13 + _category(payload, "history_backups")["bytes"]
     assert sum(item["bytes"] for item in payload["categories"]) == expected
 
 

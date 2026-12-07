@@ -749,9 +749,8 @@ full **1972 passed, 8 skipped**; ruff 69.
   - S2 `protocol` (inspect-probe flags + artifact path contract: builtin family,
     root GGUF name, suffix, id regex) — `inspect.py`/`artifact.py` read it;
   - S3 `extensions` — the engine-owned endpoints beyond the lifecycle verbs are
-    DECLARED (`/contract`, `/status`, `/build-options`, `/build-settings`,
-    `/community-voices*`) and a gate test proves the router actually serves
-    every declared path+method;
+    DECLARED (`/contract`, `/status`, `/build-options`, `/build-settings`) and a
+    gate test proves the router actually serves every declared path+method;
   - S4 `request_defaults` — task/transcription/speech key vocabularies are data,
     consumed by the normalizers through `audio_cpp/request_vocab.py`.
   All preserved surfaces stayed byte-identical (audio request/voice/model-config

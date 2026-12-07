@@ -794,7 +794,7 @@ describe('ModelConfig', () => {
     expect(wrapper.text()).toContain('Saved · needs apply')
   })
 
-  it('renders the overview identity, engine selector, at-a-glance facts and review', async () => {
+  it('orders the overview as status, identity with engine selector, then at-a-glance facts', async () => {
     const wrapper = mountView()
     await flushPromises()
     await vi.runAllTimersAsync()
@@ -813,13 +813,17 @@ describe('ModelConfig', () => {
     expect(engineRadios.length).toBeGreaterThan(0)
     expect(engineRadios.some((radio) => radio.attributes('aria-checked') === 'true')).toBe(true)
 
+    expect(overview.text()).toContain('Configuration status')
+    expect(overview.text()).toContain('Ready to start')
     expect(overview.text()).toContain('At a glance')
     expect(overview.text()).toContain('Context window')
     expect(overview.text()).toContain('GPU & offload')
     expect(overview.text()).toContain('Endpoint')
     expect(overview.text()).toContain('Apply state')
-    expect(overview.text()).toContain('Review')
-    expect(overview.text()).toContain('Ready to start')
+
+    const headings = overview.findAll('h2, h3').map((node) => node.text())
+    expect(headings.indexOf('Configuration status')).toBeLessThan(headings.indexOf('Test Model'))
+    expect(headings.indexOf('Test Model')).toBeLessThan(headings.indexOf('At a glance'))
   })
 
   it('switches engines from the overview identity card', async () => {
@@ -879,6 +883,7 @@ describe('ModelConfig', () => {
     await flushPromises()
 
     const overview = wrapper.get('.config-overview')
+    expect(overview.text()).toContain('Fix the configuration before applying.')
     expect(overview.text()).toContain('Configuration cannot be compiled')
     expect(overview.text()).toContain('Context size exceeds the model limit.')
     const openRuntime = overview
@@ -1091,10 +1096,16 @@ describe('ModelConfig', () => {
     expect(card.findAll('[data-auto-fit-key]')).toHaveLength(3)
     expect(card.text()).not.toMatch(/VRAM|GiB|recommended for this machine/i)
     expect(wrapper.find('[data-auto-fit-action]').exists()).toBe(true)
+    expect(wrapper.get('#config-panel-runtime').find('[data-auto-fit]').exists()).toBe(true)
+    expect(wrapper.get('.config-overview').find('[data-auto-fit]').exists()).toBe(false)
 
-    await card.get('[data-auto-fit-review]').trigger('click')
-    await flushPromises()
-    expect(wrapper.vm.pageTab).toBe('runtime')
+    const runtimeHeadings = wrapper
+      .get('#config-panel-runtime')
+      .findAll('h2, h3')
+      .map((node) => node.text())
+    expect(runtimeHeadings.indexOf('Hardware & memory')).toBeLessThan(
+      runtimeHeadings.indexOf('Engine parameters'),
+    )
 
     await card.get('[data-auto-fit-restore]').trigger('click')
     await flushPromises()

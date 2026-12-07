@@ -21,12 +21,6 @@ EXPECTED_EXTENSIONS = [
     {"id": "build_options", "path": "/build-options", "methods": ["GET"]},
     {"id": "build_settings", "path": "/build-settings", "methods": ["GET", "PUT"]},
     {"id": "cancel", "path": "/cancel", "methods": ["POST"]},
-    {"id": "community_voices", "path": "/community-voices", "methods": ["GET", "DELETE"]},
-    {
-        "id": "community_voices_install",
-        "path": "/community-voices/install",
-        "methods": ["POST"],
-    },
 ]
 
 
@@ -102,7 +96,7 @@ def test_extension_enforcement_rejects_a_drifting_router():
     prefixed = [
         _Route(
             f"/{{engine_id}}/audio{extension['path']}"
-            if extension["path"] in {"/contract", "/community-voices", "/community-voices/install"}
+            if extension["path"] == "/contract"
             else f"/{{engine_id}}{extension['path']}",
             set(extension["methods"]),
         )
@@ -113,7 +107,7 @@ def test_extension_enforcement_rejects_a_drifting_router():
         assert_extensions_served("audio_cpp", complete[:-1])
     with pytest.raises(RuntimeError, match="not served"):
         assert_extensions_served("audio_cpp", prefixed[:-1], prefixes=prefixes)
-    wrong_method = complete[:-1] + [_Route("/community-voices/install", {"GET"})]
+    wrong_method = complete[:-1] + [_Route("/cancel", {"GET"})]
     with pytest.raises(RuntimeError, match="missing"):
         assert_extensions_served("audio_cpp", wrong_method)
 

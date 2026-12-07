@@ -1,15 +1,15 @@
-"""Engine-scoped audio extension surface (contract + community voices).
+"""Engine-scoped audio extension surface (the integration contract).
 
 The historical ``/api/audio-cpp`` HTTP prefix is retired. The implementation
 library (``backend.engines.audio_cpp.service``) stays importable; the router in
-``backend/routes/engine_audio_extensions.py`` serves four operations under
+``backend/routes/engine_audio_extensions.py`` serves the contract operation under
 ``/api/engines/{engine_id}/audio/...`` with the same feature gate, engine
 context, payloads and statuses.
 
 Pins:
 
-* payload/status equality with the still-callable library functions for the
-  contract and all three community-voice paths (including error statuses);
+* payload/status equality with the still-callable library function for the
+  contract;
 * each request runs with the engine from the PATH, so two declarations use
   their own active version rows;
 * unknown/non-audio engines answer the generic 404 before the gate;
@@ -31,8 +31,8 @@ PREFIX = f"/api/engines/{ENGINE}/audio"
 OTHER_AUDIO_ENGINE = "audio_alt"
 FLAG_OFF_DETAIL = "The audio.cpp integration is disabled by AUDIO_CPP_ENABLED"
 
-# Every path the retired router served (12 method+path operations over 10
-# paths: build-settings and community-voices have two methods each).
+# Every path the retired router served, including the removed community-voice
+# paths. Build-settings still served two methods.
 RETIRED_PREFIX = "/api/audio-cpp"
 RETIRED_PATHS = (
     "",
@@ -48,12 +48,7 @@ RETIRED_PATHS = (
     "/community-voices/install",
 )
 
-EXTENSION_ROUTES = (
-    ("get", "/contract"),
-    ("get", "/community-voices"),
-    ("post", "/community-voices/install"),
-    ("delete", "/community-voices"),
-)
+EXTENSION_ROUTES = (("get", "/contract"),)
 
 
 # ── fixtures ─────────────────────────────────────────────────────────
@@ -66,13 +61,6 @@ def store(monkeypatch, tmp_path):
     store = data_store.DataStore(config_dir=str(tmp_path / "config"))
     monkeypatch.setattr(data_store, "_store", store)
     return store
-
-
-@pytest.fixture(autouse=True)
-def isolate_voice_data(tmp_path, monkeypatch):
-    from backend import reference_audio
-
-    monkeypatch.setattr(reference_audio, "_data_root", lambda: str(tmp_path / "data"))
 
 
 # ── helpers ──────────────────────────────────────────────────────────
@@ -116,15 +104,6 @@ def _seed_contract(store, engine: str, version: str, marker: str) -> dict:
     return descriptor
 
 
-def _checkout(tmp_path):
-    """A minimal active checkout with one demo voice and its transcript."""
-    source = tmp_path / "audio.cpp" / "webui" / "native" / "demo_voices"
-    source.mkdir(parents=True)
-    (source / "demo_1_man.wav").write_bytes(b"RIFF....WAVE")
-    (source / "prompt_text").write_bytes(b"demo_1_man|hello there\n")
-    return tmp_path / "audio.cpp"
-
-
 async def _library_result(
     fn: Callable[..., Any],
     *args: Any,
@@ -159,22 +138,6 @@ async def _assert_matches_library(
         actual, body = normalize(actual), normalize(body)
     assert actual == body
     return response
-
-
-def _without_voice_timestamps(payload: Dict[str, Any]) -> Dict[str, Any]:
-    """Drop the stat-derived ``modified_at`` install/rewrite timestamps.
-
-    The HTTP call and the direct library call each copy the checkout, so the
-    library's ``modified_at`` necessarily differs between the two runs; every
-    other field is pinned byte-for-byte by the equality assertion.
-    """
-    return {
-        **payload,
-        "items": [
-            {key: value for key, value in item.items() if key != "modified_at"}
-            for item in payload.get("items", [])
-        ],
-    }
 
 
 # ── payload/status equality with the implementation library ─────────
@@ -219,84 +182,6 @@ async def test_contract_without_active_version_matches_the_library(client, store
     assert "requires v0.9.8+" in response.json()["detail"]
 
 
-@pytest.mark.asyncio
-async def test_community_voices_listing_matches_the_library(client, store):
-    from backend.engines.audio_cpp import service as audio
-
-    response = await _assert_matches_library(
-        client,
-        "get",
-        f"{PREFIX}/community-voices",
-        audio.get_community_voices,
-    )
-
-    body = response.json()
-    assert body["installed"] is False
-    assert body["items"] == []
-    assert body["source"]["repository"] == "https://github.com/0xShug0/audio.cpp"
-
-
-@pytest.mark.asyncio
-async def test_community_voices_install_matches_the_library(client, store, monkeypatch, tmp_path):
-    from backend.engines.audio_cpp import service as audio
-
-    checkout = _checkout(tmp_path)
-    _seed_active_version(store, ENGINE, "v-voices", source_path=str(checkout))
-    monkeypatch.setattr("backend.proxy.control.mark_runtime_changed", lambda: None)
-
-    response = await _assert_matches_library(
-        client,
-        "post",
-        f"{PREFIX}/community-voices/install",
-        audio.install_community_voices,
-        normalize=_without_voice_timestamps,
-    )
-
-    body = response.json()
-    assert body["installed"] is True
-    assert [item["id"] for item in body["items"]] == ["demo_1_man"]
-    assert body["items"][0]["reference_text"] == "hello there"
-
-
-@pytest.mark.asyncio
-async def test_community_voices_install_error_matches_the_library(client, store, monkeypatch):
-    from backend.engines.audio_cpp import service as audio
-
-    _seed_active_version(store, ENGINE, "v-no-checkout")
-    monkeypatch.setattr("backend.proxy.control.mark_runtime_changed", lambda: None)
-
-    response = await _assert_matches_library(
-        client,
-        "post",
-        f"{PREFIX}/community-voices/install",
-        audio.install_community_voices,
-    )
-
-    assert response.status_code == 502
-    assert "No demo voices found" in response.json()["detail"]
-
-
-@pytest.mark.asyncio
-async def test_community_voices_remove_matches_the_library(client, store, monkeypatch, tmp_path):
-    from backend.audio.community_voices import install_community_voices
-    from backend.engines.audio_cpp import service as audio
-
-    checkout = _checkout(tmp_path)
-    _seed_active_version(store, ENGINE, "v-voices", source_path=str(checkout))
-    await install_community_voices(source_root=str(checkout))
-    monkeypatch.setattr("backend.proxy.control.mark_runtime_changed", lambda: None)
-
-    response = await _assert_matches_library(
-        client,
-        "delete",
-        f"{PREFIX}/community-voices",
-        audio.remove_community_voices,
-    )
-
-    assert response.status_code == 200
-    assert response.json()["installed"] is False
-
-
 # ── engine context isolation ────────────────────────────────────────
 
 
@@ -323,33 +208,6 @@ def test_each_engine_uses_its_own_active_row(client, store, monkeypatch, tmp_pat
     assert first.json()["schema"] == second.json()["schema"] == DYNAMIC_CONTRACT_SCHEMA
     assert first.json()["spec_source"] == "marker-one"
     assert second.json()["spec_source"] == "marker-two"
-
-
-def test_community_voices_read_the_path_engine_active_row(client, store, monkeypatch, tmp_path):
-    from backend.routes import engine_audio_extensions
-
-    monkeypatch.setattr(
-        engine_audio_extensions,
-        "audio_engine_ids",
-        lambda: (ENGINE, OTHER_AUDIO_ENGINE),
-    )
-    _seed_active_version(store, ENGINE, "v-one", source_path=str(tmp_path / "one"))
-    _seed_active_version(store, OTHER_AUDIO_ENGINE, "v-two", source_path=str(tmp_path / "two"))
-
-    observed = []
-
-    def fake_status(*, source_root=""):
-        observed.append(source_root)
-        return {"source_root": source_root}
-
-    monkeypatch.setattr("backend.audio.community_voices.library_status", fake_status)
-
-    first = client.get(f"/api/engines/{ENGINE}/audio/community-voices")
-    second = client.get(f"/api/engines/{OTHER_AUDIO_ENGINE}/audio/community-voices")
-
-    assert first.json() == {"source_root": str(tmp_path / "one")}
-    assert second.json() == {"source_root": str(tmp_path / "two")}
-    assert observed == [str(tmp_path / "one"), str(tmp_path / "two")]
 
 
 # ── unknown / non-audio engines ──────────────────────────────────────

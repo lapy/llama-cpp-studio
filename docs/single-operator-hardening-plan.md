@@ -213,7 +213,7 @@ the visual and structural consistency contract.
 | --- | --- |
 | Models | Clear library/table switch, toolbar, first-model CTA, running/attention states, consistent row actions |
 | Search | Filter/toolbar consistency, result cards/table, empty/loading/error, import action |
-| ModelConfig | Section nav (Engine / Runtime / Names / Launch), Names & routing summary, consistent save/review bar |
+| ModelConfig | Section nav (Overview / Names / Runtime / Launch), editable names & routing panel, consistent save/review bar |
 | Engines | Card overview + version table consistency, install/build dialogs, filters, empty states |
 | Proxy | Tabs, overview/settings/keys, shared sections, GPU admission card, request table |
 | System | Shared section tabs, Hardware/Storage/Diagnostics/Backup/History visual parity |

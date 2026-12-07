@@ -5,18 +5,10 @@ const toastAdd = vi.fn()
 const listReferenceAudio = vi.fn()
 const uploadReferenceAudio = vi.fn()
 const deleteReferenceAudio = vi.fn()
-const listCommunityVoices = vi.fn()
-const installCommunityVoices = vi.fn()
-const removeCommunityVoices = vi.fn()
 const scanEngineParams = vi.fn()
-const confirmRequire = vi.fn()
 
 vi.mock('primevue/usetoast', () => ({
   useToast: () => ({ add: toastAdd }),
-}))
-
-vi.mock('primevue/useconfirm', () => ({
-  useConfirm: () => ({ require: (...args) => confirmRequire(...args) }),
 }))
 
 vi.mock('@/stores/models', () => ({
@@ -24,9 +16,6 @@ vi.mock('@/stores/models', () => ({
     listReferenceAudio,
     uploadReferenceAudio,
     deleteReferenceAudio,
-    listCommunityVoices,
-    installCommunityVoices,
-    removeCommunityVoices,
   }),
 }))
 
@@ -245,22 +234,7 @@ describe('AudioModelConfig reference audio', () => {
     listReferenceAudio.mockReset()
     uploadReferenceAudio.mockReset()
     deleteReferenceAudio.mockReset()
-    listCommunityVoices.mockReset()
-    installCommunityVoices.mockReset()
-    removeCommunityVoices.mockReset()
-    confirmRequire.mockReset()
     scanEngineParams.mockReset()
-    listCommunityVoices.mockResolvedValue({
-      installed: false,
-      items: [
-        {
-          id: 'demo_1_man',
-          label: 'Demo 1 (man)',
-          reference_text: 'okay, a short demo line.',
-          installed: false,
-        },
-      ],
-    })
     listReferenceAudio.mockResolvedValue([
       {
         path: '/app/data/models/audio-cpp/reference-audio/audio-demo/refs/voice.wav',
@@ -294,6 +268,46 @@ describe('AudioModelConfig reference audio', () => {
     expect(wrapper.text()).toContain('refs/voice.wav')
     expect(wrapper.text()).toContain('2.0 KB')
     expect(wrapper.text()).toContain('voice_presets.assistant.voice_ref')
+  })
+
+  it('orders voice presets before reference audio and puts the default preset first', async () => {
+    const wrapper = mountComponent()
+    await flushPromises()
+    await openAssetsTab(wrapper)
+
+    const panel = wrapper.get('#audio-config-panel-assets')
+    expect(panel.findAll('h3').map((node) => node.text())).toEqual([
+      'Voice presets',
+      'Reference audio',
+    ])
+
+    const presetsCard = panel.findAll('.config-card')[0]
+    const presetsHtml = presetsCard.html()
+    expect(presetsCard.find('.voice-preset-defaults').exists()).toBe(true)
+    expect(presetsHtml).toContain('Default voice preset')
+    expect(presetsHtml).toContain('preset-name')
+    expect(presetsHtml.indexOf('Default voice preset')).toBeLessThan(
+      presetsHtml.indexOf('preset-name'),
+    )
+  })
+
+  it('keeps the required default preset hint when the model needs a session voice', async () => {
+    const wrapper = mountComponent({
+      paramRegistry: {
+        task_profile: {
+          label: 'PocketTTS',
+          workflows: ['preset'],
+          summary: 'Requires a session voice.',
+          requires_session_voice: true,
+        },
+      },
+    })
+    await flushPromises()
+    await openAssetsTab(wrapper)
+
+    expect(wrapper.get('.voice-preset-defaults').text()).toContain(
+      'Default voice preset (required)',
+    )
   })
 
   it('uploads a WAV through the hidden file input', async () => {
@@ -663,6 +677,24 @@ describe('AudioModelConfig reference audio', () => {
     expect(wrapper.text()).toContain('Log file')
   })
 
+  it('keeps common settings before the advanced parameters section', async () => {
+    const wrapper = mountComponent()
+    await flushPromises()
+    await openRuntimeTab(wrapper)
+
+    const panel = wrapper.get('#audio-config-panel-server')
+    expect(panel.findAll('h3').map((node) => node.text())).toEqual([
+      'Common settings',
+      'Parameters',
+    ])
+    expect(panel.get('label[for="audio-runtime-advanced"]').text()).toBe('Show advanced parameters')
+    expect(panel.text()).not.toContain('Search above to add advanced options')
+
+    await panel.get('input#audio-runtime-advanced').setValue(true)
+    await flushPromises()
+    expect(panel.text()).toContain('Search above to add advanced options')
+  })
+
   it('keeps a removed advanced parameter off the pane', async () => {
     const config = {
       session_options: { temperature: 0.8 },
@@ -855,101 +887,6 @@ describe('AudioModelConfig reference audio', () => {
 
     expect(wrapper.text()).not.toContain('This audio.cpp build changed')
     expect(wrapper.text()).not.toContain('Mark reviewed')
-  })
-
-  it('downloads community preset voices from the Assets tab', async () => {
-    installCommunityVoices.mockResolvedValue({
-      installed: true,
-      items: [
-        {
-          id: 'demo_1_man',
-          label: 'Demo 1 (man)',
-          reference_text: 'okay, a short demo line.',
-          installed: true,
-        },
-      ],
-    })
-    const wrapper = mountComponent()
-    await flushPromises()
-    await openAssetsTab(wrapper)
-
-    expect(wrapper.text()).toContain('Demo 1 (man)')
-    expect(wrapper.text()).toContain('Not downloaded')
-    const download = wrapper
-      .findAll('button')
-      .find((button) => button.text().includes('Download preset voices'))
-    expect(download).toBeTruthy()
-    await download.trigger('click')
-    await flushPromises()
-
-    expect(installCommunityVoices).toHaveBeenCalled()
-    expect(wrapper.text()).toContain('Installed')
-    expect(toastAdd).toHaveBeenCalledWith(
-      expect.objectContaining({ summary: 'Community preset voices installed' }),
-    )
-  })
-
-  it('removes installed community preset voices after confirmation', async () => {
-    listCommunityVoices.mockResolvedValue({
-      installed: true,
-      items: [
-        {
-          id: 'demo_1_man',
-          label: 'Demo 1 (man)',
-          reference_text: 'okay, a short demo line.',
-          installed: true,
-        },
-      ],
-    })
-    removeCommunityVoices.mockResolvedValue({
-      installed: false,
-      items: [
-        {
-          id: 'demo_1_man',
-          label: 'Demo 1 (man)',
-          reference_text: 'okay, a short demo line.',
-          installed: false,
-        },
-      ],
-    })
-    const wrapper = mountComponent()
-    await flushPromises()
-    await openAssetsTab(wrapper)
-
-    const removeButton = wrapper
-      .findAll('button')
-      .find((button) => button.text().includes('Remove preset voices'))
-    expect(removeButton).toBeTruthy()
-    await removeButton.trigger('click')
-    await flushPromises()
-
-    expect(removeCommunityVoices).not.toHaveBeenCalled()
-    expect(confirmRequire).toHaveBeenCalledTimes(1)
-    const confirmation = confirmRequire.mock.calls[0][0]
-    expect(confirmation.acceptClass).toContain('danger')
-
-    await confirmation.accept()
-    await flushPromises()
-
-    expect(removeCommunityVoices).toHaveBeenCalled()
-    expect(wrapper.text()).toContain('Not downloaded')
-    expect(toastAdd).toHaveBeenCalledWith(
-      expect.objectContaining({ summary: 'Community preset voices removed' }),
-    )
-    // Back to a clean slate: the remove button disappears.
-    expect(
-      wrapper.findAll('button').find((button) => button.text().includes('Remove preset voices')),
-    ).toBeFalsy()
-  })
-
-  it('hides the remove control while no community voice is installed', async () => {
-    const wrapper = mountComponent()
-    await flushPromises()
-    await openAssetsTab(wrapper)
-
-    expect(
-      wrapper.findAll('button').find((button) => button.text().includes('Remove preset voices')),
-    ).toBeFalsy()
   })
 
   it('reports a network contract failure as a connection error, not an old build', async () => {

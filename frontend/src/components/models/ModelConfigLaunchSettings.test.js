@@ -44,12 +44,6 @@ const TextareaStub = {
     '<textarea :value="modelValue" @input="$emit(`update:modelValue`, $event.target.value)" />',
 }
 
-const RequestAliasesEditorStub = {
-  props: ['modelValue', 'baseName'],
-  emits: ['update:modelValue', 'validity'],
-  template: '<div class="request-aliases-stub" />',
-}
-
 const model = {
   id: 'model-1',
   format: 'gguf',
@@ -64,10 +58,6 @@ function mountSettings(props = {}) {
   return mount(ModelConfigLaunchSettings, {
     props: {
       model,
-      engine: 'llama_cpp',
-      stableModelId: 'studio-model',
-      modelAlias: 'my-alias',
-      setParamsById: [],
       customArgs: '',
       canImportCommand: true,
       envRows: [{ row: { key: 'FOO', value: 'bar', mode: 'set' }, originalIndex: 0 }],
@@ -81,10 +71,13 @@ function mountSettings(props = {}) {
         InputText: InputStub,
         Select: SelectStub,
         Textarea: TextareaStub,
-        RequestAliasesEditor: RequestAliasesEditorStub,
       },
     },
   })
+}
+
+function headingTexts(wrapper) {
+  return wrapper.findAll('.config-launch h3').map((heading) => heading.text())
 }
 
 describe('ModelConfigLaunchSettings', () => {
@@ -104,26 +97,117 @@ describe('ModelConfigLaunchSettings', () => {
     updateModelProjector.mockResolvedValue({ applied: true, message: 'Applied' })
   })
 
-  it('renders the launch form and forwards edits through emits', async () => {
+  it('orders the launch sections by importance with the command outcome first', async () => {
     const wrapper = mountSettings()
     await flushPromises()
 
-    expect(wrapper.get('input[aria-label="Stable Studio proxy model ID"]').element.value).toBe(
-      'studio-model',
+    expect(headingTexts(wrapper)).toEqual([
+      'Command',
+      'Environment',
+      'Custom arguments',
+      'Model files',
+    ])
+    expect(wrapper.findAll('.config-launch h3').every((h) => h.classes('page-subheading'))).toBe(
+      true,
     )
-    expect(wrapper.get('#config-mmproj').text()).toContain('F16')
 
-    await wrapper.get('input[placeholder="e.g. my-app-model"]').setValue('renamed-model')
-    expect(wrapper.emitted('update:modelAlias')?.at(-1)).toEqual(['renamed-model'])
+    const commandSection = wrapper.get('.launch-section')
+    expect(commandSection.get('.page-subheading').text()).toBe('Command')
+    expect(commandSection.text()).toContain('exact launch command')
+    expect(commandSection.findAll('button').map((button) => button.text())).toEqual([
+      'Live preview',
+      'Saved command',
+    ])
+
+    await commandSection.findAll('button')[0].trigger('click')
+    expect(wrapper.emitted('open-cmd-preview')?.at(-1)).toEqual(['unsaved'])
+    await commandSection.findAll('button')[1].trigger('click')
+    expect(wrapper.emitted('open-cmd-preview')?.at(-1)).toEqual(['saved'])
+  })
+
+  it('groups environment and custom arguments into the side-by-side panels', async () => {
+    const wrapper = mountSettings()
+    await flushPromises()
+
+    const panels = wrapper.get('.launch-panels')
+    expect(panels.findAll('h3').map((heading) => heading.text())).toEqual([
+      'Environment',
+      'Custom arguments',
+    ])
+    expect(panels.find('input[placeholder="VAR_NAME"]').exists()).toBe(true)
+    expect(panels.find('textarea').exists()).toBe(true)
+    expect(wrapper.get('.config-launch').element.lastElementChild.textContent).toContain(
+      'Model files',
+    )
+  })
+
+  it('renders the model files section last among the four companion fields', async () => {
+    const wrapper = mountSettings()
+    await flushPromises()
+
+    expect(wrapper.find('#config-mmproj').exists()).toBe(true)
+    expect(wrapper.findAll('.companion-field')).toHaveLength(4)
+    expect(
+      wrapper.findAll('.companion-field').every((field) => field.find('button').exists()),
+    ).toBe(true)
+    expect(wrapper.get('.config-launch').element.lastElementChild.textContent).toContain(
+      'Projector (mmproj)',
+    )
+  })
+
+  it('starts the Launch sections with Command when no companions are supported', async () => {
+    const wrapper = mountSettings({ model: { ...model, huggingface_id: '' } })
+    await flushPromises()
+
+    expect(headingTexts(wrapper)).toEqual(['Command', 'Environment', 'Custom arguments'])
+    expect(wrapper.find('#config-mmproj').exists()).toBe(false)
+    expect(fetchModelCompanions).not.toHaveBeenCalled()
+  })
+
+  it('forwards environment edits and add/remove actions', async () => {
+    const wrapper = mountSettings()
+    await flushPromises()
 
     await wrapper.get('input[placeholder="VAR_NAME"]').setValue('BAR')
     expect(wrapper.emitted('update-env-row')?.at(-1)).toEqual([
       { originalIndex: 0, field: 'key', value: 'BAR' },
     ])
 
+    await wrapper.get('input[placeholder="value"]').setValue('baz')
+    expect(wrapper.emitted('update-env-row')?.at(-1)).toEqual([
+      { originalIndex: 0, field: 'value', value: 'baz' },
+    ])
+
     const addVariable = wrapper.findAll('button').find((button) => button.text() === 'Add variable')
     await addVariable.trigger('click')
     expect(wrapper.emitted('add-env-row')).toHaveLength(1)
+
+    await wrapper.get('button[aria-label="Remove variable"]').trigger('click')
+    expect(wrapper.emitted('remove-env-row')).toEqual([[0]])
+  })
+
+  it('hides the value input for an unset environment row', async () => {
+    const wrapper = mountSettings({
+      envRows: [{ row: { key: 'LEGACY_FLAG', value: '', mode: 'unset' }, originalIndex: 0 }],
+    })
+    await flushPromises()
+
+    expect(wrapper.get('.runtime-env-row').classes()).toContain('runtime-env-row--unset')
+    expect(wrapper.find('input[placeholder="value"]').exists()).toBe(false)
+  })
+
+  it('forwards custom argument edits and parse requests', async () => {
+    const wrapper = mountSettings({ customArgs: '--foo bar' })
+    await flushPromises()
+
+    await wrapper.get('textarea').setValue('--baz qux')
+    expect(wrapper.emitted('update:customArgs')?.at(-1)).toEqual(['--baz qux'])
+
+    const parseIntoParameters = wrapper
+      .findAll('button')
+      .find((button) => button.text() === 'Parse into parameters')
+    await parseIntoParameters.trigger('click')
+    expect(wrapper.emitted('parse-command')).toEqual([['--foo bar']])
   })
 
   it('applies a companion selection through the model store', async () => {

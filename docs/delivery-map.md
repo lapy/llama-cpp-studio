@@ -135,9 +135,9 @@ documents remain as historical evidence, not as the statement of what ships.
 - **Audio is fully generic; its old prefix is gone.**
   audio.cpp has a flag-gated generic lifecycle record that delegates to the
   existing implementation for install/manage, and the Engines page renders it
-  through the same generic card/dialog as every other engine. Contract and
-  community voices are engine-scoped extensions under
-  `/api/engines/{id}/audio/...`; every `/api/audio-cpp` path is retired. The
+  through the same generic card/dialog as every other engine. The integration
+  contract is an engine-scoped extension under
+  `/api/engines/{id}/audio/contract`; every `/api/audio-cpp` path is retired. The
   audio module remains only as the internal implementation library; its tests
   are [`test_audio_protocol_contract.py`](../backend/tests/test_audio_protocol_contract.py)
   and [`test_audio_cpp_versions_api.py`](../backend/tests/test_audio_cpp_versions_api.py).

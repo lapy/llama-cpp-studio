@@ -56,15 +56,6 @@
         data-auto-fit-restore
         @click="$emit('restore')"
       />
-      <Button
-        label="Review in Runtime"
-        icon="pi pi-server"
-        size="small"
-        text
-        severity="secondary"
-        data-auto-fit-review
-        @click="$emit('review')"
-      />
     </div>
   </section>
 </template>
@@ -81,7 +72,7 @@ const props = defineProps({
   defaults: { type: Object, default: () => ({ fit: null, fitCtx: null, fitTarget: null }) },
 })
 
-defineEmits(['restore', 'review'])
+defineEmits(['restore'])
 
 const overrideCountLabel = computed(() => {
   const count = props.overrides.length

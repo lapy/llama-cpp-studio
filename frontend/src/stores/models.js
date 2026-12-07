@@ -1,7 +1,6 @@
 import { defineStore } from 'pinia'
 import { ref, computed } from 'vue'
 import axios from 'axios'
-import { audioExtensionPath } from '@/engines/registry.js'
 import { useEnginesStore } from '@/stores/engines'
 
 function notifyRuntimeChanged() {
@@ -363,23 +362,6 @@ export const useModelStore = defineStore('models', () => {
     notifyRuntimeChanged()
   }
 
-  async function listCommunityVoices() {
-    const { data } = await axios.get(audioExtensionPath('communityVoices'))
-    return data
-  }
-
-  async function installCommunityVoices() {
-    const { data } = await axios.post(`${audioExtensionPath('communityVoices')}/install`)
-    notifyRuntimeChanged()
-    return data
-  }
-
-  async function removeCommunityVoices() {
-    const { data } = await axios.delete(audioExtensionPath('communityVoices'))
-    notifyRuntimeChanged()
-    return data
-  }
-
   async function updateModelProjector(modelId, mmprojFilename = null, totalBytes = 0) {
     const { data } = await axios.post(`/api/models/${apiModelSegment(modelId)}/projector`, {
       mmproj_filename: mmprojFilename,
@@ -508,9 +490,6 @@ export const useModelStore = defineStore('models', () => {
     listReferenceAudio,
     uploadReferenceAudio,
     deleteReferenceAudio,
-    listCommunityVoices,
-    installCommunityVoices,
-    removeCommunityVoices,
     updateModelProjector,
     updateModelMtp,
     updateModelDflash,

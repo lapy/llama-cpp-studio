@@ -31,12 +31,12 @@ the install that contains it.
 | `history_backups` | `$STUDIO_DATA_DIR/config/history`                                            | Local pre-change configuration revisions              | Prune revisions older than the keep count                                 | none               |
 | `accounting_db`   | `$STUDIO_DATA_DIR/config/proxy-accounting.sqlite3`                           | Proxy request accounting                              | **Report only** — reset/compact from Proxy                                | `/proxy`           |
 
-Shared assets under `models/audio-cpp/reference-audio` and
-`models/audio-cpp/community-voices` are owned by the audio features and are
-always reported as `SHARED_DATA`; cleanup never removes them. Catalog model
-payloads are reported as `CATALOG_MODEL` and are removed through the Models
-screen, not here. This is deliberate: there is no second destructive path for
-catalog models, engine installs, CUDA toolkits or the accounting database.
+Shared assets under `models/audio-cpp/reference-audio` are owned by the audio
+features and are always reported as `SHARED_DATA`; cleanup never removes them.
+Catalog model payloads are reported as `CATALOG_MODEL` and are removed through
+the Models screen, not here. This is deliberate: there is no second destructive
+path for catalog models, engine installs, CUDA toolkits or the accounting
+database.
 
 ## API
 
@@ -214,7 +214,7 @@ Error responses use `{"detail": {"code": "...", "message": "..."}}`:
   with `CONFIG_RECOVERY_IN_PROGRESS` until it is reconciled.
 - **Scope.** A plan may contain at most 200 units; the cap is checked again at
   apply time.
-- **Shared data.** Reference audio and community voices are never cleanable.
+- **Shared data.** Reference audio is never cleanable.
 - **Exclusive action.** Apply runs inside `exclusive_action("storage_cleanup",
 "storage:cleanup")`, so it gets the same admission fence, durable operation
   row and busy conflict behavior as other mutating actions.
