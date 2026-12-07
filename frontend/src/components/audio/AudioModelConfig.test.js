@@ -270,6 +270,46 @@ describe('AudioModelConfig reference audio', () => {
     expect(wrapper.text()).toContain('voice_presets.assistant.voice_ref')
   })
 
+  it('orders voice presets before reference audio and puts the default preset first', async () => {
+    const wrapper = mountComponent()
+    await flushPromises()
+    await openAssetsTab(wrapper)
+
+    const panel = wrapper.get('#audio-config-panel-assets')
+    expect(panel.findAll('h3').map((node) => node.text())).toEqual([
+      'Voice presets',
+      'Reference audio',
+    ])
+
+    const presetsCard = panel.findAll('.config-card')[0]
+    const presetsHtml = presetsCard.html()
+    expect(presetsCard.find('.voice-preset-defaults').exists()).toBe(true)
+    expect(presetsHtml).toContain('Default voice preset')
+    expect(presetsHtml).toContain('preset-name')
+    expect(presetsHtml.indexOf('Default voice preset')).toBeLessThan(
+      presetsHtml.indexOf('preset-name'),
+    )
+  })
+
+  it('keeps the required default preset hint when the model needs a session voice', async () => {
+    const wrapper = mountComponent({
+      paramRegistry: {
+        task_profile: {
+          label: 'PocketTTS',
+          workflows: ['preset'],
+          summary: 'Requires a session voice.',
+          requires_session_voice: true,
+        },
+      },
+    })
+    await flushPromises()
+    await openAssetsTab(wrapper)
+
+    expect(wrapper.get('.voice-preset-defaults').text()).toContain(
+      'Default voice preset (required)',
+    )
+  })
+
   it('uploads a WAV through the hidden file input', async () => {
     const wrapper = mountComponent()
     await openAssetsTab(wrapper)
@@ -635,6 +675,24 @@ describe('AudioModelConfig reference audio', () => {
 
     expect(wrapper.text()).toContain('Parameters')
     expect(wrapper.text()).toContain('Log file')
+  })
+
+  it('keeps common settings before the advanced parameters section', async () => {
+    const wrapper = mountComponent()
+    await flushPromises()
+    await openRuntimeTab(wrapper)
+
+    const panel = wrapper.get('#audio-config-panel-server')
+    expect(panel.findAll('h3').map((node) => node.text())).toEqual([
+      'Common settings',
+      'Parameters',
+    ])
+    expect(panel.get('label[for="audio-runtime-advanced"]').text()).toBe('Show advanced parameters')
+    expect(panel.text()).not.toContain('Search above to add advanced options')
+
+    await panel.get('input#audio-runtime-advanced').setValue(true)
+    await flushPromises()
+    expect(panel.text()).toContain('Search above to add advanced options')
   })
 
   it('keeps a removed advanced parameter off the pane', async () => {

@@ -83,13 +83,11 @@ describe('ModelConfigAutoFit', () => {
     expect(wrapper.text()).toContain('3 overrides')
   })
 
-  it('emits restore and review intents', async () => {
+  it('emits the restore intent', async () => {
     const wrapper = mountCard()
 
     await wrapper.get('[data-auto-fit-restore]').trigger('click')
-    await wrapper.get('[data-auto-fit-review]').trigger('click')
 
     expect(wrapper.emitted('restore')).toHaveLength(1)
-    expect(wrapper.emitted('review')).toHaveLength(1)
   })
 })

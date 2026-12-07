@@ -2,9 +2,71 @@
   <div class="config-overview">
     <PageSection
       title="Overview"
-      description="Confirm what this model is, which engine runs it, and what to do next before editing parameters."
+      description="Check the configuration status, confirm the model and engine, and review key facts before editing parameters."
       variant="plain"
     >
+      <PageSection
+        id="config-overview-status"
+        title="Configuration status"
+        heading-tag="h3"
+        variant="compact"
+        :class="['config-overview__status', `config-overview__status--${statusTone}`]"
+      >
+        <template #meta>
+          <Tag
+            :value="statusBadge.label"
+            :severity="statusBadge.severity"
+            aria-label="Configuration status"
+            data-overview-status
+          />
+        </template>
+
+        <p
+          :class="[
+            'config-overview__status-summary',
+            `config-overview__status-summary--${statusTone}`,
+          ]"
+        >
+          <i :class="statusIcon" aria-hidden="true" />
+          <span>{{ reviewSummary }}</span>
+        </p>
+
+        <ul v-if="reviewItems.length" class="config-overview__review-list">
+          <li
+            v-for="item in reviewItems"
+            :key="item.key"
+            :class="['config-overview__review-item', `config-overview__review-item--${item.tone}`]"
+          >
+            <i :class="item.icon" aria-hidden="true" />
+            <div class="config-overview__review-body">
+              <strong>{{ item.title }}</strong>
+              <p>{{ item.detail }}</p>
+              <div v-if="item.section || item.engines" class="config-overview__review-links">
+                <Button
+                  v-if="item.section"
+                  :label="item.sectionLabel"
+                  size="small"
+                  text
+                  @click="$emit('go-to-section', item.section)"
+                />
+                <Button
+                  v-if="item.engines"
+                  label="Open Engines"
+                  size="small"
+                  text
+                  @click="$emit('open-engines')"
+                />
+              </div>
+            </div>
+          </li>
+        </ul>
+
+        <p class="config-overview__next-step">
+          Use the action bar above to save, apply, or start this model. It always shows the next
+          required step.
+        </p>
+      </PageSection>
+
       <PageSection
         id="config-overview-identity"
         :title="modelLabel"
@@ -16,12 +78,6 @@
           <Tag v-if="model.quantization" :value="model.quantization" severity="secondary" />
           <span v-if="sizeLabel" class="config-overview__size">{{ sizeLabel }}</span>
           <span v-else class="config-overview__size">Size not reported</span>
-          <Tag
-            :value="status.label"
-            :severity="status.severity"
-            aria-label="Configuration status"
-            data-overview-status
-          />
         </template>
 
         <div class="config-overview__identity-copy">
@@ -39,7 +95,7 @@
         </div>
 
         <div class="config-overview__engine">
-          <h3 class="page-subheading">Engine</h3>
+          <h4 class="page-subheading">Engine</h4>
           <div
             class="engine-selector"
             role="radiogroup"
@@ -127,56 +183,6 @@
           </div>
         </dl>
       </PageSection>
-
-      <ModelConfigAutoFit
-        v-if="autoFit.supported"
-        :active="autoFit.active"
-        :overrides="autoFit.overrides"
-        :defaults="autoFit.defaults"
-        @restore="$emit('restore-auto-fit')"
-        @review="$emit('review-auto-fit')"
-      />
-
-      <PageSection title="Review" heading-tag="h3" variant="compact">
-        <template #meta>
-          <p class="config-overview__review-summary">{{ reviewSummary }}</p>
-        </template>
-        <ul v-if="reviewItems.length" class="config-overview__review-list">
-          <li
-            v-for="item in reviewItems"
-            :key="item.key"
-            :class="['config-overview__review-item', `config-overview__review-item--${item.tone}`]"
-          >
-            <i :class="item.icon" aria-hidden="true" />
-            <div class="config-overview__review-body">
-              <strong>{{ item.title }}</strong>
-              <p>{{ item.detail }}</p>
-              <div v-if="item.section || item.engines" class="config-overview__review-links">
-                <Button
-                  v-if="item.section"
-                  :label="item.sectionLabel"
-                  size="small"
-                  text
-                  @click="$emit('go-to-section', item.section)"
-                />
-                <Button
-                  v-if="item.engines"
-                  label="Open Engines"
-                  size="small"
-                  text
-                  @click="$emit('open-engines')"
-                />
-              </div>
-            </div>
-          </li>
-        </ul>
-        <p v-else class="config-muted-hint">No configuration warnings.</p>
-
-        <p class="config-overview__next-step">
-          Use the action bar above to save, apply, or start this model. It always shows the next
-          required step.
-        </p>
-      </PageSection>
     </PageSection>
   </div>
 </template>
@@ -187,7 +193,6 @@ import Button from 'primevue/button'
 import Select from 'primevue/select'
 import Tag from 'primevue/tag'
 
-import ModelConfigAutoFit from '@/components/models/ModelConfigAutoFit.vue'
 import PageSection from '@/components/common/PageSection.vue'
 import { ENGINE_DESCRIPTORS } from '@/engines/registry'
 import { formatLibraryBytes } from '@/utils/libraryPresentation'
@@ -218,10 +223,6 @@ const props = defineProps({
   modelRuntimeQuality: { type: String, default: '' },
   running: { type: Boolean, default: false },
   starting: { type: Boolean, default: false },
-  autoFit: {
-    type: Object,
-    default: () => ({ supported: false, active: false, overrides: [], defaults: null }),
-  },
 })
 
 const emit = defineEmits([
@@ -229,8 +230,6 @@ const emit = defineEmits([
   'update:sglang-runtime',
   'open-engines',
   'go-to-section',
-  'restore-auto-fit',
-  'review-auto-fit',
 ])
 
 const modelLabel = computed(
@@ -522,29 +521,51 @@ const reviewItems = computed(() => {
     })
   }
 
-  if (!items.length) {
-    items.push({
-      key: 'ready',
-      tone: 'success',
-      icon: props.running ? 'pi pi-check-circle' : 'pi pi-flag',
-      title: props.running ? 'Running with these settings' : 'Ready to start',
-      detail: props.running
-        ? 'The model is using the saved configuration.'
-        : 'The configuration is saved and published. Start the model when you are ready.',
-    })
-  }
   return items
 })
 
+const statusTone = computed(() => {
+  const tones = new Set(reviewItems.value.map((item) => item.tone))
+  if (tones.has('danger')) return 'danger'
+  if (tones.has('warn')) return 'warn'
+  if (tones.has('info')) return 'info'
+  if (props.status.severity === 'danger') return 'danger'
+  if (props.status.severity === 'warn') return 'warn'
+  return 'success'
+})
+
+const statusIcon = computed(() => {
+  if (statusTone.value === 'danger') return 'pi pi-times-circle'
+  if (statusTone.value === 'warn') return 'pi pi-exclamation-triangle'
+  if (statusTone.value === 'info') return 'pi pi-info-circle'
+  return 'pi pi-check-circle'
+})
+
+const statusBadge = computed(() => {
+  if (statusTone.value === 'danger') {
+    return props.status.severity === 'danger'
+      ? { label: props.status.label, severity: 'danger' }
+      : { label: 'Blocked', severity: 'danger' }
+  }
+  if (statusTone.value === 'warn') return { label: props.status.label, severity: 'warn' }
+  if (statusTone.value === 'info') return { label: props.status.label, severity: 'info' }
+  return { label: props.status.label, severity: props.status.severity }
+})
+
 const reviewSummary = computed(() => {
-  if (props.configSaveHeld) return 'One configuration problem is blocking save and start.'
-  if (props.hasUnsavedChanges) return 'Save the form before this model can start with it.'
-  if (props.pendingApply) return 'Saved settings are waiting to be applied.'
+  if (props.configSaveHeld) return 'Fix the configuration before saving or starting this model.'
   if (props.launchPlan?.action === 'invalid') return 'Fix the configuration before applying.'
-  if (!props.engineOptions.length) return 'An engine is required before this model can run.'
+  if (!props.engineOptions.length) return 'Choose an engine before this model can run.'
+  if (props.hasUnsavedChanges) return 'Save these edits before applying or starting this model.'
+  if (props.pendingApply) return 'Saved settings need apply before this model can use them.'
+  if (!props.planAvailable) return 'Saved settings could not be verified against the running model.'
+  if (props.modelRuntimeQuality === 'unreachable')
+    return 'The running state could not be verified because the proxy is unreachable.'
   if (props.starting && !props.running) return 'The model is starting.'
-  if (props.running) return 'The model is active.'
-  return 'The saved configuration is ready.'
+  if (props.running) return 'Running with these settings.'
+  if (props.status.key === 'unknown' || props.status.key === 'stale')
+    return 'The apply state needs verification.'
+  return 'Ready to start.'
 })
 </script>
 
@@ -627,11 +648,56 @@ const reviewSummary = computed(() => {
   color: var(--text-secondary);
 }
 
-.config-overview__review-summary {
+.config-overview__status {
+  border-left-width: 3px;
+}
+
+.config-overview__status--danger {
+  border-left-color: var(--status-error);
+}
+
+.config-overview__status--warn {
+  border-left-color: var(--status-warning);
+}
+
+.config-overview__status--info {
+  border-left-color: var(--status-info);
+}
+
+.config-overview__status--success {
+  border-left-color: var(--status-success);
+}
+
+.config-overview__status-summary {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.45rem;
   margin: 0;
-  font-size: var(--text-xs);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  line-height: 1.45;
+  color: var(--text-primary);
+}
+
+.config-overview__status-summary > .pi {
+  margin-top: 0.1rem;
   color: var(--text-secondary);
-  text-align: right;
+}
+
+.config-overview__status-summary--danger > .pi {
+  color: var(--status-error);
+}
+
+.config-overview__status-summary--warn > .pi {
+  color: var(--status-warning);
+}
+
+.config-overview__status-summary--info > .pi {
+  color: var(--status-info);
+}
+
+.config-overview__status-summary--success > .pi {
+  color: var(--status-success);
 }
 
 .config-overview__next-step {

@@ -1,41 +1,22 @@
 <template>
-  <div class="config-card">
-    <div class="section-label section-label--inline">
-      {{ title }}
-      <small class="section-hint"
-        ><code>{{ endpoint }}</code></small
+  <div class="config-card audio-profiles">
+    <header class="audio-profiles__head">
+      <h3 class="page-subheading">{{ title }}</h3>
+      <small class="audio-profiles__endpoint"
+        >Endpoint <code>{{ endpoint }}</code></small
       >
-    </div>
+    </header>
 
     <Message v-if="guidance" severity="info" :closable="false" class="config-scan-message">
       {{ guidance }}
     </Message>
 
-    <div v-if="defaultsPreview" class="setparams-preview">
-      <button
-        type="button"
-        class="setparams-preview__label setparams-preview__toggle"
-        :aria-expanded="showSetParamsPreview"
-        @click="showSetParamsPreview = !showSetParamsPreview"
-      >
-        <span>Saved request defaults preview</span>
-        <i
-          class="pi"
-          :class="showSetParamsPreview ? 'pi-chevron-up' : 'pi-chevron-down'"
-          aria-hidden="true"
-        />
-      </button>
-      <pre v-if="showSetParamsPreview" class="setparams-preview__code">{{
-        JSON.stringify(defaultsPreview, null, 2)
-      }}</pre>
-    </div>
-
     <template v-if="profiled">
       <div v-if="groups.length" class="tts-subsection">
         <div v-for="group in groups" :key="group.id" class="tts-speech-group">
-          <div v-if="groups.length > 1" class="tts-speech-group__label">
+          <h4 v-if="groups.length > 1" class="tts-speech-group__label">
             {{ group.label }}
-          </div>
+          </h4>
           <div class="params-grid section-params">
             <div
               v-for="field in group.fields"
@@ -103,6 +84,27 @@
     <Message v-else severity="secondary" :closable="false" class="config-scan-message">
       No request defaults profile is available for this audio model.
     </Message>
+
+    <div v-if="defaultsPreview" class="audio-profiles__preview">
+      <div class="setparams-preview">
+        <button
+          type="button"
+          class="setparams-preview__label setparams-preview__toggle"
+          :aria-expanded="showSetParamsPreview"
+          @click="showSetParamsPreview = !showSetParamsPreview"
+        >
+          <span>Saved request defaults preview</span>
+          <i
+            class="pi"
+            :class="showSetParamsPreview ? 'pi-chevron-up' : 'pi-chevron-down'"
+            aria-hidden="true"
+          />
+        </button>
+        <pre v-if="showSetParamsPreview" class="setparams-preview__code">{{
+          JSON.stringify(defaultsPreview, null, 2)
+        }}</pre>
+      </div>
+    </div>
   </div>
 
   <details class="config-card config-details-block">
@@ -297,6 +299,38 @@ async function copyApiExample() {
 </script>
 
 <style scoped>
+.audio-profiles__head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.35rem 0.75rem;
+  margin-bottom: 0.85rem;
+}
+
+.audio-profiles__endpoint {
+  color: var(--text-secondary, #9ca3af);
+  font-size: var(--text-xs);
+}
+
+.audio-profiles .tts-subsection {
+  margin-top: 0;
+}
+
+.audio-profiles__preview {
+  margin-top: 0.9rem;
+  padding-top: 0.9rem;
+  border-top: 1px solid var(--border-primary, #2a2f45);
+}
+
+.audio-profiles__preview .setparams-preview {
+  margin-bottom: 0;
+}
+
+.tts-speech-group__label {
+  margin: 0 0 0.2rem;
+}
+
 .config-details-block {
   padding-top: 0.85rem;
   padding-bottom: 0.85rem;

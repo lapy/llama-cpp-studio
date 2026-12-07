@@ -157,16 +157,44 @@ describe('ModelConfigAudioProfiles', () => {
   it('renders the profile heading, endpoint, guidance and grouped fields', () => {
     const wrapper = mountProfiles({ guidance: 'Prefer tags in the instructions.' })
 
-    expect(wrapper.text()).toContain('Speech synthesis defaults')
+    const heading = wrapper.get('h3.page-subheading')
+    expect(heading.text()).toBe('Speech synthesis defaults')
+    expect(heading.element.tagName).toBe('H3')
+    expect(wrapper.text()).toContain('Endpoint')
     expect(wrapper.text()).toContain('/v1/audio/speech')
     expect(wrapper.text()).toContain('Prefer tags in the instructions.')
     expect(wrapper.findAll('.tts-speech-group')).toHaveLength(2)
+    expect(wrapper.findAll('h4.tts-speech-group__label')).toHaveLength(2)
     expect(wrapper.text()).toContain('Voice & reference')
     expect(wrapper.text()).toContain('Sampling')
     expect(wrapper.text()).toContain('Reference audio')
     expect(wrapper.get('i[data-tooltip]').attributes('data-tooltip')).toContain(
       'Server-local WAV path.',
     )
+  })
+
+  it('orders guidance and fields before the diagnostic preview and collapsed details', () => {
+    const wrapper = mountProfiles({
+      guidance: 'Prefer tags in the instructions.',
+      defaultsPreview: { voice_id: 'M1' },
+      capabilities: [{ key: 'language', label: 'Language' }],
+    })
+
+    const order = [
+      'Prefer tags in the instructions.',
+      'Reference audio',
+      'Saved request defaults preview',
+      'API example',
+      'Request-only parameters',
+    ]
+    const text = wrapper.text()
+    const indices = order.map((label) => text.indexOf(label))
+    expect(indices.every((index) => index >= 0)).toBe(true)
+    expect(indices).toEqual([...indices].sort((a, b) => a - b))
+
+    const details = wrapper.findAll('details')
+    expect(details).toHaveLength(2)
+    expect(details.every((node) => node.attributes('open') === undefined)).toBe(true)
   })
 
   it('renders current values with the field-type control', () => {

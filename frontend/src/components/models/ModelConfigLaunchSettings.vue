@@ -1,18 +1,181 @@
 <template>
   <div class="config-launch">
-    <div v-if="showCompanionsCard" class="advanced-block">
-      <h3 class="page-subheading">
-        Companions
+    <section class="launch-section" aria-labelledby="config-launch-command-title">
+      <h3 id="config-launch-command-title" class="page-subheading">Command</h3>
+      <div class="launch-command">
+        <p class="page-form__hint launch-command__hint">
+          Verify the exact launch command: Live preview uses the unsaved form, Saved command shows
+          the published revision.
+        </p>
+        <div class="config-cmd-actions">
+          <Button
+            label="Live preview"
+            icon="pi pi-eye"
+            severity="secondary"
+            outlined
+            :loading="
+              cmdPreview.unsavedLoading && cmdPreview.dialogVisible && cmdPreview.mode === 'unsaved'
+            "
+            @click="emit('open-cmd-preview', 'unsaved')"
+          />
+          <Button
+            label="Saved command"
+            icon="pi pi-terminal"
+            severity="secondary"
+            outlined
+            :loading="cmdPreview.loading && cmdPreview.dialogVisible && cmdPreview.mode === 'saved'"
+            @click="emit('open-cmd-preview', 'saved')"
+          />
+        </div>
+      </div>
+    </section>
+
+    <div class="launch-panels">
+      <section
+        class="launch-section launch-panel"
+        aria-labelledby="config-launch-environment-title"
+      >
+        <h3 id="config-launch-environment-title" class="page-subheading">
+          Environment
+          <span
+            class="pi pi-info-circle param-info"
+            role="img"
+            tabindex="0"
+            aria-label="About environment variables"
+            v-tooltip.top="
+              'Environment variables passed to this model process. CUDA_VISIBLE_DEVICES is set from the GPU control when NVIDIA GPUs are detected. LLAMA_STUDIO_* keys are reserved and ignored.'
+            "
+          />
+        </h3>
+        <p class="page-form__hint">Variables exported to the model process before it starts.</p>
+        <div
+          v-for="item in envRows"
+          :key="item.originalIndex"
+          class="runtime-env-row"
+          :class="{ 'runtime-env-row--unset': envRowIsUnset(item) }"
+        >
+          <InputText
+            :model-value="item.row.key"
+            placeholder="VAR_NAME"
+            class="runtime-env-key"
+            aria-label="Environment variable name"
+            @update:model-value="
+              (v) =>
+                emit('update-env-row', {
+                  originalIndex: item.originalIndex,
+                  field: 'key',
+                  value: v,
+                })
+            "
+          />
+          <Select
+            :model-value="item.row.mode || 'set'"
+            :options="envModeOptions"
+            option-label="label"
+            option-value="value"
+            class="runtime-env-mode"
+            aria-label="Environment variable mode"
+            @update:model-value="
+              (v) =>
+                emit('update-env-row', {
+                  originalIndex: item.originalIndex,
+                  field: 'mode',
+                  value: v,
+                })
+            "
+          />
+          <InputText
+            v-if="!envRowIsUnset(item)"
+            :model-value="item.row.value"
+            placeholder="value"
+            class="runtime-env-value"
+            aria-label="Environment variable value"
+            @update:model-value="
+              (v) =>
+                emit('update-env-row', {
+                  originalIndex: item.originalIndex,
+                  field: 'value',
+                  value: v,
+                })
+            "
+          />
+          <Button
+            icon="pi pi-trash"
+            severity="danger"
+            text
+            rounded
+            type="button"
+            aria-label="Remove variable"
+            class="runtime-env-remove"
+            @click="emit('remove-env-row', item.originalIndex)"
+          />
+        </div>
+        <Button
+          label="Add variable"
+          icon="pi pi-plus"
+          severity="secondary"
+          outlined
+          type="button"
+          class="launch-section__action"
+          @click="emit('add-env-row')"
+        />
+      </section>
+
+      <section
+        class="launch-section launch-panel"
+        aria-labelledby="config-launch-custom-arguments-title"
+      >
+        <h3 id="config-launch-custom-arguments-title" class="page-subheading">
+          Custom arguments
+          <span
+            class="pi pi-info-circle param-info"
+            role="img"
+            tabindex="0"
+            aria-label="About custom arguments"
+            v-tooltip.top="'Raw CLI flags appended to the server command.'"
+          />
+        </h3>
+        <p class="page-form__hint">Extra flags appended after Studio's generated parameters.</p>
+        <Textarea
+          :model-value="customArgs"
+          rows="2"
+          placeholder="e.g. --some-flag value --another-flag"
+          class="w-full textarea-cli"
+          autoResize
+          @update:model-value="emit('update:customArgs', $event)"
+        />
+        <Button
+          v-if="canImportCommand"
+          label="Parse into parameters"
+          icon="pi pi-sparkles"
+          size="small"
+          severity="secondary"
+          outlined
+          type="button"
+          class="launch-section__action"
+          @click="emit('parse-command', customArgs)"
+        />
+      </section>
+    </div>
+
+    <section
+      v-if="showCompanionsCard"
+      class="launch-section"
+      aria-labelledby="config-launch-model-files-title"
+    >
+      <h3 id="config-launch-model-files-title" class="page-subheading">
+        Model files
         <span
           class="pi pi-info-circle param-info"
           role="img"
           tabindex="0"
-          aria-label="About companions"
+          aria-label="About model files"
           v-tooltip.top="
-            'Attach mmproj, MTP, or DFlash weights. MTP and DFlash cannot be used together.'
+            'Attach a projector (mmproj), one draft model (MTP, DFlash, or DSpark), or Engram tables. Only one draft can be active.'
           "
         />
       </h3>
+      <p class="page-form__hint">Optional weights fetched from this model's repository.</p>
       <div v-if="companionsLoading" class="companions-loading">Loading companion options…</div>
       <div v-else class="companions-grid">
         <div class="companion-field">
@@ -118,7 +281,10 @@
             />
           </div>
         </div>
-        <div v-if="(companionFiles.engram_files || []).length" class="companion-field">
+        <div
+          v-if="(companionFiles.engram_files || []).length"
+          class="companion-field companion-field--engram"
+        >
           <label>Engram tables</label>
           <small class="config-muted-hint">
             These are swappable n-gram table shards; use the repo's set_split.py and rename the
@@ -132,133 +298,7 @@
           </ul>
         </div>
       </div>
-    </div>
-
-    <div class="advanced-block">
-      <h3 class="page-subheading">
-        Custom arguments
-        <span
-          class="pi pi-info-circle param-info"
-          role="img"
-          tabindex="0"
-          aria-label="About custom arguments"
-          v-tooltip.top="'Raw CLI flags appended to the server command.'"
-        />
-      </h3>
-      <Textarea
-        :model-value="customArgs"
-        rows="2"
-        placeholder="e.g. --some-flag value --another-flag"
-        class="w-full textarea-cli"
-        autoResize
-        @update:model-value="emit('update:customArgs', $event)"
-      />
-      <Button
-        v-if="canImportCommand"
-        label="Parse into parameters"
-        icon="pi pi-sparkles"
-        size="small"
-        severity="secondary"
-        outlined
-        class="mt-2"
-        type="button"
-        @click="emit('parse-command', customArgs)"
-      />
-    </div>
-    <div class="advanced-block">
-      <h3 class="page-subheading">
-        Environment
-        <span
-          class="pi pi-info-circle param-info"
-          role="img"
-          tabindex="0"
-          aria-label="About environment variables"
-          v-tooltip.top="
-            'Environment variables passed to this model process. CUDA_VISIBLE_DEVICES is set from the GPU control when NVIDIA GPUs are detected. LLAMA_STUDIO_* keys are reserved and ignored.'
-          "
-        />
-      </h3>
-      <div v-for="item in envRows" :key="item.originalIndex" class="runtime-env-row">
-        <InputText
-          :model-value="item.row.key"
-          placeholder="VAR_NAME"
-          class="runtime-env-key"
-          aria-label="Environment variable name"
-          @update:model-value="
-            (v) =>
-              emit('update-env-row', { originalIndex: item.originalIndex, field: 'key', value: v })
-          "
-        />
-        <Select
-          :model-value="item.row.mode || 'set'"
-          :options="envModeOptions"
-          option-label="label"
-          option-value="value"
-          class="runtime-env-mode"
-          aria-label="Environment variable mode"
-          @update:model-value="
-            (v) =>
-              emit('update-env-row', { originalIndex: item.originalIndex, field: 'mode', value: v })
-          "
-        />
-        <InputText
-          v-if="(item.row.mode || 'set') !== 'unset'"
-          :model-value="item.row.value"
-          placeholder="value"
-          class="runtime-env-value"
-          aria-label="Environment variable value"
-          @update:model-value="
-            (v) =>
-              emit('update-env-row', {
-                originalIndex: item.originalIndex,
-                field: 'value',
-                value: v,
-              })
-          "
-        />
-        <Button
-          icon="pi pi-trash"
-          severity="danger"
-          text
-          rounded
-          type="button"
-          aria-label="Remove variable"
-          @click="emit('remove-env-row', item.originalIndex)"
-        />
-      </div>
-      <Button
-        label="Add variable"
-        icon="pi pi-plus"
-        severity="secondary"
-        outlined
-        type="button"
-        class="mt-2"
-        @click="emit('add-env-row')"
-      />
-    </div>
-    <div class="advanced-block">
-      <h3 class="page-subheading">Command</h3>
-      <div class="config-cmd-actions">
-        <Button
-          label="Live preview"
-          icon="pi pi-eye"
-          severity="secondary"
-          outlined
-          :loading="
-            cmdPreview.unsavedLoading && cmdPreview.dialogVisible && cmdPreview.mode === 'unsaved'
-          "
-          @click="emit('open-cmd-preview', 'unsaved')"
-        />
-        <Button
-          label="Saved command"
-          icon="pi pi-terminal"
-          severity="secondary"
-          outlined
-          :loading="cmdPreview.loading && cmdPreview.dialogVisible && cmdPreview.mode === 'saved'"
-          @click="emit('open-cmd-preview', 'saved')"
-        />
-      </div>
-    </div>
+    </section>
   </div>
 </template>
 
@@ -340,6 +380,10 @@ const dflashSelectionChanged = computed(
 const dsparkSelectionChanged = computed(
   () => (selectedDspark.value || '') !== (props.model?.dspark_filename || ''),
 )
+
+function envRowIsUnset(item) {
+  return (item?.row?.mode || 'set') === 'unset'
+}
 
 function formatAxiosDetail(e) {
   const d = e?.response?.data?.detail
@@ -535,32 +579,34 @@ watch(
   min-width: 0;
 }
 
-.runtime-env-row {
+/* One separator rhythm for the top-level sections; the first section (Command)
+   starts flush with the Launch card. */
+.config-launch > * + * {
+  padding-top: 0.85rem;
+  border-top: 1px solid var(--border-primary);
+}
+
+.launch-section {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  min-width: 0;
+}
+
+.launch-section__action {
+  align-self: flex-start;
+}
+
+.launch-command {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 0.5rem;
-  margin-bottom: 0.5rem;
+  gap: 0.6rem 1rem;
 }
 
-.runtime-env-row :deep(.runtime-env-key) {
-  flex: 0 0 11rem;
-  width: 11rem;
-  max-width: 100%;
-  min-width: 0;
-}
-
-.runtime-env-row :deep(.runtime-env-mode) {
-  flex: 0 0 10.75rem;
-  width: 10.75rem;
-  max-width: 100%;
-  min-width: 0;
-}
-
-.runtime-env-row :deep(.runtime-env-value) {
-  flex: 1 1 12rem;
-  width: auto;
-  min-width: 8rem;
+.launch-command__hint {
+  flex: 1 1 20rem;
+  margin: 0;
 }
 
 .config-cmd-actions {
@@ -569,31 +615,108 @@ watch(
   gap: 0.5rem;
 }
 
-.advanced-block {
+/* Environment and Custom arguments share equal columns above the stacking
+   breakpoint; below it they become consecutive sections. */
+.launch-panels {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.85rem;
   min-width: 0;
 }
 
-.config-launch > * + .advanced-block,
-.config-launch > * + .page-form {
-  padding-top: 0.75rem;
+.launch-panel + .launch-panel {
+  padding-top: 0.85rem;
   border-top: 1px solid var(--border-primary);
+}
+
+.launch-panel {
+  container-type: inline-size;
+}
+
+@media (min-width: 901px) {
+  .launch-panels {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0;
+  }
+
+  .launch-panel:first-child {
+    padding-right: 1.25rem;
+  }
+
+  .launch-panel + .launch-panel {
+    padding-top: 0;
+    padding-left: 1.25rem;
+    border-top: 0;
+    border-left: 1px solid var(--border-primary);
+  }
+}
+
+/* Narrow panels stack key/mode/remove and put the value on its own full-width
+   line; a wide panel fits all four controls on one row. */
+.runtime-env-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  grid-template-areas:
+    'key mode remove'
+    'value value value';
+  gap: 0.45rem 0.5rem;
+  align-items: center;
+}
+
+.runtime-env-row--unset {
+  grid-template-areas: 'key mode remove';
+}
+
+.runtime-env-row :deep(.runtime-env-key) {
+  grid-area: key;
+  width: 100%;
+  min-width: 0;
+}
+
+.runtime-env-row :deep(.runtime-env-mode) {
+  grid-area: mode;
+  justify-self: stretch;
+}
+
+.runtime-env-row :deep(.runtime-env-value) {
+  grid-area: value;
+  width: 100%;
+  min-width: 0;
+}
+
+.runtime-env-row :deep(.runtime-env-remove) {
+  grid-area: remove;
+}
+
+@container (min-width: 30rem) {
+  .runtime-env-row {
+    grid-template-columns: minmax(7rem, 1fr) 8.5rem minmax(8rem, 1.5fr) auto;
+    grid-template-areas: 'key mode value remove';
+    gap: 0.5rem;
+  }
+}
+
+/* Four fields form a 2x2 grid above the stacking breakpoint instead of a
+   ragged 3+1 row; the Engram list spans the full width beneath them. */
+.companions-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.875rem;
+}
+
+.companion-field--engram {
+  grid-column: 1 / -1;
+}
+
+@media (min-width: 901px) {
+  .companions-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 
 .companions-loading {
   color: var(--text-secondary);
   font-size: 0.875rem;
-}
-
-.companions-grid {
-  display: grid;
-  grid-template-columns: 1fr;
-  gap: 0.875rem;
-}
-
-@media (min-width: 900px) {
-  .companions-grid {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
 }
 
 .companion-field {
@@ -603,13 +726,17 @@ watch(
 .companion-field__row {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.5rem;
   align-items: center;
+  gap: 0.5rem;
 }
 
-.companion-field__row .p-select {
+.companion-field__row :deep(.p-select) {
   flex: 1;
   min-width: 0;
+}
+
+.companion-field__row :deep(.p-button) {
+  flex: none;
 }
 
 .engram-file-list {
@@ -627,11 +754,5 @@ watch(
   font-size: 0.75rem;
   color: var(--text-secondary);
   overflow-wrap: anywhere;
-}
-
-@media (max-width: 768px) {
-  .companion-field__row {
-    flex-wrap: wrap;
-  }
 }
 </style>

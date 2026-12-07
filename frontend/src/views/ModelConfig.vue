@@ -210,13 +210,10 @@
           :model-runtime-quality="modelRuntimeQuality"
           :running="modelIsRunning"
           :starting="isStartingModel"
-          :auto-fit="autoFitState"
           @select-engine="changeEngine"
           @update:sglang-runtime="changeSglangRuntime"
           @open-engines="requestLeave('/engines')"
           @go-to-section="goToConfigSection"
-          @restore-auto-fit="restoreAutoFit"
-          @review-auto-fit="goToConfigSection('runtime')"
         />
       </div>
 
@@ -231,116 +228,81 @@
       >
         <PageSection
           title="Runtime"
-          description="Choose the parameters this engine uses when it starts, then review what is overridden."
+          description="Control where this model runs, then tune the flags this engine passes when it starts."
         >
-          <ModelConfigGpuCard
-            v-if="showNvidiaGpuBind"
-            v-model:mode="gpuMode"
-            v-model:selected="cudaVisibleDeviceSelection"
-            :gpus="nvidiaGpuSelectOptions"
-            class="workbench-block"
-          />
-          <ModelConfigParamGroups
-            v-if="catalogSections.length"
-            :key="`${config.engine}:${sglangRuntime}`"
-            :params="runtimeParams"
-            :addable-params="addableParamList"
-            :config="config"
-            :search-query="paramSearchQuery"
-            :hide-unsupported="hideUnsupportedParams"
-            :is-modified="isExplicitOverride"
-            :is-delimited-enum="isDelimitedEnumParam"
-            :max-context-suggestion="maxContextSuggestion"
-            :layer-count-suggestion="layerCountSuggestion"
-            :pinned-keys="BASIC_PARAM_KEYS"
-            :auto-fit-overrides="autoFitState.overrides"
-            @update:search-query="paramSearchQuery = $event"
-            @update:hide-unsupported="hideUnsupportedParams = $event"
-            @update:param="setParamValue"
-            @update:json="updateJsonParam"
-            @reset:param="useParameterDefault"
-            @remove:param="removeParamKey"
-            @add:param="addParamKey"
-            @restore-auto-fit="restoreAutoFit"
-          />
-          <ModelConfigRuntimeEmpty
-            v-else
-            :engine-label="selectedEngineLabel"
+          <ModelConfigRuntimeNotices
+            :has-catalog="Boolean(catalogSections.length)"
             :scan-error="selectedParamRegistry.scan_error || ''"
             :scan-pending="Boolean(selectedParamRegistry.scan_pending)"
-            :saved-entries="savedRuntimeEntries"
+            :sglang-diffusion="isSglangEngine && sglangRuntime === 'diffusion'"
             :rescanning="runtimeRescanning"
+            :compatibility-warnings="paramRegistry.compatibility_warnings || []"
             @rescan="rescanRuntimeParams"
             @open-engines="openEnginesPage"
           />
-          <StateBanner
-            v-if="catalogSections.length && selectedParamRegistry.scan_error"
-            severity="warning"
-            role="status"
+          <PageSection
+            v-if="showNvidiaGpuBind || autoFitState.supported"
+            class="workbench-block"
+            title="Hardware & memory"
+            description="Control GPU placement and whether the engine sizes context and layers for this machine."
+            heading-tag="h3"
+            variant="plain"
           >
-            Could not read
-            {{ isSglangEngine && sglangRuntime === 'diffusion' ? 'SGLang diffusion' : 'engine' }}
-            CLI help: {{ selectedParamRegistry.scan_error }}. Rescan the engine's CLI parameters,
-            then reopen this page.
-            <template #actions>
-              <Button
-                label="Rescan runtime parameters"
-                icon="pi pi-refresh"
-                size="small"
-                severity="secondary"
-                outlined
-                :loading="runtimeRescanning"
-                @click="rescanRuntimeParams"
-              />
-              <Button
-                label="Open Engines"
-                icon="pi pi-server"
-                size="small"
-                severity="secondary"
-                outlined
-                @click="openEnginesPage"
-              />
-            </template>
-          </StateBanner>
-          <StateBanner
-            v-else-if="catalogSections.length && selectedParamRegistry.scan_pending"
-            severity="info"
-            role="status"
+            <ModelConfigGpuCard
+              v-if="showNvidiaGpuBind"
+              v-model:mode="gpuMode"
+              v-model:selected="cudaVisibleDeviceSelection"
+              :gpus="nvidiaGpuSelectOptions"
+            />
+            <ModelConfigAutoFit
+              v-if="autoFitState.supported"
+              :active="autoFitState.active"
+              :overrides="autoFitState.overrides"
+              :defaults="autoFitState.defaults"
+              @restore="restoreAutoFit"
+            />
+          </PageSection>
+          <PageSection
+            class="workbench-block"
+            title="Engine parameters"
+            description="Search, filter, and override the flags this engine passes at launch."
+            heading-tag="h3"
+            variant="plain"
           >
-            {{
-              isSglangEngine && sglangRuntime === 'diffusion'
-                ? 'SGLang diffusion CLI parameters are'
-                : 'CLI parameters are'
-            }}
-            not loaded for this engine yet. Activate the engine on the Engines page, then reopen
-            this page.
-            <template #actions>
-              <Button
-                label="Rescan runtime parameters"
-                icon="pi pi-refresh"
-                size="small"
-                severity="secondary"
-                outlined
-                :loading="runtimeRescanning"
-                @click="rescanRuntimeParams"
-              />
-              <Button
-                label="Open Engines"
-                icon="pi pi-server"
-                size="small"
-                severity="secondary"
-                outlined
-                @click="openEnginesPage"
-              />
-            </template>
-          </StateBanner>
-          <StateBanner
-            v-for="warning in paramRegistry.compatibility_warnings || []"
-            :key="warning"
-            severity="warning"
-          >
-            {{ warning }}
-          </StateBanner>
+            <ModelConfigParamGroups
+              v-if="catalogSections.length"
+              :key="`${config.engine}:${sglangRuntime}`"
+              :params="runtimeParams"
+              :addable-params="addableParamList"
+              :config="config"
+              :search-query="paramSearchQuery"
+              :hide-unsupported="hideUnsupportedParams"
+              :is-modified="isExplicitOverride"
+              :is-delimited-enum="isDelimitedEnumParam"
+              :max-context-suggestion="maxContextSuggestion"
+              :layer-count-suggestion="layerCountSuggestion"
+              :pinned-keys="BASIC_PARAM_KEYS"
+              :auto-fit-overrides="autoFitState.overrides"
+              @update:search-query="paramSearchQuery = $event"
+              @update:hide-unsupported="hideUnsupportedParams = $event"
+              @update:param="setParamValue"
+              @update:json="updateJsonParam"
+              @reset:param="useParameterDefault"
+              @remove:param="removeParamKey"
+              @add:param="addParamKey"
+              @restore-auto-fit="restoreAutoFit"
+            />
+            <ModelConfigRuntimeEmpty
+              v-else
+              :engine-label="selectedEngineLabel"
+              :scan-error="selectedParamRegistry.scan_error || ''"
+              :scan-pending="Boolean(selectedParamRegistry.scan_pending)"
+              :saved-entries="savedRuntimeEntries"
+              :rescanning="runtimeRescanning"
+              @rescan="rescanRuntimeParams"
+              @open-engines="openEnginesPage"
+            />
+          </PageSection>
         </PageSection>
       </div>
 
@@ -392,7 +354,7 @@
       >
         <PageSection
           title="Launch"
-          description="Control the companion files, environment, and extra arguments Studio uses to start this model."
+          description="Inspect the exact command, then control environment variables, extra arguments, and model files."
         >
           <ModelConfigLaunchSettings
             v-model:custom-args="config.custom_args"
@@ -922,9 +884,11 @@ import ModelConfigActionBar from '@/components/models/ModelConfigActionBar.vue'
 import ModelConfigOverview from '@/components/models/ModelConfigOverview.vue'
 import ModelConfigNamesSummary from '@/components/models/ModelConfigNamesSummary.vue'
 import ModelConfigLaunchSettings from '@/components/models/ModelConfigLaunchSettings.vue'
+import ModelConfigAutoFit from '@/components/models/ModelConfigAutoFit.vue'
 import ModelConfigGpuCard from '@/components/models/ModelConfigGpuCard.vue'
 import ModelConfigParamGroups from '@/components/models/ModelConfigParamGroups.vue'
 import ModelConfigRuntimeEmpty from '@/components/models/ModelConfigRuntimeEmpty.vue'
+import ModelConfigRuntimeNotices from '@/components/models/ModelConfigRuntimeNotices.vue'
 import { useRuntimeEmptyState } from '@/composables/useRuntimeEmptyState'
 import { useConfigChangeGroups } from '@/composables/useConfigChangeGroups'
 import AudioModelConfig from '@/components/audio/AudioModelConfig.vue'

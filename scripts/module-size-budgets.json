@@ -14,7 +14,7 @@
   "frontend/src/composables/useAudioModelConfig.js": 1318,
   "frontend/src/stores/engines.js": 771,
   "frontend/src/views/EnginesView.vue": 299,
-  "frontend/src/views/ModelConfig.vue": 3735,
+  "frontend/src/views/ModelConfig.vue": 3699,
   "frontend/src/views/ModelLibrary.vue": 1598,
   "frontend/src/views/ModelSearch.vue": 3240,
   "frontend/src/views/ProxyView.vue": 1212
