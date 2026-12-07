@@ -205,11 +205,11 @@ Studio distinguishes catalog IDs, stable runtime IDs, ordinary API aliases, requ
 | Request-parameter alias     | Engine config `set_params_by_id`             | Named overrides for requests to the same real model.                     |
 | Live routing alias          | Proxy settings `routing_aliases`             | Dispatches an alias to one or more target IDs/aliases.                   |
 
-Studio normalizes primary and ordinary API names to safe lower-case names. Request-preset suffixes use letters, numbers, dots, underscores, or hyphens. Model configuration validates name collisions against other catalog entries. `GET /v1/models` lists accessible exposed IDs and aliases according to client permissions.
+Studio normalizes primary and ordinary API names to safe lower-case names. Request-preset suffixes use letters, numbers, dots, underscores, or hyphens. Model configuration validates name collisions against other catalog entries. **Model configuration → Names** edits the primary API name, ordinary aliases, and request parameter aliases in one place. `GET /v1/models` lists accessible exposed IDs and aliases according to client permissions.
 
 ### Request-parameter presets
 
-In **Model configuration → Launch → Request parameter aliases**, add a suffix and one or more overrides. Each override chooses **Request** or **Chat template** scope, a value type (text, number, on/off, or JSON), and its value. The chat-template scope prepends `chat_template_kwargs.` automatically, so adding `enable_thinking` produces `chat_template_kwargs.enable_thinking`. The **Add chat template** preset creates that common thinking override in one step.
+In **Model configuration → Names → Request parameter aliases**, add a suffix and one or more overrides. Each override chooses **Request** or **Chat template** scope, a value type (text, number, on/off, or JSON), and its value. The chat-template scope prepends `chat_template_kwargs.` automatically, so adding `enable_thinking` produces `chat_template_kwargs.enable_thinking`. The **Add chat template** preset creates that common thinking override in one step.
 
 With primary API alias `assistant`, suffix `no-thinking` exposes `assistant:no-thinking`. The corresponding stored value is:
 
@@ -374,7 +374,7 @@ The Audio page offers Speech, Transcribe, and metadata-driven generic task panel
 
 Speech supports text and available voice choices. Transcription accepts an audio upload and supported transcription options. Generic panels render discovered top-level inputs and nested `options`; they expose an inspection requirement when the engine provides no usable input schema. Results use the operation's JSON, text, audio, or other advertised response form.
 
-Packaged voices, model-associated references, and available community voice presets provide voice inputs. Community preset discovery follows the active checkout's demo-voice metadata. Reference assets have their own upload/list/delete workflow and are separate from portable configuration export.
+Packaged voices and model-associated reference clips provide voice inputs. Reference assets have their own upload/list/delete workflow and are separate from portable configuration export.
 
 ### Audio endpoints
 

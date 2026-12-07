@@ -31,10 +31,13 @@ ROOT = Path(__file__).resolve().parent.parent
 AREA_CAPS: Dict[str, int] = {
     # 2026-12-06: 11 -> 5. The venv compatibility modules, the llama-named
     # route mount and the audio router mount are gone; engines are generic-only.
+    # 2026-12-07: the community voice library was removed; no backend/audio
+    # module carries engine-ID literals, so that area cap is retired.
     "backend/": 5,
-    "backend/audio/": 2,
     "backend/model_catalog/": 5,
-    "backend/models/": 10,
+    # 2026-12-07: 10 -> 9. Removing the community-voice contract dropped its
+    # audio.cpp literal from the typed engine contract module.
+    "backend/models/": 9,
     "backend/operations/": 3,
     # Converting every engine to declared profiles deleted the legacy venv
     # launch compilers and their binary/CUDA resolvers: 76 -> 38.
@@ -66,7 +69,8 @@ AREA_CAPS: Dict[str, int] = {
     # empty state out of ModelLibrary and removed four engine-ID literal sites.
     # 2026-12-06: 68 -> 53. Deleting the retired installer panel and the five
     # migrated engines' pinned-card presentation branches removed its literals.
-    "frontend/src/components/": 53,
+    # 2026-12-07: 53 -> 52. The community voice panel left the audio model config.
+    "frontend/src/components/": 52,
     # 2026-11-15: 58 -> 59. Prettier split one line in
     # engineReadiness.test.js, putting a second id literal on its own line.
     # 2026-11-21: 59 -> 58. The audio workspace/contract composables now derive
@@ -90,7 +94,8 @@ AREA_CAPS: Dict[str, int] = {
     # untagged owner and the build-options paths moved to engine-scoped URLs.
     # 65 -> 67 reviewed: the audio descriptor declares its engine-scoped
     # build-options/cancel and audio-extension paths (legacy prefix retired).
-    "frontend/src/engines/": 67,
+    # 2026-12-07: 67 -> 66. The community voice extension declaration is gone.
+    "frontend/src/engines/": 66,
     # 2026-11-15: 323 -> 325. CUDA activation adds one reviewed API endpoint
     # call site in engines.js; the ratchet's token set matches the shared
     # versions URL prefix for two engine ids.
@@ -102,7 +107,8 @@ AREA_CAPS: Dict[str, int] = {
     # 2026-12-06: 324 -> 258. Version/CUDA/build-options/scan moved to
     # engine-scoped and canonical routes; the audio build/status helpers and the
     # last llama-named fallbacks left the store.
-    "frontend/src/stores/": 258,
+    # 2026-12-07: 258 -> 255. The community voice store endpoints were removed.
+    "frontend/src/stores/": 255,
     # 2026-12-06: 43 -> 38. CUDA cancel and metadata-less build cancel moved
     # to canonical/generic routes.
     "frontend/src/test-fixtures/": 38,

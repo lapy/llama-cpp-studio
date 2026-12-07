@@ -15,6 +15,19 @@ const ButtonStub = {
     '<button type="button" :data-label="label" :disabled="disabled" @click="$emit(`click`)">{{ label }}</button>',
 }
 
+const InputTextStub = {
+  props: ['modelValue', 'placeholder'],
+  emits: ['update:modelValue'],
+  template:
+    '<input :value="modelValue" :placeholder="placeholder" @input="$emit(`update:modelValue`, $event.target.value)" />',
+}
+
+const RequestAliasesEditorStub = {
+  props: ['modelValue', 'baseName'],
+  emits: ['update:modelValue', 'validity'],
+  template: '<div class="request-aliases-stub" />',
+}
+
 function mountSummary(props = {}) {
   return mount(ModelConfigNamesSummary, {
     props: {
@@ -24,12 +37,23 @@ function mountSummary(props = {}) {
         base_model_name: 'assistant-base',
         huggingface_id: 'org/model',
       },
-      config: {},
+      modelAlias: '',
+      swapAliases: [],
+      setParamsById: [],
       stableModelId: '',
       ...props,
     },
     global: {
-      stubs: { RouterLink: RouterLinkStub, Button: ButtonStub },
+      stubs: {
+        RouterLink: RouterLinkStub,
+        Button: ButtonStub,
+        InputText: InputTextStub,
+        RequestAliasesEditor: RequestAliasesEditorStub,
+        PageSection: {
+          props: ['title', 'description'],
+          template: '<section><h2>{{ title }}</h2><slot /></section>',
+        },
+      },
     },
   })
 }
@@ -37,14 +61,12 @@ function mountSummary(props = {}) {
 describe('ModelConfigNamesSummary', () => {
   it('explains the catalog identity, stable runtime id and routing names in one panel', () => {
     const wrapper = mountSummary({
-      config: {
-        model_alias: 'Assistant',
-        swap_aliases: ['chat', 'CHAT', 'app'],
-        set_params_by_id: [
-          { sub_id: 'thinking', params: { thinking_effort: 'low', temperature: 0.2 } },
-          { sub_id: '', params: {} },
-        ],
-      },
+      modelAlias: 'Assistant',
+      swapAliases: ['chat', 'CHAT', 'app'],
+      setParamsById: [
+        { sub_id: 'thinking', params: { thinking_effort: 'low', temperature: 0.2 } },
+        { sub_id: '', params: {} },
+      ],
       stableModelId: 'studio-assistant',
     })
 
@@ -58,12 +80,7 @@ describe('ModelConfigNamesSummary', () => {
     expect(text).toContain('Ordinary aliases')
     expect(text).toContain('chat')
     expect(text).toContain('app')
-    expect(wrapper.findAll('.names-summary__chip').map((chip) => chip.text())).toEqual(
-      expect.arrayContaining([
-        expect.stringContaining('assistant:thinking'),
-        expect.stringContaining('2 overrides'),
-      ]),
-    )
+    expect(text).toContain('assistant:thinking')
 
     const proxyLink = wrapper
       .findAll('a.router-link-stub')
@@ -75,37 +92,51 @@ describe('ModelConfigNamesSummary', () => {
     expect(wrapper.text()).toContain('multi-target aliases dispatch round-robin')
   })
 
-  it('offers the next step when no primary API name or presets exist yet', () => {
+  it('offers the next step when no primary API name or aliases exist yet', () => {
     const wrapper = mountSummary()
 
     expect(wrapper.text()).toContain('Assigned the first time this model starts')
-    expect(wrapper.text()).toContain('Not set — clients use the stable runtime id')
+    expect(wrapper.text()).toContain('Leave empty to address this model by its stable runtime id')
     expect(wrapper.text()).toContain('No additional ordinary aliases are saved')
-    expect(wrapper.text()).toContain('No request presets are saved')
     expect(wrapper.text()).toContain('No routable name is published yet')
-    expect(wrapper.text()).toContain('Add primary name')
-    expect(wrapper.text()).toContain('Edit request presets')
     expect(wrapper.text()).toContain('Open in Models')
   })
 
-  it('routes each edit action to its owning section or dialog', async () => {
-    const wrapper = mountSummary({
-      config: {
-        model_alias: 'assistant',
-        swap_aliases: ['chat'],
-        set_params_by_id: [{ sub_id: 'fast', params: {} }],
-      },
-      stableModelId: 'studio-assistant',
-    })
+  it('edits the primary alias and ordinary aliases through v-model emits', async () => {
+    const wrapper = mountSummary({ modelAlias: 'assistant', swapAliases: ['chat'] })
 
-    const button = (label) =>
-      wrapper.findAll('button').find((entry) => entry.attributes('data-label') === label)
+    const primary = wrapper.get('input[aria-label="Primary API name"]')
+    await primary.setValue('Renamed Model')
+    expect(wrapper.emitted('update:modelAlias')?.at(-1)).toEqual(['Renamed Model'])
 
-    await button('Edit primary name').trigger('click')
-    await button('Edit request presets').trigger('click')
-    await button('Edit ordinary aliases').trigger('click')
+    const newAlias = wrapper.get('input[aria-label="New ordinary alias"]')
+    await newAlias.setValue('support')
+    await wrapper.get('form').trigger('submit')
+    expect(wrapper.emitted('update:swapAliases')?.at(-1)).toEqual([['chat', 'support']])
 
-    expect(wrapper.emitted('edit-section')).toEqual([['launch'], ['launch']])
-    expect(wrapper.emitted('manage-templates')).toHaveLength(1)
+    const remove = wrapper.get('button[aria-label="Remove ordinary alias chat"]')
+    await remove.trigger('click')
+    expect(wrapper.emitted('update:swapAliases')?.at(-1)).toEqual([[]])
+  })
+
+  it('rejects duplicate ordinary aliases with a visible message', async () => {
+    const wrapper = mountSummary({ modelAlias: 'assistant', swapAliases: ['chat'] })
+
+    await wrapper.get('input[aria-label="New ordinary alias"]').setValue('CHAT')
+    await wrapper.get('form').trigger('submit')
+
+    expect(wrapper.emitted('update:swapAliases')).toBeUndefined()
+    expect(wrapper.get('[role="alert"]').text()).toContain('already an ordinary alias')
+  })
+
+  it('forwards request-alias edits and validity', async () => {
+    const wrapper = mountSummary()
+    const editor = wrapper.getComponent(RequestAliasesEditorStub)
+    const rows = [{ sub_id: 'fast', params: {} }]
+    editor.vm.$emit('update:modelValue', rows)
+    editor.vm.$emit('validity', false)
+
+    expect(wrapper.emitted('update:setParamsById')?.at(-1)).toEqual([rows])
+    expect(wrapper.emitted('validity')?.at(-1)).toEqual([false])
   })
 })

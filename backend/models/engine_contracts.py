@@ -188,28 +188,6 @@ class AudioContractResponse(_OpenModel):
     drift_warnings: List[str] = Field(default_factory=list)
 
 
-class CommunityVoiceItem(_OpenModel):
-    id: str = ""
-    filename: str = ""
-    label: str = ""
-    reference_text: str = ""
-    size_bytes: int = 0
-    installed: bool = False
-    path: str = ""
-    voice_id: str = ""
-    storage: str = "community"
-    modified_at: Optional[str] = None
-
-
-class CommunityVoicesStatus(_OpenModel):
-    """GET /api/audio-cpp/community-voices."""
-
-    source: Dict[str, Any] = Field(default_factory=dict)
-    installed: bool = False
-    voice_dir: Optional[str] = None
-    items: List[CommunityVoiceItem] = Field(default_factory=list)
-
-
 # --------------------------------------------------------------------------
 # install scheduling — the one genuinely shared envelope across families
 # --------------------------------------------------------------------------

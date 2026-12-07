@@ -1761,9 +1761,9 @@ untouched and is scoped here; no code changed in this entry.
     `builtin.py` 136, `artifact.py` 149, `inspect.py` 48, `prebuilt.py` 398
     (runtime-derived or engine algorithms — NOT static data);
     `build_options.py` 235 and `tracking.py` 168 are the only STATIC catalogs;
-  - model-management surface: `backend/audio/` ~2.5k lines (10 modules:
+  - model-management surface: `backend/audio/` ~2.2k lines (9 modules:
     model_config 556, voice_presets 510, task_profiles 375, format_convert 340,
-    community_voices 288, request_policy 192, request_defaults(+validation) 191,
+    request_policy 192, request_defaults(+validation) 191,
     transcription_defaults 51), `model_catalog/audio_cpp_provider.py` 531,
     `services/audio_model_installer.py` 1440, plus audio branches in
     `routes/models.py` and `model_catalog/service.py`;
@@ -1783,9 +1783,9 @@ untouched and is scoped here; no code changed in this entry.
     discovery parity.
   - S3 TYPED EXTENSIONS: contract/voices/discovery/activation surfaces become
     definition-declared typed extension routes (plan line 122's model), with the
-    existing `/contract`, `/community-voices*`, `/status` payloads pinned
-    byte-for-byte. These stay RUNTIME-derived (scanned from the installed
-    binary) — the definition declares the surface, never the discovered data.
+    existing `/contract` and `/status` payloads pinned byte-for-byte. These stay
+    RUNTIME-derived (scanned from the installed binary) — the definition declares
+    the surface, never the discovered data.
   - S4 MODEL-MANAGEMENT SURFACES: catalog provider / audio model install /
     task+request defaults declare their engine surface in the definition
     (`model_sources`/`discovery` blocks) while preserving every audio contract
@@ -1838,10 +1838,10 @@ byte-identical.
   keys.
 - S3 declared extensions: `EngineSpec.extensions` + schema-v2 `extensions`
   block declaring the engine-owned endpoints beyond the lifecycle verbs
-  (`/contract`, `/status`, `/build-options`, `/build-settings`,
-  `/community-voices`, `/community-voices/install`, methods included). The gate
-  test asserts every declared path/method pair is actually served by the audio
-  router — the surface is explicit instead of implicit, with no route changes.
+  (`/contract`, `/status`, `/build-options`, `/build-settings`, methods
+  included). The gate test asserts every declared path/method pair is actually
+  served by the audio router — the surface is explicit instead of implicit, with
+  no route changes.
 - S4 request-default vocabularies: `EngineSpec.request_defaults` + schema-v2
   `request_defaults` block (per-surface `keys`/`bool_keys`/`int_keys`/
   `float_keys`) consumed by the task, transcription and speech normalizers via a

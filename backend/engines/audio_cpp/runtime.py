@@ -22,7 +22,6 @@ from backend.engines.audio_cpp.voices import (
     spec_default_voice,
 )
 from backend.engines.audio_cpp.build_capabilities import server_ui_available
-from backend.audio.community_voices import installed_voice_dir
 from backend.audio.model_config import validate_audio_model_config
 from backend.audio.families.tts import family_requires_session_voice, is_tts_task
 from backend.audio.voice_presets import (
@@ -376,9 +375,6 @@ def build_audio_cpp_runtime(
         sidecar["lazy_load"] = bool(config["lazy_load"])
     if spec_override:
         sidecar["model_spec_override"] = spec_override
-    voice_dir = installed_voice_dir()
-    if voice_dir:
-        sidecar["voice_dir"] = voice_dir
     launch = launch_macro()
     macro = launch["config_macro"]
     argv = [

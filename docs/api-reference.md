@@ -298,8 +298,8 @@ contract (`install_settings` fields with type/order/group, `build_options`, or
 `none`); `logs` tails the installer log for installer-backed engines. The shared version list lives at `/api/engine-versions`, and
 host CUDA management at `/api/cuda`; `/api/llama-versions` is retired. audio.cpp
 additionally has a flag-gated generic lifecycle for install/manage; its audio
-extension routes (contract, community voices) live under the engine path below
-(`404` for non-audio engines).
+contract extension route lives under the engine path below (`404` for non-audio
+engines).
 
 | Method | Path                                                          | Operation                          | Notes                                                                |
 | ------ | ------------------------------------------------------------- | ---------------------------------- | -------------------------------------------------------------------- |
@@ -325,9 +325,6 @@ extension routes (contract, community voices) live under the engine path below
 | GET    | `/api/engines/{engine_id}/versions/{version_id}/verify`       | Generic Engine Verify Version      | Binary availability probe                                            |
 | PUT    | `/api/engines/{engine_id}/versions/{version_id}/build-config` | Generic Engine Save Version Build Config | Body `{"build_config": {...}}`                                 |
 | GET    | `/api/engines/{engine_id}/audio/contract`                     | Audio Integration Contract          | audio.cpp only; composed contract for the active version             |
-| GET    | `/api/engines/{engine_id}/audio/community-voices`             | Audio Community Voices              | audio.cpp only; library status for the active checkout               |
-| POST   | `/api/engines/{engine_id}/audio/community-voices/install`     | Install Audio Community Voices      | audio.cpp only; installs the pinned/checkout voice set               |
-| DELETE | `/api/engines/{engine_id}/audio/community-voices`             | Remove Audio Community Voices       | audio.cpp only; removes the installed preset library                 |
 
 ### engine-versions
 

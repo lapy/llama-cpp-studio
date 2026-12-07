@@ -134,56 +134,6 @@
       </div>
     </div>
 
-    <div class="page-form">
-      <div class="page-form__field">
-        <label class="page-form__label" for="config-stable-id">
-          {{ stableIdLabel }}
-        </label>
-        <InputText
-          id="config-stable-id"
-          :model-value="stableModelId"
-          readonly
-          class="w-full"
-          :aria-label="stableIdAria"
-        />
-        <p class="page-form__hint">
-          Assigned by Studio and used by launch manifests, receipts, and runtime state.
-        </p>
-      </div>
-
-      <div class="page-form__field">
-        <label class="page-form__label" for="config-model-alias">
-          {{ aliasLabel }}
-          <span
-            class="pi pi-info-circle param-info"
-            role="img"
-            tabindex="0"
-            aria-label="About API alias"
-            v-tooltip.top="aliasTooltip"
-          />
-        </label>
-        <InputText
-          id="config-model-alias"
-          :model-value="modelAlias"
-          placeholder="e.g. my-app-model"
-          class="w-full"
-          @update:model-value="emit('update:modelAlias', $event)"
-        />
-        <p class="page-form__hint">
-          Optional friendly name clients send as <code>model</code>. Requests without it use the
-          stable runtime id.
-        </p>
-      </div>
-    </div>
-
-    <RequestAliasesEditor
-      :key="engine"
-      :model-value="setParamsById"
-      :base-name="requestAliasBase"
-      @update:model-value="emit('update:setParamsById', $event)"
-      @validity="emit('validity', $event)"
-    />
-
     <div class="advanced-block">
       <h3 class="page-subheading">
         Custom arguments
@@ -318,18 +268,11 @@ import Button from 'primevue/button'
 import InputText from 'primevue/inputtext'
 import Select from 'primevue/select'
 import Textarea from 'primevue/textarea'
-import RequestAliasesEditor from '@/components/RequestAliasesEditor.vue'
 import { useToast } from 'primevue/usetoast'
 import { useModelStore } from '@/stores/models'
-import { ENGINE_DESCRIPTORS } from '@/engines/registry'
-import { normalizeApiName } from '@/utils/modelPresentation'
 
 const props = defineProps({
   model: { type: Object, default: null },
-  engine: { type: String, default: '' },
-  stableModelId: { type: String, default: '' },
-  modelAlias: { type: String, default: '' },
-  setParamsById: { type: Array, default: () => [] },
   customArgs: { type: String, default: '' },
   canImportCommand: { type: Boolean, default: false },
   envRows: { type: Array, default: () => [] },
@@ -337,11 +280,8 @@ const props = defineProps({
 })
 
 const emit = defineEmits([
-  'update:modelAlias',
-  'update:setParamsById',
   'update:customArgs',
   'refresh-model',
-  'validity',
   'parse-command',
   'open-cmd-preview',
   'add-env-row',
@@ -351,19 +291,6 @@ const emit = defineEmits([
 
 const toast = useToast()
 const modelStore = useModelStore()
-
-const engineConfigCopy = computed(() => ENGINE_DESCRIPTORS[props.engine]?.configCopy || {})
-const stableIdLabel = computed(() => engineConfigCopy.value.stableIdLabel || 'Stable ID')
-const stableIdAria = computed(
-  () => engineConfigCopy.value.stableIdAria || 'Stable Studio proxy model ID',
-)
-const aliasLabel = computed(() => engineConfigCopy.value.aliasLabel || 'API alias')
-const aliasTooltip = computed(
-  () =>
-    engineConfigCopy.value.aliasTooltip ||
-    'Optional id apps send as model. Must be unique. Running state uses the stable ID, not this alias.',
-)
-const requestAliasBase = computed(() => normalizeApiName(props.modelAlias, props.stableModelId))
 
 const envModeOptions = [
   { label: 'Set value', value: 'set' },

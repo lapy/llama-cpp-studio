@@ -256,38 +256,6 @@ describe('models store', () => {
     expect(invalidateRuntimePlan).toHaveBeenCalled()
   })
 
-  it('lists and installs community preset voices', async () => {
-    vi.mocked(axios.get).mockResolvedValue({
-      data: { installed: false, items: [{ id: 'demo_1_man', installed: false }] },
-    })
-    vi.mocked(axios.post).mockResolvedValue({
-      data: { installed: true, items: [{ id: 'demo_1_man', installed: true }] },
-    })
-
-    const store = useModelStore()
-    const listed = await store.listCommunityVoices()
-    const installed = await store.installCommunityVoices()
-
-    expect(listed.items[0].id).toBe('demo_1_man')
-    expect(installed.installed).toBe(true)
-    expect(axios.get).toHaveBeenCalledWith('/api/engines/audio_cpp/audio/community-voices')
-    expect(axios.post).toHaveBeenCalledWith('/api/engines/audio_cpp/audio/community-voices/install')
-    expect(invalidateRuntimePlan).toHaveBeenCalled()
-  })
-
-  it('removes community preset voices and marks the swap config stale', async () => {
-    vi.mocked(axios.delete).mockResolvedValue({
-      data: { installed: false, items: [{ id: 'demo_1_man', installed: false }] },
-    })
-
-    const store = useModelStore()
-    const removed = await store.removeCommunityVoices()
-
-    expect(axios.delete).toHaveBeenCalledWith('/api/engines/audio_cpp/audio/community-voices')
-    expect(removed.installed).toBe(false)
-    expect(invalidateRuntimePlan).toHaveBeenCalled()
-  })
-
   it('posts mmproj and mtp companions when downloading a GGUF bundle', async () => {
     vi.mocked(axios.post).mockResolvedValue({ data: { task_id: 't1' } })
 

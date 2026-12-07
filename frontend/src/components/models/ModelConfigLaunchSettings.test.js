@@ -44,12 +44,6 @@ const TextareaStub = {
     '<textarea :value="modelValue" @input="$emit(`update:modelValue`, $event.target.value)" />',
 }
 
-const RequestAliasesEditorStub = {
-  props: ['modelValue', 'baseName'],
-  emits: ['update:modelValue', 'validity'],
-  template: '<div class="request-aliases-stub" />',
-}
-
 const model = {
   id: 'model-1',
   format: 'gguf',
@@ -64,10 +58,6 @@ function mountSettings(props = {}) {
   return mount(ModelConfigLaunchSettings, {
     props: {
       model,
-      engine: 'llama_cpp',
-      stableModelId: 'studio-model',
-      modelAlias: 'my-alias',
-      setParamsById: [],
       customArgs: '',
       canImportCommand: true,
       envRows: [{ row: { key: 'FOO', value: 'bar', mode: 'set' }, originalIndex: 0 }],
@@ -81,7 +71,6 @@ function mountSettings(props = {}) {
         InputText: InputStub,
         Select: SelectStub,
         Textarea: TextareaStub,
-        RequestAliasesEditor: RequestAliasesEditorStub,
       },
     },
   })
@@ -108,13 +97,9 @@ describe('ModelConfigLaunchSettings', () => {
     const wrapper = mountSettings()
     await flushPromises()
 
-    expect(wrapper.get('input[aria-label="Stable Studio proxy model ID"]').element.value).toBe(
-      'studio-model',
-    )
+    expect(wrapper.find('input[aria-label="Stable Studio proxy model ID"]').exists()).toBe(false)
+    expect(wrapper.find('input[placeholder="e.g. my-app-model"]').exists()).toBe(false)
     expect(wrapper.get('#config-mmproj').text()).toContain('F16')
-
-    await wrapper.get('input[placeholder="e.g. my-app-model"]').setValue('renamed-model')
-    expect(wrapper.emitted('update:modelAlias')?.at(-1)).toEqual(['renamed-model'])
 
     await wrapper.get('input[placeholder="VAR_NAME"]').setValue('BAR')
     expect(wrapper.emitted('update-env-row')?.at(-1)).toEqual([

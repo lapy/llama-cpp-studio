@@ -233,6 +233,13 @@
           title="Runtime"
           description="Choose the parameters this engine uses when it starts, then review what is overridden."
         >
+          <ModelConfigGpuCard
+            v-if="showNvidiaGpuBind"
+            v-model:mode="gpuMode"
+            v-model:selected="cudaVisibleDeviceSelection"
+            :gpus="nvidiaGpuSelectOptions"
+            class="workbench-block"
+          />
           <ModelConfigParamGroups
             v-if="catalogSections.length"
             :key="`${config.engine}:${sglangRuntime}`"
@@ -334,13 +341,6 @@
           >
             {{ warning }}
           </StateBanner>
-          <ModelConfigGpuCard
-            v-if="showNvidiaGpuBind"
-            v-model:mode="gpuMode"
-            v-model:selected="cudaVisibleDeviceSelection"
-            :gpus="nvidiaGpuSelectOptions"
-            class="workbench-block"
-          />
         </PageSection>
       </div>
 
@@ -373,11 +373,12 @@
         class="config-tab-panel"
       >
         <ModelConfigNamesSummary
+          v-model:model-alias="config.model_alias"
+          v-model:swap-aliases="config.swap_aliases"
+          v-model:set-params-by-id="config.set_params_by_id"
           :model="model"
-          :config="config"
           :stable-model-id="stableModelId"
-          @edit-section="goToConfigSection"
-          @manage-templates="openTemplatesDialog"
+          @validity="requestAliasesValid = $event"
         />
       </div>
 
@@ -391,20 +392,15 @@
       >
         <PageSection
           title="Launch"
-          description="Control aliases, environment, and the exact command Studio uses to start this model."
+          description="Control the companion files, environment, and extra arguments Studio uses to start this model."
         >
           <ModelConfigLaunchSettings
-            v-model:model-alias="config.model_alias"
-            v-model:set-params-by-id="config.set_params_by_id"
             v-model:custom-args="config.custom_args"
             :model="model"
-            :engine="config.engine"
-            :stable-model-id="stableModelId"
             :can-import-command="canImportCommand"
             :env-rows="runtimeEnvRowsDisplayed"
             :cmd-preview="cmdPreviewState"
             @refresh-model="refreshModelFromStore"
-            @validity="requestAliasesValid = $event"
             @parse-command="openParseCommandDialog"
             @open-cmd-preview="openCmdPreviewDialog"
             @add-env-row="addRuntimeEnvRow"
@@ -1223,9 +1219,9 @@ const DEFAULT_CONFIG_TABS = Object.freeze([
   Object.freeze({ id: 'launch', label: 'Launch', icon: 'pi pi-play' }),
 ])
 /**
- * A stable read-only section between the engine's parameter tabs and Launch.
- * Names are routing identity, not runtime parameters, so they get one place
- * that explains every published name.
+ * Identity comes before engine behavior: names are routing metadata, not a
+ * runtime parameter, so the tab sits directly after Overview instead of being
+ * buried between engine-specific tabs and Launch.
  */
 const NAMES_CONFIG_TAB = Object.freeze({ id: 'names', label: 'Names', icon: 'pi pi-tags' })
 const pageTab = ref(MODEL_CONFIG_OVERVIEW_TAB.id)
@@ -1233,7 +1229,7 @@ const pageTabs = computed(() => {
   const engineTabs = ENGINE_DESCRIPTORS[config.value.engine]?.configTabs || DEFAULT_CONFIG_TABS
   const launchTabs = engineTabs.filter((tab) => tab.id === 'launch')
   const parameterTabs = engineTabs.filter((tab) => tab.id !== 'launch')
-  return [MODEL_CONFIG_OVERVIEW_TAB, ...parameterTabs, NAMES_CONFIG_TAB, ...launchTabs]
+  return [MODEL_CONFIG_OVERVIEW_TAB, NAMES_CONFIG_TAB, ...parameterTabs, ...launchTabs]
 })
 watch(
   () => pageTabs.value,

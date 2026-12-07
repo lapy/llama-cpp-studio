@@ -353,12 +353,6 @@ def _protected_model_dirs(data_root: str) -> Set[str]:
         protected.add(_safe_realpath(os.path.join(data_root, REFERENCE_AUDIO_DATA_SUBDIR)))
     except Exception:
         pass
-    try:
-        from backend.audio.community_voices import community_voice_dir
-
-        protected.add(_safe_realpath(community_voice_dir()))
-    except Exception:
-        pass
     return {path for path in protected if path}
 
 

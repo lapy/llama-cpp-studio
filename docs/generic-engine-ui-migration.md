@@ -145,7 +145,6 @@ identity `engines/audio_cpp/identity.py:12-19`), gated at the router
 | `POST /build-source`, `POST /update` | `:1152,1159` | audio install/update | `stores/engines.js:193-201` |
 | `GET /check-updates` | `:1282` | audio banner | `stores/engines.js:159-162` |
 | `POST /cancel` | `:1331` | task cancel map | `registry.js:312` (`cancelPath`) |
-| `GET|POST|DELETE /community-voices[/install]` | `:1339-1394` | ModelConfig audio panel | `stores/models.js:366-377` |
 
 Audio also owns the data path `/v1/audio*`, `/v1/tasks|batches` (out of scope) and
 voices via `/v1/audio/voices` (`composables/useAudioInferenceClient.js:484-491`).
@@ -196,7 +195,7 @@ the only bulk list for 11 engines and there is no `GET /api/engines/versions`
 
 **G4 — audio not on the generic surface.** No `lifecycle` block in
 `definitions/audio_cpp.yaml`, no `LIFECYCLE` record, so `/api/engines/audio_cpp/*`
-404s; `contract`, `community-voices`, `update` and drift-aware `status` have no
+404s; `contract`, `update` and drift-aware `status` have no
 generic equivalent, and a replacement must reproduce the `AUDIO_CPP_ENABLED` 404.
 
 **G5 — auxiliary surfaces missing.** No engine-scoped `build-options` (only
@@ -340,8 +339,7 @@ the same derivation, not a venv assumption.
 `extensions` stays declared in YAML (`definitions/schema.py:511-552`,
 `extensions.py:37-50`) and gains a generic dispatcher; each entry declares
 `{"id","methods","handler","subpaths"}` (e.g. `{"id":"contract","methods":["GET"],
-"handler":"audio_contract"}`, `{"id":"community_voices","methods":["GET","POST",
-"DELETE"],"handler":"audio_community_voices","subpaths":["/install"]}`).
+"handler":"audio_contract"}`).
 
 Routes: `GET|POST|DELETE /api/engines/{id}/extensions/{ext_id}` plus
 `/{ext_id}{subpath}`; a startup registry maps declared `handler` → callable (never
@@ -452,9 +450,9 @@ falls back silently if unavailable. `GET /logs` tails the installer log
 the descriptor advertises `logs` only for installer-backed engines. Backend:
 2,876 passed; frontend 128 files/1,303 tests; browser 15 passed.
 
-**Slice 9 audio extensions + prefix retirement (2026-12-06).** Contract and
-community voices moved to `GET/POST/DELETE /api/engines/{engine_id}/audio/...`
-with the same flag gate, engine context and payloads; the audio router is
+**Slice 9 audio extensions + prefix retirement (2026-12-06).** The contract
+moved to `GET /api/engines/{engine_id}/audio/contract`
+with the same flag gate, engine context and payload; the audio router is
 unmounted and all 10 old paths answer 404/are absent from OpenAPI. The drift
 guard now validates the combined generic lifecycle + extension route set. The
 frontend contract/voices clients read declared engine-scoped paths; dead audio

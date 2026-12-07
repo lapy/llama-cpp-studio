@@ -32,12 +32,8 @@ describe('audio extension route declarations', () => {
   it('declares the audio extension routes on the audio descriptor', () => {
     expect(ENGINE_DESCRIPTORS.audio_cpp.audioExtensions).toEqual({
       contract: '/api/engines/audio_cpp/audio/contract',
-      communityVoices: '/api/engines/audio_cpp/audio/community-voices',
     })
     expect(audioExtensionPath('contract')).toBe('/api/engines/audio_cpp/audio/contract')
-    expect(audioExtensionPath('communityVoices')).toBe(
-      '/api/engines/audio_cpp/audio/community-voices',
-    )
   })
 
   it('returns null for an extension kind the descriptor does not declare', () => {

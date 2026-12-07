@@ -69,7 +69,7 @@ describe('RequestAliasesEditor', () => {
 
   it('adds a chat-template override through the preset control', async () => {
     const wrapper = mountEditor([])
-    await wrapper.get('[data-label="Add alias"]').trigger('click')
+    await wrapper.get('[data-label="Add request alias"]').trigger('click')
     let value = wrapper.emitted('update:modelValue').at(-1)[0]
     expect(value).toEqual([{ sub_id: 'thinking', params: {} }])
     await wrapper.setProps({ modelValue: value })

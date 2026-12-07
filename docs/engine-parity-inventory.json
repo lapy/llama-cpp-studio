@@ -256,8 +256,8 @@
           "count": 2,
           "file": "backend/engines/audio_cpp/service.py",
           "lines": [
-            65,
-            118
+            66,
+            119
           ]
         },
         {
@@ -370,27 +370,27 @@
             190,
             192,
             330,
-            453,
-            455,
-            504,
-            570,
-            633,
-            664
+            462,
+            464,
+            513,
+            579,
+            642,
+            673
           ]
         },
         {
           "count": 9,
           "file": "frontend/src/components/audio/AudioModelConfig.test.js",
           "lines": [
-            91,
-            156,
-            266,
-            275,
-            381,
-            429,
-            499,
-            575,
-            613
+            80,
+            145,
+            240,
+            249,
+            355,
+            403,
+            473,
+            549,
+            587
           ]
         },
         {
@@ -408,19 +408,6 @@
         },
         {
           "count": 7,
-          "file": "frontend/src/engines/registry.js",
-          "lines": [
-            327,
-            334,
-            335,
-            348,
-            352,
-            353,
-            364
-          ]
-        },
-        {
-          "count": 7,
           "file": "frontend/src/stores/engines.test.js",
           "lines": [
             127,
@@ -430,19 +417,6 @@
             168,
             342,
             343
-          ]
-        },
-        {
-          "count": 7,
-          "file": "frontend/src/stores/models.test.js",
-          "lines": [
-            207,
-            219,
-            238,
-            247,
-            273,
-            274,
-            286
           ]
         },
         {
@@ -458,6 +432,18 @@
           ]
         },
         {
+          "count": 6,
+          "file": "frontend/src/engines/registry.js",
+          "lines": [
+            327,
+            334,
+            335,
+            348,
+            352,
+            363
+          ]
+        },
+        {
           "count": 5,
           "file": "frontend/src/stores/engines.js",
           "lines": [
@@ -470,12 +456,12 @@
         },
         {
           "count": 4,
-          "file": "backend/models/engine_contracts.py",
+          "file": "frontend/src/stores/models.test.js",
           "lines": [
-            82,
-            131,
-            165,
-            205
+            207,
+            219,
+            238,
+            247
           ]
         },
         {
@@ -520,6 +506,15 @@
         },
         {
           "count": 3,
+          "file": "backend/models/engine_contracts.py",
+          "lines": [
+            82,
+            131,
+            165
+          ]
+        },
+        {
+          "count": 3,
           "file": "backend/proxy/launch_spec.py",
           "lines": [
             406,
@@ -543,14 +538,6 @@
             46,
             209,
             213
-          ]
-        },
-        {
-          "count": 2,
-          "file": "backend/audio/community_voices.py",
-          "lines": [
-            12,
-            41
           ]
         },
         {
@@ -894,8 +881,8 @@
             104,
             108,
             115,
-            694,
-            716
+            698,
+            720
           ]
         },
         {
@@ -1372,7 +1359,7 @@
             63,
             71,
             137,
-            687
+            691
           ]
         },
         {
@@ -1553,13 +1540,6 @@
           "file": "frontend/src/components/ParseCommandDialog.test.js",
           "lines": [
             112
-          ]
-        },
-        {
-          "count": 1,
-          "file": "frontend/src/components/models/ModelConfigLaunchSettings.test.js",
-          "lines": [
-            67
           ]
         },
         {
@@ -1945,8 +1925,8 @@
             222,
             228,
             323,
-            476,
-            549
+            480,
+            553
           ]
         },
         {
@@ -2300,8 +2280,8 @@
             142,
             143,
             146,
-            701,
-            717
+            705,
+            721
           ]
         },
         {
@@ -2469,7 +2449,7 @@
             309,
             314,
             322,
-            460
+            464
           ]
         },
         {
@@ -3605,28 +3585,6 @@
     {
       "engines": [],
       "methods": [
-        "DELETE",
-        "GET"
-      ],
-      "path": "/api/engines/{engine_id}/audio/community-voices",
-      "responses": {
-        "DELETE": "object",
-        "GET": "object"
-      }
-    },
-    {
-      "engines": [],
-      "methods": [
-        "POST"
-      ],
-      "path": "/api/engines/{engine_id}/audio/community-voices/install",
-      "responses": {
-        "POST": "object"
-      }
-    },
-    {
-      "engines": [],
-      "methods": [
         "GET"
       ],
       "path": "/api/engines/{engine_id}/audio/contract",
@@ -4592,6 +4550,16 @@
         "POST"
       ],
       "path": "/api/tasks/dismiss",
+      "responses": {
+        "POST": "unknown"
+      }
+    },
+    {
+      "engines": [],
+      "methods": [
+        "POST"
+      ],
+      "path": "/api/tasks/dismiss-finished",
       "responses": {
         "POST": "unknown"
       }

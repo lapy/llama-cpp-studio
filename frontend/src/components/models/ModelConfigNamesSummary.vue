@@ -21,7 +21,7 @@
       <div class="names-summary__row">
         <dt class="names-summary__term">Stable runtime id</dt>
         <dd class="names-summary__detail">
-          <code v-if="stableModelId" class="names-summary__code">{{ stableModelId }}</code>
+          <code v-if="stableRuntimeId" class="names-summary__code">{{ stableRuntimeId }}</code>
           <span v-else class="names-summary__value names-summary__value--muted"
             >Assigned the first time this model starts</span
           >
@@ -35,20 +35,25 @@
       <div class="names-summary__row">
         <dt class="names-summary__term">Primary API name</dt>
         <dd class="names-summary__detail">
-          <code v-if="primaryName" class="names-summary__code">{{ primaryName }}</code>
-          <span v-else class="names-summary__value names-summary__value--muted"
-            >Not set — clients use the stable runtime id</span
-          >
-          <p class="names-summary__hint">{{ primaryHint }}</p>
-          <div class="names-summary__actions">
-            <Button
-              :label="primaryName ? 'Edit primary name' : 'Add primary name'"
-              icon="pi pi-pencil"
-              size="small"
-              text
-              @click="$emit('edit-section', 'launch')"
-            />
-          </div>
+          <InputText
+            id="config-primary-name"
+            :model-value="modelAlias"
+            placeholder="e.g. my-app-model"
+            class="names-summary__input"
+            aria-label="Primary API name"
+            @update:model-value="$emit('update:modelAlias', $event)"
+          />
+          <p class="names-summary__hint">
+            <template v-if="primaryName">
+              Published as <code>{{ primaryName }}</code
+              >. Clients send it as the <code>model</code> field; the gateway resolves it to the
+              stable runtime id.
+            </template>
+            <template v-else>
+              Leave empty to address this model by its stable runtime id. Name clients send as
+              <code>model</code> is published lower-case.
+            </template>
+          </p>
         </dd>
       </div>
 
@@ -61,59 +66,55 @@
             >No additional ordinary aliases are saved</span
           >
           <span v-else class="names-summary__chips">
-            <code v-for="alias in ordinaryAliases" :key="alias" class="names-summary__chip">{{
-              alias
-            }}</code>
+            <span v-for="alias in ordinaryAliases" :key="alias.name" class="names-summary__chip">
+              <code>{{ alias.name }}</code>
+              <Button
+                icon="pi pi-times"
+                text
+                rounded
+                size="small"
+                severity="secondary"
+                class="names-summary__remove"
+                :aria-label="`Remove ordinary alias ${alias.name}`"
+                @click="removeAlias(alias)"
+              />
+            </span>
           </span>
+          <form class="names-summary__alias-form" @submit.prevent="addAlias">
+            <InputText
+              v-model="aliasDraft"
+              placeholder="e.g. chat"
+              class="names-summary__input"
+              aria-label="New ordinary alias"
+              @update:model-value="aliasError = ''"
+            />
+            <Button label="Add alias" icon="pi pi-plus" size="small" type="submit" />
+          </form>
+          <small v-if="aliasError" class="names-summary__error" role="alert">{{
+            aliasError
+          }}</small>
           <p class="names-summary__hint">
             Additional names for the same process. Studio stores them as
             <code>swap_aliases</code> on the engine section and publishes them lower-case.
           </p>
-          <div class="names-summary__actions">
-            <Button
-              label="Edit ordinary aliases"
-              icon="pi pi-bookmark"
-              size="small"
-              text
-              @click="$emit('manage-templates')"
-            />
-          </div>
         </dd>
       </div>
+    </dl>
 
-      <div class="names-summary__row">
-        <dt class="names-summary__term">Request presets</dt>
-        <dd class="names-summary__detail">
-          <span
-            v-if="!requestPresets.length"
-            class="names-summary__value names-summary__value--muted"
-            >No request presets are saved</span
-          >
-          <span v-else class="names-summary__chips">
-            <code v-for="preset in requestPresets" :key="preset.key" class="names-summary__chip">
-              {{ preset.name }}
-              <small>{{ preset.count }} override{{ preset.count === 1 ? '' : 's' }}</small>
-            </code>
-          </span>
-          <p class="names-summary__hint">{{ presetHint }}</p>
-          <div class="names-summary__actions">
-            <Button
-              label="Edit request presets"
-              icon="pi pi-sliders-h"
-              size="small"
-              text
-              @click="$emit('edit-section', 'launch')"
-            />
-          </div>
-        </dd>
-      </div>
+    <RequestAliasesEditor
+      :model-value="setParamsById"
+      :base-name="requestAliasBase"
+      @update:model-value="$emit('update:setParamsById', $event)"
+      @validity="$emit('validity', $event)"
+    />
 
+    <dl class="names-summary names-summary--routing">
       <div class="names-summary__row">
         <dt class="names-summary__term">Gateway routing aliases</dt>
         <dd class="names-summary__detail">
           <p class="names-summary__hint">
             Proxy routing aliases map a client-facing name to one or more targets, including this
-            model's names or request presets. They are stored with Proxy settings, not with this
+            model's names or request defaults. They are stored with Proxy settings, not with this
             model; multi-target aliases dispatch round-robin.
           </p>
           <p v-if="routableNames.length" class="names-summary__hint">
@@ -142,83 +143,109 @@
 </template>
 
 <script setup>
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 import { RouterLink } from 'vue-router'
 import Button from 'primevue/button'
+import InputText from 'primevue/inputtext'
 
 import PageSection from '@/components/common/PageSection.vue'
+import RequestAliasesEditor from '@/components/RequestAliasesEditor.vue'
 import { normalizeApiName } from '@/utils/modelPresentation'
 
 const props = defineProps({
   model: { type: Object, required: true },
-  config: { type: Object, default: () => ({}) },
   stableModelId: { type: String, default: '' },
+  modelAlias: { type: String, default: '' },
+  swapAliases: { type: Array, default: () => [] },
+  setParamsById: { type: Array, default: () => [] },
 })
 
-defineEmits(['edit-section', 'manage-templates'])
+const emit = defineEmits([
+  'update:modelAlias',
+  'update:swapAliases',
+  'update:setParamsById',
+  'validity',
+])
+
+const aliasDraft = ref('')
+const aliasError = ref('')
 
 const displayName = computed(
   () => props.model?.display_name || props.model?.base_model_name || 'This model',
 )
 const catalogId = computed(() => String(props.model?.id || '').trim())
-const stableRuntimeId = computed(() => String(props.stableModelId || '').trim())
-
-const primarySaved = computed(() => String(props.config?.model_alias || '').trim())
-const primaryName = computed(() => normalizeApiName(primarySaved.value))
-const primaryHint = computed(() => {
-  if (!primaryName.value) {
-    return 'Clients use the stable runtime id until a primary API name is saved. Set one in Launch.'
-  }
-  if (primaryName.value !== primarySaved.value) {
-    return `Saved as "${primarySaved.value}"; Studio publishes the lower-case name. Clients send it as the model field.`
-  }
-  return 'Clients send this as the model field; the gateway resolves it to the stable runtime id.'
-})
+const stableRuntimeId = computed(() => normalizeApiName(props.stableModelId))
+const primaryName = computed(() => normalizeApiName(props.modelAlias))
 
 const ordinaryAliases = computed(() => {
-  const raw = Array.isArray(props.config?.swap_aliases) ? props.config.swap_aliases : []
   const seen = new Set()
   const aliases = []
-  for (const entry of raw) {
+  for (const entry of Array.isArray(props.swapAliases) ? props.swapAliases : []) {
     const name = normalizeApiName(entry)
     if (!name || seen.has(name)) continue
     seen.add(name)
-    aliases.push(name)
+    aliases.push({ name, raw: entry })
   }
   return aliases
 })
 
-const requestPresets = computed(() => {
-  const base = primaryName.value || stableRuntimeId.value
-  const rows = Array.isArray(props.config?.set_params_by_id) ? props.config.set_params_by_id : []
-  const seen = new Set()
-  const presets = []
-  for (const row of rows) {
-    const suffix = String(row?.sub_id || '').trim()
-    const name = suffix ? `${base || 'unset-model'}:${suffix}` : base || 'unset-model'
-    if (seen.has(name)) continue
-    seen.add(name)
-    presets.push({
-      key: name,
-      name,
-      count: Object.keys(row?.params && typeof row.params === 'object' ? row.params : {}).length,
-    })
-  }
-  return presets
-})
+const requestAliasBase = computed(() => primaryName.value || stableRuntimeId.value)
 
-const presetHint = computed(() => {
-  if (!primaryName.value && !stableRuntimeId.value) {
-    return 'Add a primary API name, or start the model to assign its stable runtime id, before request presets can be addressed.'
+const requestPresetNames = computed(() => {
+  const base = requestAliasBase.value || 'unset-model'
+  const seen = new Set()
+  for (const row of Array.isArray(props.setParamsById) ? props.setParamsById : []) {
+    const suffix = String(row?.sub_id || '').trim()
+    const name = suffix ? `${base}:${suffix}` : base
+    if (!seen.has(name)) seen.add(name)
   }
-  return 'Each preset exposes the same process under a name:suffix id with request overrides; edit them in Launch → Request parameter aliases.'
+  return [...seen]
 })
 
 const routableNames = computed(() => {
-  const names = [primaryName.value, stableRuntimeId.value, ...ordinaryAliases.value]
-  for (const preset of requestPresets.value) names.push(preset.name)
+  const names = [
+    primaryName.value,
+    stableRuntimeId.value,
+    ...ordinaryAliases.value.map((a) => a.name),
+  ]
+  names.push(...requestPresetNames.value)
   return [...new Set(names.filter(Boolean))]
 })
+
+function addAlias() {
+  const raw = aliasDraft.value.trim()
+  if (!raw) {
+    aliasError.value = 'Enter a name before adding an alias.'
+    return
+  }
+  const name = normalizeApiName(raw)
+  if (!name) {
+    aliasError.value = 'Use at least one letter or number; punctuation alone is not a name.'
+    return
+  }
+  if (name === primaryName.value) {
+    aliasError.value = `"${name}" is already the primary API name.`
+    return
+  }
+  if (name === stableRuntimeId.value) {
+    aliasError.value = `"${name}" is the stable runtime id and is always routable.`
+    return
+  }
+  if (ordinaryAliases.value.some((alias) => alias.name === name)) {
+    aliasError.value = `"${name}" is already an ordinary alias.`
+    return
+  }
+  emit('update:swapAliases', [...props.swapAliases, name])
+  aliasDraft.value = ''
+  aliasError.value = ''
+}
+
+function removeAlias(alias) {
+  emit(
+    'update:swapAliases',
+    props.swapAliases.filter((entry) => normalizeApiName(entry) !== alias.name),
+  )
+}
 </script>
 
 <style scoped>
@@ -238,6 +265,11 @@ const routableNames = computed(() => {
 .names-summary__row:first-child {
   padding-top: 0;
   border-top: 0;
+}
+
+.names-summary--routing .names-summary__row {
+  padding-top: 0.85rem;
+  border-top: 1px solid var(--border-primary);
 }
 
 .names-summary__row:last-child {
@@ -287,6 +319,11 @@ const routableNames = computed(() => {
   font-size: var(--text-xs);
 }
 
+.names-summary__input {
+  width: 100%;
+  max-width: 28rem;
+}
+
 .names-summary__hint {
   margin: 0;
   max-width: 72ch;
@@ -309,9 +346,9 @@ const routableNames = computed(() => {
 
 .names-summary__chip {
   display: inline-flex;
-  align-items: baseline;
-  gap: 0.35rem;
-  padding: 0.1rem 0.4rem;
+  align-items: center;
+  gap: 0.15rem;
+  padding: 0.05rem 0.15rem 0.05rem 0.4rem;
   border: 1px solid var(--border-primary);
   border-radius: var(--radius-sm);
   background: var(--bg-surface);
@@ -325,16 +362,36 @@ const routableNames = computed(() => {
   font-size: var(--text-xs);
 }
 
+.names-summary__remove {
+  width: 1.5rem;
+  height: 1.5rem;
+  padding: 0;
+}
+
+.names-summary__alias-form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+  max-width: 28rem;
+}
+
+.names-summary__alias-form .names-summary__input {
+  flex: 1 1 14rem;
+  width: auto;
+  min-width: 0;
+}
+
+.names-summary__error {
+  color: var(--status-error);
+  font-size: var(--text-xs);
+}
+
 .names-summary__actions {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 0.25rem 0.75rem;
-}
-
-.names-summary__actions .p-button {
-  padding-left: 0;
-  padding-right: 0;
 }
 
 .names-summary__link {

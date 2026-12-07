@@ -774,15 +774,6 @@ extensions:
   path: /cancel
   methods:
   - POST
-- id: community_voices
-  path: /community-voices
-  methods:
-  - GET
-  - DELETE
-- id: community_voices_install
-  path: /community-voices/install
-  methods:
-  - POST
 request_defaults:
   task:
     bool_keys:

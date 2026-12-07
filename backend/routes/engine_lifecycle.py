@@ -24,8 +24,8 @@ rather than being faked (no per-engine ``status``, no engine-wide
 ``remove``). A YAML-only native engine (``native_host`` plus a ``lifecycle``
 block) registers the native host installer and serves the same generic verbs
 with no legacy prefix. The audio engine registers a generic record whose verbs
-delegate to its implementation library, while its typed contract/community-voice
-extensions are served by an engine-scoped extension router (see matrix §7).
+delegate to its implementation library, while its typed contract extension is
+served by an engine-scoped extension router (see matrix §7).
 
 Version-scoped verbs (``/{engine_id}/versions...``, ``build-options``,
 ``scan-params``) also delegate to the shared

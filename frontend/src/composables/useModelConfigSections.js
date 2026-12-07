@@ -34,13 +34,21 @@ export function sectionHashForTab(tab) {
   return label || String(tab.id ?? '')
 }
 
-/** Resolve `#runtime` (label) and `#server` (id) to the active tab id. */
+/** Resolve `#runtime` (label), `#server` (id), or a declared legacy alias. */
 export function tabIdForHash(hash, tabs) {
   const wanted = normalizeHashSection(hash)
   if (!wanted || !Array.isArray(tabs)) return ''
   const byId = tabs.find((tab) => String(tab?.id ?? '').toLowerCase() === wanted)
   if (byId) return byId.id
-  return tabs.find((tab) => sectionHashForTab(tab) === wanted)?.id || ''
+  const byLabel = tabs.find((tab) => sectionHashForTab(tab) === wanted)
+  if (byLabel) return byLabel.id
+  return (
+    tabs.find((tab) =>
+      (Array.isArray(tab?.aliases) ? tab.aliases : []).some(
+        (alias) => normalizeHashSection(alias) === wanted,
+      ),
+    )?.id || ''
+  )
 }
 
 /**

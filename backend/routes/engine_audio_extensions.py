@@ -1,10 +1,9 @@
-"""Engine-scoped audio extension surfaces (contract and community voices).
+"""Engine-scoped audio extension surfaces (the integration contract).
 
 Audio.cpp is managed through the generic ``/api/engines/{engine_id}`` lifecycle.
-Its own typed extension endpoints (the composed integration contract and the
-community-voice library) live one level below it at
-``/api/engines/{engine_id}/audio/...``. There is no legacy per-engine HTTP
-prefix any more.
+Its own typed extension endpoint (the composed integration contract) lives one
+level below it at ``/api/engines/{engine_id}/audio/contract``. There is no
+legacy per-engine HTTP prefix any more.
 
 The implementation remains ``backend.engines.audio_cpp.service``: this module
 owns ONLY the HTTP wiring and delegates to the same functions the retired legacy
@@ -60,33 +59,14 @@ async def get_audio_contract(engine_id: str) -> Dict[str, Any]:
     return await _delegate(engine_id, audio_cpp_service.get_integration_contract)
 
 
-@router.get("/{engine_id}/audio/community-voices")
-async def get_audio_community_voices(engine_id: str) -> Dict[str, Any]:
-    """The active checkout's demo voices and whether they are installed."""
-    return await _delegate(engine_id, audio_cpp_service.get_community_voices)
-
-
-@router.post("/{engine_id}/audio/community-voices/install")
-async def install_audio_community_voices(engine_id: str) -> Dict[str, Any]:
-    """Install the active checkout's demo voices into the shared library."""
-    return await _delegate(engine_id, audio_cpp_service.install_community_voices)
-
-
-@router.delete("/{engine_id}/audio/community-voices")
-async def remove_audio_community_voices(engine_id: str) -> Dict[str, Any]:
-    """Remove the installed community preset voice library."""
-    return await _delegate(engine_id, audio_cpp_service.remove_community_voices)
-
-
 def _assert_declared_extensions_served() -> None:
     """Fail import/startup when a declared audio extension is not mounted.
 
     The declaration is engine data (schema-v2 ``extensions``). It is split over
     two routers: the generic lifecycle router serves the lifecycle verbs, while
-    this module serves the ``audio``-scoped suffixes (``/contract``,
-    ``/community-voices``). Validate both mounted surfaces together so a
-    declaration that drifts from either one refuses startup instead of
-    describing endpoints that do not exist.
+    this module serves the ``/audio/contract`` suffix. Validate both mounted
+    surfaces together so a declaration that drifts from either one refuses
+    startup instead of describing endpoints that do not exist.
     """
     routes = [*router.routes, *engine_lifecycle.router.routes]
     prefixes = (f"/{{engine_id}}/audio", "/{engine_id}")

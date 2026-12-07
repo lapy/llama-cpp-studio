@@ -88,8 +88,8 @@ test('request parameter aliases save, reload, validate and remove without losing
     return route.fulfill({ json: saved })
   })
   await page.goto('/models/demo-model/config')
-  await page.getByRole('tab', { name: 'Launch', exact: true }).click()
-  await page.getByRole('button', { name: 'Add alias', exact: true }).click()
+  await page.getByRole('tab', { name: 'Names', exact: true }).click()
+  await page.getByRole('button', { name: 'Add request alias', exact: true }).click()
   await page.getByRole('button', { name: 'Add chat template', exact: true }).click()
   await page.getByRole('combobox', { name: 'Boolean value', exact: true }).click()
   await page.getByRole('option', { name: 'Off', exact: true }).click()
@@ -103,7 +103,8 @@ test('request parameter aliases save, reload, validate and remove without losing
   await overrideValue.fill('"low"')
   await expect(
     page
-      .getByRole('tabpanel', { name: 'Launch' })
+      .getByRole('tabpanel', { name: 'Names' })
+      .getByRole('article')
       .getByText('assistant-name:thinking', { exact: true }),
   ).toBeVisible()
   await page.getByRole('button', { name: 'Save changes', exact: true }).click()
@@ -116,7 +117,7 @@ test('request parameter aliases save, reload, validate and remove without losing
       },
     ])
   await page.reload()
-  await page.getByRole('tab', { name: 'Launch', exact: true }).click()
+  await page.getByRole('tab', { name: 'Names', exact: true }).click()
   await expect(page.getByLabel('Override name for alias 1', { exact: true }).nth(1)).toHaveValue(
     'thinking_effort',
   )
