@@ -7,6 +7,21 @@ updates:
     groups:
       frontend-dependencies:
         patterns: ["*"]
+    # Intentional holds. These packages move only with their matching CI
+    # image/suite and an explicit owner decision; grouping must not smuggle a
+    # held bump into a routine dependency PR.
+    #   Playwright: browser image must move with playwright/playwright-core.
+    #   @vue/test-utils 2.6: breaks the audio preset edit test.
+    #   Prettier 3.10: rewrites budgeted views and creates line-count churn.
+    ignore:
+      - dependency-name: "@playwright/test"
+        versions: [">=1.65.0"]
+      - dependency-name: "playwright-core"
+        versions: [">=1.65.0"]
+      - dependency-name: "@vue/test-utils"
+        versions: [">=2.6.0"]
+      - dependency-name: "prettier"
+        versions: [">=3.10.0"]
     open-pull-requests-limit: 5
 
   - package-ecosystem: pip
