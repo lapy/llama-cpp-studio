@@ -356,6 +356,31 @@ def pcm16le_to_wav(pcm: bytes, *, channels: int, sample_rate: int) -> bytes:
     return buf.getvalue()
 
 
+def finalize_wav_bytes(content: bytes) -> bytes:
+    """Patch pipe-style WAV size fields to their real values.
+
+    ffmpeg's WAV muxer writes ``0xFFFFFFFF`` for the RIFF and data sizes when
+    the output is not seekable. Some clients (including audio engines) reject
+    that. WAV is buffered by the shim before delivery, so the real sizes are
+    known and can be written back.
+    """
+    if not is_wav_content(content):
+        return content
+    data = bytearray(content)
+    struct.pack_into("<I", data, 4, max(0, len(data) - 8))
+    offset = 12
+    while offset + 8 <= len(data):
+        chunk_id = data[offset : offset + 4]
+        chunk_size = struct.unpack_from("<I", data, offset + 4)[0]
+        if chunk_id == b"data":
+            struct.pack_into("<I", data, offset + 4, max(0, len(data) - offset - 8))
+            break
+        if chunk_size == 0xFFFFFFFF:
+            break
+        offset += 8 + chunk_size + (chunk_size % 2)
+    return bytes(data)
+
+
 def sniff_codec(
     content: bytes,
     *,

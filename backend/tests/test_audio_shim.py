@@ -316,6 +316,57 @@ def test_multipart_model_field_is_resolved_without_parsing_the_file():
     assert multipart_field_value(body, "application/json") == ""
 
 
+@pytest.mark.asyncio
+async def test_sse_speech_audio_is_unwrapped_from_split_events():
+    import base64
+
+    from backend.audio.shim import sse_audio_pcm
+
+    first = b"\x01\x00" * 160
+    second = b"\x02\x00" * 160
+    stream = (
+        b'data: {"type":"speech.audio.delta","audio":"'
+        + base64.b64encode(first)
+        + b'"}\n\ndata: {"type":"speech.audio.delta","audio":"'
+        + base64.b64encode(second)
+        + b'"}\n\ndata: [DONE]\n\n'
+    )
+    chunks = [stream[:17], stream[17:53], stream[53:]]
+
+    async def source():
+        for chunk in chunks:
+            yield chunk
+
+    output = b"".join([chunk async for chunk in sse_audio_pcm(source())])
+    assert output == first + second
+
+
+@pytest.mark.asyncio
+async def test_sse_speech_error_event_fails_loudly():
+    from backend.audio.shim import AudioShimError, sse_audio_pcm
+
+    async def source():
+        yield b'data: {"type":"error","error":{"message":"synthesis failed"}}\n\n'
+
+    with pytest.raises(AudioShimError, match="synthesis failed"):
+        async for _chunk in sse_audio_pcm(source()):
+            pass
+
+
+def test_pipe_style_wav_sizes_are_repaired():
+    import struct
+
+    from backend.audio.shim import finalize_wav_bytes, wav_data_chunk_readable
+
+    wav = bytearray(_wav(frames=100))
+    struct.pack_into("<I", wav, 4, 0xFFFFFFFF)
+    data_offset = wav.find(b"data")
+    struct.pack_into("<I", wav, data_offset + 4, 0xFFFFFFFF)
+    repaired = finalize_wav_bytes(bytes(wav))
+    assert wav_data_chunk_readable(repaired)
+    assert struct.unpack_from("<I", repaired, 4)[0] == len(repaired) - 8
+
+
 def test_plan_defaults_are_frozen_values():
     assert AudioTranscodePlan().action == "none"
     with pytest.raises(shim.AudioShimError):

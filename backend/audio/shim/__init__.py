@@ -34,6 +34,7 @@ from backend.audio.shim.codecs import (
     codec_for_filename,
     codec_ids,
     describe_codecs,
+    finalize_wav_bytes,
     get_codec,
     is_audio_content_type,
     is_pcm_codec,
@@ -74,6 +75,7 @@ from backend.audio.shim.negotiation import (
 )
 from backend.audio.shim.uploads import PreparedUpload, prepare_upload
 from backend.audio.shim.wav import WavHeader, prepare_wav_stream
+from backend.audio.shim.sse import SSEAudioMeta, sse_audio_pcm
 from backend.audio.shim.transport import (
     MAX_AUDIO_STREAM_BYTES,
     decode_live_input,
@@ -98,6 +100,7 @@ __all__ = [
     "AudioTranscodePlan",
     "FfmpegStream",
     "PreparedUpload",
+    "SSEAudioMeta",
     "WavHeader",
     "accept_codec",
     "build_command",
@@ -109,6 +112,7 @@ __all__ = [
     "describe_engine",
     "ffmpeg_available",
     "ffmpeg_executable",
+    "finalize_wav_bytes",
     "get_codec",
     "is_audio_content_type",
     "is_audio_engine",
@@ -129,6 +133,7 @@ __all__ = [
     "prepare_wav_stream",
     "requested_output_codec",
     "sniff_codec",
+    "sse_audio_pcm",
     "support_for_engine",
     "transcode_bytes",
     "transcode_headers",
