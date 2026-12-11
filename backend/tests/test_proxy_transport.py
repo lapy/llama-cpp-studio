@@ -70,6 +70,32 @@ async def test_pool_leases_hold_until_body_close_and_cookies_are_not_stored(upst
 
 
 @pytest.mark.asyncio
+async def test_streamed_request_body_is_chunked_once(upstream):
+    """httpx's chunked header must not collide with aiohttp's own framing."""
+    url, started, finish = upstream
+    transport = UpstreamTransport()
+
+    async def body():
+        yield b"first-"
+        yield b"second"
+
+    async with httpx.AsyncClient(transport=transport, timeout=2) as client:
+        request = client.build_request(
+            "POST",
+            url,
+            content=body(),
+            headers={"content-type": "application/octet-stream"},
+        )
+        response = await client.send(request, stream=True)
+        await asyncio.wait_for(started.wait(), timeout=2)
+        finish.set()
+        content = await response.aread()
+    assert response.status_code == 200
+    assert content == b"firstlast"
+    assert transport.active == 0
+
+
+@pytest.mark.asyncio
 async def test_cancelled_pool_acquisition_does_not_leak_lease(upstream):
     url, started, finish = upstream
     transport = UpstreamTransport(max_connections=1, max_keepalive_connections=1)

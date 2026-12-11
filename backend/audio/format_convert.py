@@ -1,8 +1,9 @@
-"""Convert uploaded audio bytes to PCM WAV for audio.cpp.
+"""Convert uploaded audio bytes to PCM WAV for engines that require WAV.
 
-The core server still accepts only WAV. A readable WAV file is forwarded
-unchanged. Other formats are decoded to PCM16 at the source sample rate and
-channel count. 16 kHz mono is the fallback when the layout cannot be read.
+Some audio engines accept WAV only. A readable WAV file is forwarded unchanged.
+Other formats are decoded to PCM16 at the source sample rate and channel count.
+16 kHz mono is the fallback when the layout cannot be read. The generic codec
+shim decides whether conversion is needed; this module performs it.
 """
 
 from __future__ import annotations
@@ -247,8 +248,8 @@ def wav_data_chunk_readable(content: bytes) -> bool:
     """Return True when the WAV ``data`` chunk size matches available bytes.
 
     ffmpeg's ``pipe:1`` WAV muxer often writes ``0xFFFFFFFF`` size fields because
-    it cannot seek the stream to patch the header. audio.cpp then fails with
-    ``failed to read WAV data chunk``.
+    it cannot seek the stream to patch the header. Engines that validate the
+    data chunk then reject the payload.
     """
     if not is_wav_content(content):
         return False
@@ -401,7 +402,7 @@ def wav_to_pcm16le(content: bytes) -> bytes:
 
 
 def encode_wav_speech_format(content: bytes, response_format: str) -> Tuple[bytes, str]:
-    """Convert audio.cpp WAV bytes to an OpenAI speech ``response_format``."""
+    """Convert an engine's WAV bytes to an OpenAI speech ``response_format``."""
     fmt = normalize_speech_response_format(response_format)
     if fmt in SPEECH_PASSTHROUGH_FORMATS or fmt == "wav" or fmt == "wave":
         return content, SPEECH_CONTENT_TYPES["wav"]

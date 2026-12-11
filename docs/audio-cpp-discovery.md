@@ -62,10 +62,13 @@ The OpenAPI document also declares `POST /v1/tasks/stream` with
 `x-sse-events` (`TaskStreamEvent`, `TaskStreamDone`, `StreamError`). The
 frontend's generic stream client posts `{model, request, stream_format:"sse"}`
 to that operation, consumes `task.stream.event` increments and
-`task.stream.done`, and treats an `error` frame as failure. Event audio is a
-WAV artifact, not raw PCM, so generic speech uses the non-streaming
-`tasks_run` result until WAV→PCM live playback is migrated. Request/response/SSE
-metadata is exposed per operation
+`task.stream.done`, and treats an `error` frame as failure. Event audio remains
+a WAV artifact, not a raw PCM delta, so task playback still uses the
+non-streaming result. The separate `/v1/audio/speech` transport does stream
+compressed output: Studio's engine-agnostic
+[audio codec shim](audio-codec-shim.md) transcodes the engine's WAV response to
+Opus/MP3/AAC/FLAC/WebM as it arrives, on both the management and inference
+origins. Request/response/SSE metadata is exposed per operation
 (`request_schema`, `request_fields`, `request_envelope_fields`, `sse_events`,
 `response_schema`), with the full component schemas under
 `upstream_openapi.schemas`.
@@ -179,7 +182,14 @@ Reference-audio list/upload/delete endpoints operate on the selected model's ref
 
 The management service exposes `/v1/audio/…` and `/v1/tasks/run` transport routes. The native inference origin forwards any safe `/v1/...` path by prefix (the predicate consults no table), alongside OpenAI-compatible audio paths, `/audioapi/v1/tasks/run`, and `/upstream/{model}/…` concrete engine passthrough.
 
-Transcription upload transport converts input to WAV only when the engine contract requires it. Speech transport converts a WAV response when the requested output format and engine behavior require conversion. Applicable conversions use `ffmpeg`. Otherwise transport retains the engine's supported request/response form.
+Transcription upload transport converts input to WAV only when the engine does
+not declare the client's codec. Speech transport converts the engine's WAV
+response to the requested Opus/MP3/AAC/FLAC/WebM/PCM output as it is generated,
+and leaves a response the engine already produced natively untouched. The same
+engine-agnostic shim runs on the native inference origin, and it also decodes
+compressed live request bodies when the engine only accepts PCM. Applicable
+conversions use `ffmpeg`; see [the audio codec shim](audio-codec-shim.md).
+Otherwise transport retains the engine's supported request/response form.
 
 Alignments and transcription details use concrete engine-specific routing when required by the operation contract. The target uses the stable native model identity. Errors remain explicit for unsupported model selection, missing assets, invalid paths, absent schema, activation failure, or request-field validation.
 

@@ -73,21 +73,29 @@ def client(monkeypatch):
 
 
 def test_transcriptions_converts_non_wav_and_forwards(client, monkeypatch):
+    from backend.audio.shim import AudioTranscodePlan, PreparedUpload
     from backend.routes import audio_openai_proxy as proxy
 
     wav = _minimal_wav()
     seen: dict[str, Any] = {}
 
-    def fake_ensure(content, *, filename=None, content_type=None):
+    def fake_prepare(content, **kwargs):
         assert content == b"ogg-bytes"
-        return wav, "voice.wav"
+        assert kwargs["filename"] == "memo.ogg"
+        assert kwargs["content_type"] == "audio/ogg"
+        return PreparedUpload(
+            content=wav,
+            filename="voice.wav",
+            content_type="audio/wav",
+            plan=AudioTranscodePlan(action="decode", source_codec="opus", target_codec="wav"),
+        )
 
     async def handler(request, kwargs):
         seen["url"] = str(request.url)
         seen["files"] = kwargs.get("files")
         return _FakeUpstream(200, json_body={"text": "hello"})
 
-    monkeypatch.setattr(proxy, "ensure_wav_bytes_http", fake_ensure)
+    monkeypatch.setattr(proxy, "prepare_upload", fake_prepare)
     _install_upstream(monkeypatch, handler)
 
     response = client.post(
@@ -124,8 +132,11 @@ def test_speech_passthrough(client, monkeypatch):
 
 
 def test_speech_converts_opus_from_wav(client, monkeypatch):
+    from backend.audio.shim import ffmpeg_available
     from backend.routes import audio_openai_proxy as proxy
 
+    if not ffmpeg_available():
+        pytest.skip("ffmpeg is required for live speech conversion")
     wav = _minimal_wav()
 
     async def handler(request, _kwargs):
@@ -136,23 +147,22 @@ def test_speech_converts_opus_from_wav(client, monkeypatch):
         )
 
     _install_upstream(monkeypatch, handler)
-    monkeypatch.setattr(
-        proxy,
-        "encode_wav_speech_format",
-        lambda _content, fmt: (b"OPUS", "audio/opus") if fmt == "opus" else (_content, "audio/wav"),
-    )
     response = client.post(
         "/v1/audio/speech",
         json={
-            "model": "audio-cpp-pocket_tts_english_q8_0",
+            "model": "tts-demo",
             "input": "Hello",
             "voice": "azelma",
             "response_format": "opus",
         },
     )
     assert response.status_code == 200
-    assert response.content == b"OPUS"
+    assert response.content.startswith(b"OggS")
     assert response.headers["content-type"].startswith("audio/opus")
+    assert response.headers["x-studio-audio-transcode"] == "1"
+    assert response.headers["x-studio-audio-codec"] == "opus"
+    # Streaming responses never claim a whole-body length.
+    assert "content-length" not in {key.lower() for key in response.headers}
 
 
 def test_speech_passes_engine_errors_through(client, monkeypatch):
@@ -172,8 +182,22 @@ def test_speech_passes_engine_errors_through(client, monkeypatch):
     assert response.json()["error"]["message"] == payload["error"]["message"]
 
 
+def _passthrough_upload(monkeypatch, proxy, *, filename="clip.wav"):
+    from backend.audio.shim import AudioTranscodePlan, PreparedUpload
+
+    def fake_prepare(content, **kwargs):
+        return PreparedUpload(
+            content=content,
+            filename=filename,
+            content_type=kwargs.get("content_type") or "audio/wav",
+            plan=AudioTranscodePlan(),
+        )
+
+    monkeypatch.setattr(proxy, "prepare_upload", fake_prepare)
+
+
 def test_alignments_rewrites_to_upstream_passthrough(client, monkeypatch):
-    from backend.engines.audio_cpp.proxy_routing import AudioUpstreamTarget
+    from backend.audio.routing import AudioUpstreamTarget
     from backend.routes import audio_openai_proxy as proxy
 
     seen: dict[str, Any] = {}
@@ -191,10 +215,10 @@ def test_alignments_rewrites_to_upstream_passthrough(client, monkeypatch):
         return _FakeUpstream(200, json_body={"words": []})
 
     monkeypatch.setattr(
-        "backend.engines.audio_cpp.proxy_routing.resolve_audio_upstream_target",
+        "backend.audio.routing.resolve_audio_upstream_target",
         fake_target,
     )
-    monkeypatch.setattr(proxy, "ensure_wav_bytes_http", lambda content, **_k: (content, "clip.wav"))
+    _passthrough_upload(monkeypatch, proxy)
     _install_upstream(monkeypatch, handler)
 
     response = client.post(
@@ -209,7 +233,7 @@ def test_alignments_rewrites_to_upstream_passthrough(client, monkeypatch):
 
 
 def test_transcription_details_uses_upstream_passthrough(client, monkeypatch):
-    from backend.engines.audio_cpp.proxy_routing import AudioUpstreamTarget
+    from backend.audio.routing import AudioUpstreamTarget
     from backend.routes import audio_openai_proxy as proxy
 
     seen: dict[str, Any] = {}
@@ -226,10 +250,10 @@ def test_transcription_details_uses_upstream_passthrough(client, monkeypatch):
         return _FakeUpstream(200, json_body={"text": "hi", "words": []})
 
     monkeypatch.setattr(
-        "backend.engines.audio_cpp.proxy_routing.resolve_audio_upstream_target",
+        "backend.audio.routing.resolve_audio_upstream_target",
         fake_target,
     )
-    monkeypatch.setattr(proxy, "ensure_wav_bytes_http", lambda content, **_k: (content, "memo.wav"))
+    _passthrough_upload(monkeypatch, proxy, filename="memo.wav")
     _install_upstream(monkeypatch, handler)
 
     response = client.post(
@@ -245,7 +269,7 @@ def test_transcription_details_uses_upstream_passthrough(client, monkeypatch):
 
 
 def test_batch_transcriptions_rewrite_to_upstream(client, monkeypatch):
-    from backend.engines.audio_cpp.proxy_routing import AudioUpstreamTarget
+    from backend.audio.routing import AudioUpstreamTarget
     from backend.routes import audio_openai_proxy as proxy
 
     seen: dict[str, Any] = {}
@@ -266,10 +290,10 @@ def test_batch_transcriptions_rewrite_to_upstream(client, monkeypatch):
         )
 
     monkeypatch.setattr(
-        "backend.engines.audio_cpp.proxy_routing.resolve_audio_upstream_target",
+        "backend.audio.routing.resolve_audio_upstream_target",
         fake_target,
     )
-    monkeypatch.setattr(proxy, "ensure_wav_bytes_http", lambda content, **_k: (content, "clip.wav"))
+    _passthrough_upload(monkeypatch, proxy)
     _install_upstream(monkeypatch, handler)
 
     wav = _minimal_wav()
@@ -319,7 +343,7 @@ def test_tasks_run_forwards_to_native_proxy_audioapi(client, monkeypatch):
 
 def _resolve_recorder(monkeypatch, mapping):
     """Patch the alias resolver and record every (model, native_path) lookup."""
-    from backend.engines.audio_cpp.proxy_routing import AudioUpstreamTarget
+    from backend.audio.routing import AudioUpstreamTarget
 
     calls = []
 
@@ -329,7 +353,7 @@ def _resolve_recorder(monkeypatch, mapping):
         return AudioUpstreamTarget(path=f"/upstream/{stable}{native_path}", model=stable)
 
     monkeypatch.setattr(
-        "backend.engines.audio_cpp.proxy_routing.resolve_audio_upstream_target",
+        "backend.audio.routing.resolve_audio_upstream_target",
         fake_target,
     )
     return calls

@@ -384,10 +384,22 @@ Packaged voices and model-associated reference clips provide voice inputs. Refer
 | Management origin `/v1/audio/transcriptions`                     | Upload transport with WAV conversion when required. |
 | Management origin `/v1/audio/voices` and discovered audio routes | Voice and supported engine audio operations.        |
 | Management origin `/v1/tasks/run`                                | Same-origin generic task transport.                 |
+| Inference origin `/v1/audio/…`                                   | Native audio routes with output/live codec conversion. |
 | Inference origin `/audioapi/v1/tasks/run`                        | Generic task dispatch with upstream path rewriting. |
 | Inference origin `/upstream/{model}/…`                           | Concrete engine-specific API passthrough.           |
 
-Speech output conversion and transcription input conversion follow the engine contract and requested format. `ffmpeg` supplies applicable WAV/audio conversions. Engine-specific alignments and transcription-detail transports use a concrete model target and retain explicit parameter-preset restrictions.
+Speech and native audio responses are converted incrementally when the engine
+answers in a different codec (normally WAV) than the client requested. Opus,
+MP3, AAC, FLAC, WebM, Vorbis, and raw PCM are produced from the live engine
+stream; an engine that natively speaks the requested codec passes through
+untouched. Upload and live request bodies are decoded to WAV/PCM only when the
+engine does not declare the client's codec. `ffmpeg` supplies the conversions.
+
+The layer is engine-agnostic: it activates from a codec-capability mismatch, not
+from an engine id. See the [audio codec shim](audio-codec-shim.md) for the
+codec matrix, activation rules, streaming design, and limits. Engine-specific
+alignments and transcription-detail transports use a concrete model target and
+retain explicit parameter-preset restrictions.
 
 See [audio contract and discovery](audio-cpp-discovery.md) for the metadata and routing rules.
 
