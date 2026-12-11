@@ -13,11 +13,13 @@ import uuid
 from dataclasses import dataclass
 from http.cookies import SimpleCookie
 from http.cookiejar import CookieJar, DefaultCookiePolicy
-from typing import Any, Callable, Optional
+from typing import Any, AsyncIterator, Callable, Optional
 from urllib.parse import parse_qs, quote, unquote
 
 import httpx
 
+from backend.audio.shim import AudioShimError
+from backend.proxy.studio import audio_transport
 from backend.proxy.studio.accounting import Accounting, AdmissionError
 from backend.proxy.studio.compat import (
     find_model,
@@ -43,6 +45,19 @@ from backend.proxy.studio.transport import UpstreamTransport
 from backend.proxy.studio.tokenization import count_input, count_route_supported
 from backend.proxy.studio.filters import apply_request_filters
 from backend.proxy.studio.cors import cors_headers, cors_preflight
+from backend.proxy.studio.request_body import (
+    DEFAULT_MAX_BODY_BYTES,
+    BodyTooLarge,
+    RequestDisconnected,
+    read_body,
+    stream_body,
+)
+from backend.proxy.studio.responses import (
+    json_response as _json_response,
+    late_error as _late_error,
+    safe_upstream_headers as _safe_upstream_headers,
+    send_response_start as _send_response_start,
+)
 from backend.proxy.studio.registry import ProcessRegistry, RegistryError
 
 ModelResolver = Callable[[str], Optional["ResolvedModel"]]
@@ -68,24 +83,12 @@ _COMPAT_MODEL_PREFIX = "/v1/models/"
 # and it only ever grants GET/HEAD passthrough — never admin or inference.
 _UI_COOKIE = "studio_ui_grant"
 
-DEFAULT_MAX_BODY_BYTES = 256 * 1024 * 1024
-
 
 class NoUpstreamCookieStorage(DefaultCookiePolicy):
     """A reverse proxy forwards caller cookies; it is not a shared browser."""
 
     def set_ok(self, cookie, request):
         return False
-
-
-class BodyTooLarge(Exception):
-    def __init__(self, limit: int) -> None:
-        super().__init__(f"request body exceeds {limit} bytes")
-        self.limit = limit
-
-
-class RequestDisconnected(Exception):
-    """The downstream vanished before its request body was complete."""
 
 
 @dataclass
@@ -637,8 +640,9 @@ class StudioDataPlane:
                 extra_headers=[(b"retry-after", b"1")],
             )
             return
+        live_audio = audio_transport.is_live_audio_request(scope)
         try:
-            body = await _read_body(receive, self.max_body_bytes)
+            body = b"" if live_audio else await read_body(receive, self.max_body_bytes)
         except BodyTooLarge as exc:
             trace["error"] = "body_too_large"
             await _json_response(
@@ -717,12 +721,28 @@ class StudioDataPlane:
         if not upstream_passthrough:
             upstream_path = _strip_version_prefix(upstream_path)
             body = _prepare_body(body, resolved, requested)
+        live_request = None
+        if live_audio:
+            try:
+                live_request = audio_transport.prepare_live_request(
+                    scope, resolved.engine_id, stream_body(receive), trace
+                )
+            except AudioShimError as exc:
+                trace["error"] = "audio_codec_error"
+                await _json_response(
+                    send,
+                    exc.status_code,
+                    {"error": str(exc), "code": "audio_codec_error"},
+                    origin=origin,
+                )
+                return
         needs_count = False
         if (
             self.accounting
             and identity
             and not identity.get("internal")
             and not identity.get("anonymous")
+            and live_request is None
         ):
             admission_started = time.monotonic()
             try:
@@ -961,7 +981,16 @@ class StudioDataPlane:
             scope["studio.limit_headers"] = _quota_headers(trace)
             trace["dispatched"] = True
             status = (
-                await self._proxy(scope, send, generation, resolved, upstream_path, body, origin)
+                await self._proxy(
+                    scope,
+                    send,
+                    generation,
+                    resolved,
+                    upstream_path,
+                    body,
+                    origin,
+                    live_request=live_request,
+                )
             )[0]
             trace["status"] = status
         except AdmissionError as exc:
@@ -1228,7 +1257,7 @@ class StudioDataPlane:
             # Clearing the active profile (name=null) is a no-op; selecting one
             # is refused because the Studio proxy has no profile feature.
             try:
-                payload = _json_body(await _read_body(receive, 1_048_576))
+                payload = _json_body(await read_body(receive, 1_048_576))
             except BodyTooLarge as exc:
                 await _json_response(send, 413, {"error": str(exc)}, origin=origin)
                 return True
@@ -1349,7 +1378,7 @@ class StudioDataPlane:
             if method != "POST":
                 return False
             try:
-                payload = _json_body(await _read_body(receive, 1_048_576))
+                payload = _json_body(await read_body(receive, 1_048_576))
             except BodyTooLarge as exc:
                 await _json_response(send, 413, {"error": str(exc)}, origin=origin)
                 return True
@@ -1516,6 +1545,8 @@ class StudioDataPlane:
         upstream_path: str,
         body: bytes,
         origin: str,
+        *,
+        live_request: audio_transport.LiveAudioRequest | None = None,
     ) -> tuple[int, int, int, int]:
         connection_tokens = {
             token.strip().lower().encode("latin-1")
@@ -1560,13 +1591,22 @@ class StudioDataPlane:
             else:
                 del headers["cookie"]
         headers["X-Studio-Model"] = resolved.model_id
+        if live_request is not None and live_request.content_type:
+            headers = {
+                key: value for key, value in headers.items() if key.lower() != "content-type"
+            }
+            headers["content-type"] = live_request.content_type
         # Browser-supplied proxy credentials (?key=) stop at this boundary:
         # engines only ever see the business parameters of the request. The
         # raw pairs are kept verbatim so passthrough stays byte-faithful.
         query = _strip_credential_pairs(scope.get("query_string", b"").decode("latin-1"))
+        if live_request is not None and live_request.extra_query:
+            extra = "&".join(f"{key}={value}" for key, value in live_request.extra_query)
+            query = f"{query}&{extra}" if query else extra
         url = generation.upstream + upstream_path + (("?" + query) if query else "")
+        content = live_request.stream if live_request is not None else body
         request = self.client.build_request(
-            scope.get("method", "GET"), url, headers=headers, content=body
+            scope.get("method", "GET"), url, headers=headers, content=content
         )
         trace = scope.get("studio.trace", {})
         try:
@@ -1583,6 +1623,39 @@ class StudioDataPlane:
             trace["error"] = "upstream_connection_error"
             await _json_response(send, 502, {"error": str(exc)}, origin=origin)
             return 502, 0, 0, 0
+        if live_request is not None and live_request.plan.transcodes:
+            trace["audio_request_transcode"] = 1
+            trace["audio_request_codec"] = live_request.plan.source_codec
+        try:
+            audio_response = audio_transport.response_plan(
+                scope, resolved.engine_id, upstream_path, body, upstream
+            )
+        except AudioShimError as exc:
+            await upstream.aclose()
+            trace["error"] = "audio_codec_error"
+            await _json_response(
+                send,
+                exc.status_code,
+                {"error": str(exc), "code": "audio_codec_error"},
+                origin=origin,
+            )
+            return exc.status_code, 0, 0, 0
+        if audio_response is not None:
+            try:
+                status, output_bytes = await audio_transport.stream_response(
+                    send, upstream, audio_response, origin=origin, trace=trace
+                )
+            except AudioShimError as exc:
+                await upstream.aclose()
+                trace["error"] = "audio_transcode_error"
+                await _json_response(
+                    send,
+                    exc.status_code,
+                    {"error": str(exc), "code": "audio_transcode_error"},
+                    origin=origin,
+                )
+                return exc.status_code, 0, 0, 0
+            return status, output_bytes, 0, 0
         response_started = False
         try:
             output_bytes = 0
@@ -1807,45 +1880,6 @@ def _usage_tokens(body: bytes) -> tuple[int, int]:
     return prompt, completion
 
 
-def _safe_upstream_headers(upstream: httpx.Response, *, drop: tuple[str, ...] = ()) -> list:
-    # Strip hop-by-hop headers and the upstream's own CORS headers. The daemon
-    # is the only CORS authority (Studio proxy issue #85: duplicated
-    # Access-Control-Allow-Origin values break strict clients).
-    connection_tokens = {
-        token.strip().lower()
-        for token in upstream.headers.get("connection", "").split(",")
-        if token.strip()
-    }
-    skip = {
-        "content-length",
-        "transfer-encoding",
-        "connection",
-        "keep-alive",
-        "proxy-connection",
-        "te",
-        "trailer",
-        "upgrade",
-        *connection_tokens,
-    }
-    skip.update(drop)
-    return [
-        (key, value)
-        for key, value in upstream.headers.multi_items()
-        if key.lower() not in skip and not key.lower().startswith("access-control-")
-    ]
-
-
-async def _send_response_start(send: Callable, status: int, headers: list, origin: str) -> None:
-    await send(
-        {
-            "type": "http.response.start",
-            "status": status,
-            "headers": [(key.encode("latin-1"), value.encode("latin-1")) for key, value in headers]
-            + cors_headers(origin),
-        }
-    )
-
-
 def _requested_model(scope: dict[str, Any], body: bytes) -> str:
     for key, value in scope.get("headers", []):
         if key.lower() in (b"x-studio-model", b"x-llama-swap-model"):
@@ -1854,7 +1888,7 @@ def _requested_model(scope: dict[str, Any], body: bytes) -> str:
         if key.lower() == "model" and values:
             return values[0].strip()
     payload = _json_body(body)
-    return str(payload.get("model") or "").strip()
+    return str(payload.get("model") or "").strip() or audio_transport.multipart_model(scope, body)
 
 
 def _requested_stream(body: bytes) -> bool | None:
@@ -1990,28 +2024,6 @@ async def _landing_page(send: Callable, *, origin: str = "") -> None:
     await send({"type": "http.response.body", "body": body})
 
 
-async def _read_body(receive: Callable, limit: int = DEFAULT_MAX_BODY_BYTES) -> bytes:
-    """Buffer a request body, refusing anything over ``limit`` (Studio proxy 413).
-
-    The cap is enforced while reading, so a hostile Content-Length (or none
-    at all) cannot make this coroutine accumulate without bound.
-    """
-    chunks: list[bytes] = []
-    total = 0
-    while True:
-        message = await receive()
-        if message["type"] == "http.disconnect":
-            raise RequestDisconnected()
-        chunk = message.get("body", b"")
-        total += len(chunk)
-        if total > limit:
-            raise BodyTooLarge(limit)
-        chunks.append(chunk)
-        if not message.get("more_body", False):
-            break
-    return b"".join(chunks)
-
-
 def _query_key(scope: dict[str, Any]) -> str:
     for key, values in parse_qs(scope.get("query_string", b"").decode("latin-1")).items():
         if key.lower() in ("key", "api_key") and values:
@@ -2084,35 +2096,3 @@ def _json_body(body: bytes) -> dict:
     except (ValueError, UnicodeDecodeError):
         return {}
     return payload if isinstance(payload, dict) else {}
-
-
-async def _json_response(
-    send: Callable,
-    status: int,
-    payload: Any,
-    *,
-    origin: str = "",
-    extra_headers: Optional[list] = None,
-) -> None:
-    body = json.dumps(payload, separators=(",", ":")).encode()
-    await send(
-        {
-            "type": "http.response.start",
-            "status": status,
-            "headers": [
-                (b"content-type", b"application/json"),
-                (b"content-length", str(len(body)).encode()),
-                *(extra_headers or []),
-                *cors_headers(origin),
-            ],
-        }
-    )
-    await send({"type": "http.response.body", "body": body})
-
-
-async def _late_error(send: Callable, status: int, detail: str, started: bool = True) -> None:
-    # Never attempt a second response-start after streaming headers were sent.
-    if started:
-        await send({"type": "http.response.body", "body": b"", "more_body": False})
-    else:
-        await _json_response(send, status, {"error": detail})

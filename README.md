@@ -302,8 +302,8 @@ The management origin exposes supported audio transports:
 curl http://localhost:8080/v1/audio/speech \
   -H "Authorization: Bearer $STUDIO_INFERENCE_KEY" \
   -H 'Content-Type: application/json' \
-  -d '{"model":"AUDIO_MODEL_ID","input":"Hello from Studio","voice":"default"}' \
-  --output speech.wav
+  -d '{"model":"AUDIO_MODEL_ID","input":"Hello from Studio","voice":"default","response_format":"opus"}' \
+  --output speech.opus
 
 curl http://localhost:8080/v1/audio/transcriptions \
   -H "Authorization: Bearer $STUDIO_INFERENCE_KEY" \
@@ -311,9 +311,13 @@ curl http://localhost:8080/v1/audio/transcriptions \
   -F file=@sample.ogg
 ```
 
-The selected engine/model determines voices, accepted formats, and supported routes.
-Applicable upload/output conversions follow the audio contract. See
-[audio endpoints](docs/features.md#audio-endpoints) and the
+Audio transport is engine-agnostic. WAV/PCM pass through an engine that speaks
+them; Opus, MP3, AAC, FLAC, WebM, and Vorbis are converted on the fly when the
+engine does not declare them, and compressed speech output is streamed as it is
+generated. The same response and live-stream policy applies to the native
+inference origin (`:2000/v1/audio/...`). See the
+[audio codec shim](docs/audio-codec-shim.md),
+[audio endpoints](docs/features.md#audio-endpoints), and the
 [API reference](docs/api-reference.md).
 
 ## Persistent data
@@ -414,6 +418,7 @@ ownership, recovery boundaries, and environment-dependent checks.
 | [Runtime architecture](docs/launch-manifests-plan.md)            | Desired/published/running revisions, command compilation, batch application, and reconciliation.                 |
 | [Runtime behavior cases](docs/launch-manifests-use-cases.md)     | Concrete save/apply, routing, cancellation, and recovery behavior.                                               |
 | [Audio contract and discovery](docs/audio-cpp-discovery.md)      | Engine/model metadata, task routing, typed options, voices, and audio transport.                                 |
+| [Audio codec shim](docs/audio-codec-shim.md)                     | Engine-agnostic codec negotiation, live Opus/MP3/AAC/FLAC/WebM transcoding, streaming, and limits.               |
 | [Engineering reference](docs/current-engineering-status.md)      | Persistence, authorization boundaries, operations, source modules, and quality checks.                           |
 | [Documentation index](docs/README.md)                            | Navigation across all reference documentation.                                                                   |
 

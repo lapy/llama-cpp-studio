@@ -1,26 +1,24 @@
-"""Audio API transport; adapt only formats the engine cannot currently decode.
+"""Generic audio API transport; adapt only formats the engine cannot decode.
 
-The native audio.cpp contract owns request validation and response schemas.
-The core server accepts WAV uploads and returns WAV for offline speech. Studio
-converts other uploads to WAV at the source sample rate, and converts speech
-only when the engine still returns WAV for a compressed response_format.
-SSE and native audio responses stream.
+Studio's audio transport is engine-agnostic: an audio-capable engine owns its
+request validation and response schemas, while this layer forwards native paths
+and lets the audio codec shim fill codec gaps. WAV uploads and live PCM pass
+through; compressed uploads are decoded only when the engine does not declare
+the codec; speech output is transcoded incrementally to Opus/MP3/AAC/FLAC/WebM
+when the engine still answers with WAV. SSE and native audio responses stream.
 
-Live ingest is routed but not usable yet: ``/v1/audio/speech/live`` and
-``/v1/audio/transcriptions/live`` reach the catch-all below, yet the
-inference-origin dataplane reads the whole request body before forwarding
-(``backend/proxy/studio/dataplane.py``: ``StudioDataPlane._handle`` ->
-``_read_body`` at L641, then ``StudioDataPlane._proxy`` ->
-``build_request(..., content=body)`` at L1569), while the engine's live
-handlers require a chunked body. Fixing that belongs in the dataplane; the v1
-descriptor has no separate Studio surface for the live transport variants.
+Live ingest uses the same catch-all: ``/v1/audio/speech/live`` and
+``/v1/audio/transcriptions/live`` forward the client body incrementally. The
+inference-origin dataplane applies the same streaming policy; this module never
+buffers a live body.
 """
 
 from __future__ import annotations
 
+import asyncio
 import json
 from functools import partial
-from typing import AsyncIterator, Iterable
+from typing import Any, AsyncIterator, Iterable, Mapping
 from urllib.parse import parse_qsl, urlencode
 
 import anyio
@@ -34,18 +32,20 @@ from starlette.responses import StreamingResponse
 from backend.audio.format_convert import (
     AudioConvertError,
     MAX_AUDIO_UPLOAD_BYTES,
-    SPEECH_PASSTHROUGH_FORMATS,
     audio_limit_detail,
-    encode_wav_speech_format,
-    ensure_wav_bytes_http,
-    is_wav_content,
-    normalize_speech_response_format,
+)
+from backend.audio.routing import NATIVE_AUDIO_BASE, TASKS_RUN_ALIAS
+from backend.audio.shim import (
+    AudioShimError,
+    AudioTranscodePlan,
+    ffmpeg_available,
+    plan_output,
+    prepare_upload,
+    requested_output_codec,
+    transcode_headers,
+    transcode_response,
 )
 from backend.proxy.client import get_proxy_port
-from backend.engines.audio_cpp.integration.constants import (
-    NATIVE_AUDIO_BASE,
-    TASKS_RUN_ALIAS,
-)
 from backend.logging_config import get_logger
 
 logger = get_logger(__name__)
@@ -80,6 +80,12 @@ SSE_RESPONSE_HEADERS = {
     "x-accel-buffering": "no",
 }
 _conversion_limiter = anyio.CapacityLimiter(2)
+# Each live transcode owns an ffmpeg process. Bound them independently of the
+# CPU-heavy upload converter so a burst of speech requests cannot spawn an
+# unbounded encoder population on the API host. A plain semaphore is used
+# because the body generator can be iterated by a different task than the
+# request handler (anyio's task-bound CapacityLimiter forbids that).
+_transcode_limiter = asyncio.Semaphore(4)
 _get_proxy_port = get_proxy_port
 
 
@@ -145,8 +151,12 @@ async def _close_upstream(client: httpx.AsyncClient, upstream: httpx.Response) -
     with anyio.CancelScope(shield=True):
         try:
             await upstream.aclose()
-        finally:
+        except Exception:
+            pass
+        try:
             await client.aclose()
+        except Exception:
+            pass
 
 
 async def _open_upstream(
@@ -224,7 +234,7 @@ async def _passthrough(
 
 
 async def _resolve_target(model: str, native_path: str):
-    from backend.engines.audio_cpp.proxy_routing import resolve_audio_upstream_target
+    from backend.audio.routing import resolve_audio_upstream_target
 
     return await anyio.to_thread.run_sync(
         partial(resolve_audio_upstream_target, model, native_path)
@@ -288,12 +298,21 @@ async def _forward_audio_multipart(
     try:
         upstream_path = native_path
         native_model = None
+        engine_id = ""
+        models = form.getlist("model")
         if generic_route:
-            models = form.getlist("model")
             if len(models) != 1 or not isinstance(models[0], str):
                 raise HTTPException(400, "Exactly one model field is required")
             target = await _resolve_target(models[0], native_path)
             upstream_path, native_model = target.path, target.model
+            engine_id = target.engine_id
+        elif models and isinstance(models[0], str):
+            # The upload route keeps its native path, but the model still names
+            # the engine whose declared codecs decide passthrough vs. decode.
+            try:
+                engine_id = (await _resolve_target(models[0], native_path)).engine_id
+            except HTTPException:
+                engine_id = ""
         # All parts use httpx's files sequence, including filename=None text
         # parts. This preserves duplicate names and order without a sync body.
         parts = []
@@ -302,16 +321,17 @@ async def _forward_audio_multipart(
             if isinstance(value, UploadFile):
                 raw = await value.read(MAX_AUDIO_UPLOAD_BYTES + 1)
                 if key == "file":
-                    raw, name = await anyio.to_thread.run_sync(
+                    prepared = await anyio.to_thread.run_sync(
                         partial(
-                            ensure_wav_bytes_http,
+                            prepare_upload,
                             raw,
+                            engine_id=engine_id,
                             filename=value.filename,
                             content_type=value.content_type,
                         ),
                         limiter=_conversion_limiter,
                     )
-                    part = (name, raw, "audio/wav")
+                    part = (prepared.filename, prepared.content, prepared.content_type)
                 else:
                     part = (value.filename or "upload", raw, value.content_type)
                 total += len(raw)
@@ -328,6 +348,8 @@ async def _forward_audio_multipart(
             headers=_filter_headers(request.headers.items(), multipart=True),
             files=parts,
         )
+    except (AudioShimError, AudioConvertError) as exc:
+        raise HTTPException(exc.status_code, str(exc)) from exc
     finally:
         await form.close()
     return _stream_response(client, upstream)
@@ -379,16 +401,79 @@ async def proxy_alignments(request: Request):
     return await _audio_upload(request, _native_audio_path("alignments"), generic_route=True)
 
 
-def _speech_format_from_body(body: bytes) -> str:
+def _speech_payload(body: bytes) -> dict:
     try:
         payload = json.loads(body)
     except (UnicodeDecodeError, ValueError, TypeError):
-        return ""
-    return (
-        normalize_speech_response_format(payload.get("response_format"))
-        if isinstance(payload, dict)
-        else ""
-    )
+        return {}
+    return payload if isinstance(payload, dict) else {}
+
+
+def _audio_tuning(payload: Mapping[str, Any], request: Request) -> dict[str, Any]:
+    """Optional encoder tuning for speech transcoding."""
+    tuning: dict[str, Any] = {}
+    for key in ("bitrate", "sample_rate", "channels", "application"):
+        value = payload.get(key) if isinstance(payload, Mapping) else None
+        if value in (None, ""):
+            value = request.query_params.get(key)
+        if value not in (None, ""):
+            tuning[key] = value
+    return tuning
+
+
+async def _start_streamed_transcode(
+    upstream: httpx.Response,
+    client: httpx.AsyncClient,
+    plan: AudioTranscodePlan,
+    tuning: Mapping[str, Any],
+) -> tuple[AsyncIterator[bytes] | None, AudioShimError | None]:
+    """Start transcoding and wait for the first encoded chunk.
+
+    Waiting for the first chunk before sending response headers keeps the
+    historical error semantics (a bad WAV returns JSON with 4xx/5xx instead of
+    an empty 200 stream) while still streaming every following packet as soon
+    as ffmpeg writes it.
+    """
+
+    async def chunks() -> AsyncIterator[bytes]:
+        try:
+            async with _transcode_limiter:
+                async for chunk in transcode_response(upstream, plan, **tuning):
+                    yield chunk
+        finally:
+            await _close_upstream(client, upstream)
+
+    iterator = chunks()
+    try:
+        first = await asyncio.wait_for(iterator.__anext__(), 30.0)
+    except StopAsyncIteration:
+        await iterator.aclose()
+        return None, AudioShimError("Audio conversion produced no output", status_code=502)
+    except asyncio.TimeoutError:
+        await iterator.aclose()
+        return None, AudioShimError("Audio conversion timed out", status_code=504)
+    except AudioShimError as exc:
+        await iterator.aclose()
+        return None, exc
+    except ValueError as exc:
+        await iterator.aclose()
+        return None, AudioShimError(str(exc), status_code=400)
+    except httpx.RequestError as exc:
+        await iterator.aclose()
+        return None, AudioShimError(
+            f"Audio upstream response was interrupted: {exc}", status_code=502
+        )
+
+    async def body() -> AsyncIterator[bytes]:
+        try:
+            if first:
+                yield first
+            async for chunk in iterator:
+                yield chunk
+        finally:
+            await iterator.aclose()
+
+    return body(), None
 
 
 def _openai_speech_error(status_code: int, message: str) -> Response:
@@ -402,7 +487,15 @@ def _openai_speech_error(status_code: int, message: str) -> Response:
 @router.post("/speech")
 async def proxy_speech(request: Request):
     body = await _read_body(request)
-    response_format = _speech_format_from_body(body)
+    payload = _speech_payload(body)
+    try:
+        response_format = requested_output_codec(
+            body=payload,
+            query=request.query_params,
+            accept=request.headers.get("accept"),
+        )
+    except AudioShimError as exc:
+        return _openai_speech_error(exc.status_code, str(exc))
     client, upstream = await _open_upstream(
         request,
         _native_audio_path("speech"),
@@ -410,41 +503,38 @@ async def proxy_speech(request: Request):
         content=body,
     )
     media_type = upstream.headers.get("content-type", "").split(";", 1)[0].strip().lower()
-    if (
-        upstream.status_code >= 400
-        or response_format in SPEECH_PASSTHROUGH_FORMATS
-        or media_type not in {"audio/wav", "audio/wave", "audio/x-wav"}
-    ):
-        return _stream_response(client, upstream)
-    # The engine still returns WAV when it ignores a compressed response_format.
-    # A response whose content type is already the requested format is streamed
-    # above and does not pass through this conversion.
     try:
-        payload = bytearray()
-        async for chunk in upstream.aiter_bytes():
-            if len(payload) + len(chunk) > MAX_AUDIO_UPLOAD_BYTES:
-                raise AudioConvertError(
-                    audio_limit_detail("Speech conversion input"), status_code=413
-                )
-            payload.extend(chunk)
-        encoded = bytes(payload)
-        if is_wav_content(encoded):
-            encoded, media_type = await anyio.to_thread.run_sync(
-                partial(encode_wav_speech_format, encoded, response_format),
-                limiter=_conversion_limiter,
-            )
-    except AudioConvertError as exc:
-        return _openai_speech_error(exc.status_code, str(exc))
-    except httpx.RequestError as exc:
-        return _openai_speech_error(502, "Audio upstream response was interrupted")
-    finally:
+        plan = plan_output(
+            engine_id=None,
+            requested=response_format,
+            upstream_content_type=media_type,
+            status_code=upstream.status_code,
+        )
+    except AudioShimError as exc:
         await _close_upstream(client, upstream)
-    headers = _filter_headers(upstream.headers.items())
-    for key in list(headers):
-        if key.lower() in {"content-type", "content-encoding", "etag", "content-md5", "digest"}:
-            del headers[key]
-    return Response(
-        encoded, status_code=upstream.status_code, headers=headers, media_type=media_type
+        return _openai_speech_error(exc.status_code, str(exc))
+    if not plan.transcodes:
+        return _stream_response(client, upstream)
+    if not ffmpeg_available():
+        await _close_upstream(client, upstream)
+        return _openai_speech_error(
+            503, "ffmpeg is not installed; compressed audio conversion is unavailable"
+        )
+    try:
+        tuning = _audio_tuning(payload, request)
+        body_iterator, error = await _start_streamed_transcode(upstream, client, plan, tuning)
+    except ValueError as exc:
+        await _close_upstream(client, upstream)
+        return _openai_speech_error(400, str(exc))
+    if error is not None:
+        return _openai_speech_error(error.status_code, str(error))
+    logger.debug("streaming speech transcode %s -> %s", plan.source_codec, plan.target_codec)
+    headers = dict(transcode_headers(upstream.headers.items(), plan))
+    return StreamingResponse(
+        body_iterator,
+        status_code=upstream.status_code,
+        headers=headers,
+        background=BackgroundTask(_close_upstream, client, upstream),
     )
 
 
