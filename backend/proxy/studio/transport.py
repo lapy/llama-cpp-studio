@@ -109,10 +109,17 @@ class UpstreamTransport(httpx.AsyncBaseTransport):
             timeout = aiohttp.ClientTimeout(
                 total=None, sock_connect=timeouts.get("connect"), sock_read=timeouts.get("read")
             )
+            headers = CIMultiDict(request.headers.multi_items())
+            if data is not None and not isinstance(data, (bytes, bytearray, memoryview, str)):
+                # httpx marks streamed request bodies with Transfer-Encoding:
+                # chunked. aiohttp derives chunking from the async body and
+                # rejects the duplicate framing header. Let aiohttp own it.
+                headers.popall("Transfer-Encoding", None)
+                headers.popall("Content-Length", None)
             response = await self._session().request(
                 request.method,
                 URL(str(request.url), encoded=True),
-                headers=CIMultiDict(request.headers.multi_items()),
+                headers=headers,
                 data=data,
                 timeout=timeout,
                 allow_redirects=False,

@@ -126,8 +126,10 @@ Streaming follows the same document. `POST /v1/tasks/stream` is emitted with its
 `request_envelope_fields`, `sse_events` (`TaskStreamEvent`, `TaskStreamDone`,
 `StreamError`) and `response_schema`; the frontend posts
 `{model, request, stream_format:"sse"}` and consumes `task.stream.event`,
-`task.stream.done` and `error` frames. Event audio is WAV, so speech uses the
-non-streaming `tasks_run` result until live WAV→PCM playback is migrated.
+`task.stream.done` and `error` frames. Event audio is WAV, so task playback uses
+the non-streaming result. Compressed speech output is handled separately by the
+engine-agnostic [audio codec shim](audio-codec-shim.md), which streams
+Opus/MP3/AAC/FLAC/WebM transcodes of the engine's WAV response on both origins.
 
 Every documented `/v1` operation is `served: true` / `upstream_only: false`: the native
 proxy forwards any safe `/v1/...` path by prefix, and `is_native_api_path` never consults
