@@ -6,7 +6,7 @@
   "backend/engines/llama_cpp/build_service.py": 2136,
   "backend/engines/scan/help_parsers.py": 2463,
   "backend/models/hub.py": 2468,
-  "backend/proxy/studio/dataplane.py": 2118,
+  "backend/proxy/studio/dataplane.py": 2098,
   "backend/proxy/studio/manager.py": 447,
   "backend/routes/models.py": 2765,
   "frontend/src/components/audio/AudioModelConfig.vue": 1088,
