@@ -10,10 +10,11 @@ from __future__ import annotations
 
 from typing import AsyncIterable, AsyncIterator, Iterable, Mapping, Optional
 
-from backend.audio.shim.codecs import media_type_for
+from backend.audio.shim.codecs import finalize_wav_bytes, media_type_for
 from backend.audio.shim.errors import AudioShimError
 from backend.audio.shim.ffmpeg import transcode_stream
 from backend.audio.shim.negotiation import AudioTranscodePlan
+from backend.audio.shim.sse import sse_audio_pcm
 
 MAX_AUDIO_STREAM_BYTES = 512 * 1024 * 1024
 
@@ -86,16 +87,31 @@ async def transcode_response(
     if not plan.transcodes or not plan.target_codec:
         raise AudioShimError("Audio transcode plan has no target codec", status_code=400)
     source = upstream.aiter_bytes()
-    async for chunk in transcode_stream(
+    input_codec = plan.source_codec
+    if plan.sse:
+        source = sse_audio_pcm(source)
+        input_codec = "pcm"
+    chunks = transcode_stream(
         source,
         output_codec=plan.target_codec,
-        input_codec=plan.source_codec,
+        input_codec=input_codec,
+        input_sample_rate=plan.input_sample_rate,
+        input_channels=plan.input_channels,
         bitrate=bitrate,
         sample_rate=sample_rate,
         channels=channels,
         application=application,
         max_output_bytes=max_output_bytes,
-    ):
+    )
+    if plan.target_codec == "wav":
+        # WAV needs real RIFF/data sizes; buffering also lets us replace
+        # ffmpeg's pipe-style 0xFFFFFFFF fields before clients see them.
+        output = bytearray()
+        async for chunk in chunks:
+            output.extend(chunk)
+        yield finalize_wav_bytes(bytes(output))
+        return
+    async for chunk in chunks:
         yield chunk
 
 

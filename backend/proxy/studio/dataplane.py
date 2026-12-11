@@ -721,6 +721,7 @@ class StudioDataPlane:
         if not upstream_passthrough:
             upstream_path = _strip_version_prefix(upstream_path)
             body = _prepare_body(body, resolved, requested)
+        body = audio_transport.prepare_speech_request(scope, resolved.engine_id, body)
         live_request = None
         if live_audio:
             try:
@@ -1574,8 +1575,7 @@ class StudioDataPlane:
         headers = {
             key.decode("latin-1"): value.decode("latin-1")
             for key, value in scope.get("headers", [])
-            # Studio's credentials are consumed here; hop-by-hop fields only
-            # describe the downstream connection.
+            # Studio credentials are consumed here; hop-by-hop fields describe downstream.
             if key.lower() not in excluded_headers
         }
         # Keep the proxy's UI-grant cookie out of the engine; the page's own

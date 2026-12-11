@@ -89,6 +89,32 @@ audio. Both the management origin (`/v1/audio/...`) and the native inference
 origin (`:2000/v1/audio/...`) apply the same policy, so a direct inference
 client and the Studio UI get the same behavior.
 
+### Streaming speech SSE
+
+Some streaming TTS models answer `/v1/audio/speech` with
+`text/event-stream`, not an audio body. Each `speech.audio.delta` event carries
+base64 **raw PCM16 little-endian** samples; a client that expects WAV/Opus and
+plays that body hears JSON/base64 noise.
+
+For speech requests the shim therefore asks the engine for `response_format=pcm`
+when the client requested WAV, Opus, MP3, or another encoded form (unless the
+engine declares native support for it). It then:
+
+1. unwraps `speech.audio.delta` events into a PCM byte stream;
+2. ignores unrelated events, stops at `[DONE]`, and turns an `error` event into
+   a transport error;
+3. encodes the PCM to the client's target codec as it arrives.
+
+The engine-side PCM layout defaults to **24 kHz mono PCM16** (the Qwen3-TTS,
+PocketTTS, and Higgs Audio native layout). A deployment using another layout can
+supply `sample_rate` and `channels` in the request body or query string. Raw
+PCM and SSE responses use those values when transcoding; WAV responses take
+their layout from the RIFF header.
+
+A WAV target is buffered long enough to replace ffmpeg's pipe-style
+`0xFFFFFFFF` RIFF/data sizes with real values, so the resulting file is
+seek-correct. Opus/MP3/AAC/FLAC/WebM targets remain streamed.
+
 Task SSE audio (`task.stream.event.audio`) is still a base64 WAV artifact, not a
 raw delta stream; this layer does not rewrite event payloads.
 

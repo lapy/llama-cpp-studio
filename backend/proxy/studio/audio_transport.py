@@ -21,17 +21,19 @@ from __future__ import annotations
 import asyncio
 import json
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any, AsyncIterator, Mapping, Optional
 from urllib.parse import parse_qs
 
 from backend.audio.routing import is_audio_api_path, multipart_field_value
 from backend.audio.shim import (
+    ACTION_ENCODE,
     AudioShimError,
     AudioTranscodePlan,
     codec_for_content_type,
     decode_live_input,
     ffmpeg_available,
+    media_type_for,
     pcm_layout_from_query,
     plan_input,
     plan_output,
@@ -43,6 +45,11 @@ from backend.audio.shim import (
 from backend.proxy.studio.cors import cors_headers
 
 AUDIO_FIRST_CHUNK_TIMEOUT = 30.0
+# Streaming speech engines emit raw PCM16; 24 kHz mono is the common modern
+# TTS layout (Qwen3-TTS, PocketTTS, Higgs Audio). A query/body sample_rate or
+# channels override wins when a deployment uses another native layout.
+DEFAULT_SPEECH_PCM_RATE = 24_000
+DEFAULT_SPEECH_PCM_CHANNELS = 1
 # One ffmpeg process per transformed stream. Bound them so a burst of audio
 # requests cannot exhaust host CPU/memory; excess requests wait for a slot.
 _TRANSCODE_SLOTS = asyncio.Semaphore(8)
@@ -164,6 +171,80 @@ def prepare_live_request(
     )
 
 
+def _logical_path(scope: Mapping[str, Any]) -> str:
+    path = str(scope.get("path", ""))
+    if path.startswith("/audioapi/"):
+        path = path[len("/audioapi") :]
+    return path.rstrip("/")
+
+
+def _layout_value(value: Any, default: int) -> int:
+    try:
+        parsed = int(value)
+    except (TypeError, ValueError):
+        return default
+    return parsed if 0 < parsed <= 384_000 else default
+
+
+def _speech_layout(scope: Mapping[str, Any], payload: Mapping[str, Any]) -> tuple[int, int]:
+    query = parse_qs(scope.get("query_string", b"").decode("latin-1"))
+    rate = (
+        payload.get("sample_rate")
+        or (query.get("sample_rate") or [""])[0]
+        or DEFAULT_SPEECH_PCM_RATE
+    )
+    channels = (
+        payload.get("channels") or (query.get("channels") or [""])[0] or DEFAULT_SPEECH_PCM_CHANNELS
+    )
+    return (
+        _layout_value(rate, DEFAULT_SPEECH_PCM_RATE),
+        _layout_value(channels, DEFAULT_SPEECH_PCM_CHANNELS),
+    )
+
+
+def prepare_speech_request(
+    scope: Mapping[str, Any],
+    engine_id: str,
+    body: bytes,
+) -> bytes:
+    """Ask a streaming speech engine for PCM before the shim encodes output.
+
+    Streaming TTS models commonly reject ``response_format=wav``/``opus`` and
+    expose only SSE PCM16 deltas. Requesting PCM is the portable engine-side
+    form: an offline engine that falls through to WAV still works, while a
+    streaming engine returns the deltas the shim unwraps. The client's target
+    codec and the PCM layout are kept on the request scope for the response
+    planner.
+    """
+    if not _is_speech_path(_logical_path(scope)):
+        return body
+    payload = _json_payload(body)
+    if not payload:
+        return body
+    headers = _headers(scope)
+    requested = requested_output_codec(
+        body=payload,
+        query=scope.get("query_string", b"").decode("latin-1"),
+        accept=headers.get("accept"),
+    )
+    scope["studio.audio_requested_codec"] = requested
+    rate, channels = _speech_layout(scope, payload)
+    scope["studio.audio_pcm_rate"] = rate
+    scope["studio.audio_pcm_channels"] = channels
+    if requested in ("json", "b64_json", "pcm"):
+        return body
+    if requested and requested in support_for_engine(engine_id).output:
+        return body
+    if payload.get("response_format") == "pcm":
+        return body
+    payload["response_format"] = "pcm"
+    return json.dumps(payload, separators=(",", ":")).encode()
+
+
+def _is_speech_path(path: str) -> bool:
+    return str(path or "").rstrip("/").endswith("/v1/audio/speech")
+
+
 def _json_payload(body: bytes) -> dict[str, Any]:
     if not body:
         return {}
@@ -188,23 +269,50 @@ def response_plan(
         return None
     content_type = upstream.headers.get("content-type", "")
     media = content_type.split(";", 1)[0].strip().lower()
-    if not media or media == "text/event-stream" or "json" in media:
-        return None
     headers = _headers(scope)
-    try:
+    if "studio.audio_requested_codec" in scope:
+        requested = scope.get("studio.audio_requested_codec")
+    else:
         requested = requested_output_codec(
             body=_json_payload(body),
             query=scope.get("query_string", b"").decode("latin-1"),
             accept=headers.get("accept"),
         )
-    except AudioShimError:
-        raise
+    rate = int(scope.get("studio.audio_pcm_rate") or DEFAULT_SPEECH_PCM_RATE)
+    channels = int(scope.get("studio.audio_pcm_channels") or DEFAULT_SPEECH_PCM_CHANNELS)
+    if requested is None and media == "audio/pcm" and _is_speech_path(upstream_path):
+        # Studio's speech default is WAV; a streaming engine that answered in
+        # raw PCM must still become a playable WAV unless the client asked PCM.
+        requested = "wav"
+    if media == "text/event-stream":
+        if not _is_speech_path(upstream_path) or requested in ("json", "b64_json"):
+            return None
+        target = requested or "wav"
+        return AudioTranscodePlan(
+            action=ACTION_ENCODE,
+            source_codec="pcm",
+            target_codec=target,
+            media_type=media_type_for(target),
+            reason="streaming speech SSE carries raw PCM",
+            engine=support_for_engine(engine_id).engine,
+            sse=True,
+            input_sample_rate=rate,
+            input_channels=channels,
+        )
+    if not media or "json" in media:
+        return None
     plan = plan_output(
         engine_id=engine_id,
         requested=requested,
         upstream_content_type=content_type,
         status_code=int(getattr(upstream, "status_code", 200)),
     )
+    if plan.transcodes and plan.source_codec == "pcm":
+        plan = replace(
+            plan,
+            input_sample_rate=rate,
+            input_channels=channels,
+        )
     return plan if plan.transcodes else None
 
 

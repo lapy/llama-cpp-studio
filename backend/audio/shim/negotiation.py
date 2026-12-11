@@ -43,6 +43,11 @@ class AudioTranscodePlan:
     media_type: str = ""
     reason: str = ""
     engine: str = ""
+    # True when the engine response is SSE speech events carrying base64 PCM
+    # rather than a self-describing audio body.
+    sse: bool = False
+    input_sample_rate: Optional[int] = None
+    input_channels: Optional[int] = None
 
     @property
     def transcodes(self) -> bool:
