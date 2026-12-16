@@ -99,7 +99,7 @@ The npm backend scripts invoke `python`, so activate the environment first. Use
 | SGLang V100       | `sglang_v100`   | safetensors snapshots                                    | Dedicated source/build workflow and managed Python/CUDA. |
 | SGLang SXM2       | `sglang_sxm2`   | safetensors snapshots                                    | Dedicated source/build workflow and managed Python/CUDA. |
 | ReVolta           | `revolta`       | safetensors snapshots                                    | Managed Python environment; V100/SM70 release wheel.     |
-| audio.cpp         | `audio_cpp`     | Prepared audio packages and discovered audio GGUF models | Source/CMake build; validated through 0.9.5.             |
+| audio.cpp         | `audio_cpp`     | Prepared audio packages and discovered audio GGUF models | Source/CMake build; validated through 0.9.8.             |
 
 Available tasks and hardware support depend on the installed engine and selected model.
 Studio derives controls from the engine registry, scanned executable help, and structured
@@ -110,10 +110,11 @@ JIT host compiler to an installed GCC version that nvcc supports (for example `g
 for CUDA 12.8/12.9). CUDA 13 keeps the distro compiler, and explicit engine profile pins
 still take precedence.
 
-audio.cpp is validated through `0.9.5`. Newer releases remain installable and run
-unblocked, but Studio reports them as unsupported and does not claim their
-loader/inspect surface works; their Linux prebuilts may require a newer glibc
-than the host provides. See [audio.cpp engine compatibility](docs/audio-cpp-compatibility.md) for the matrix
+audio.cpp is validated through `0.9.8`, the first OpenAPI-capable release. Newer
+releases remain installable and run unblocked, but Studio reports them as
+unsupported and does not claim their loader/inspect surface works; their Linux
+prebuilts may require a newer glibc than the host provides. See
+[audio.cpp engine compatibility](docs/audio-cpp-compatibility.md) for the matrix
 and the source-build path.
 
 ## Configuration and serving model

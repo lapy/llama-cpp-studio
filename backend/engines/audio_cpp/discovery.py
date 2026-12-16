@@ -5,7 +5,9 @@ declaration itself (``model_manager_v2 list --json``, bundled/builtin
 descriptors), the engine's ``model_specs`` contracts, and the version scan's
 ``--list-loaders --json`` capabilities. A package without a declared family
 stays unclassified — no fuzzy name or layout scoring exists anywhere in
-Studio (audio.cpp#852 supersedes those heuristics).
+Studio. audio.cpp#852 was closed by the server-owned contract (#1486 OpenAPI
+plus #1722 ``GET /v1/models`` discovery flags); see
+``docs/audio-cpp-discovery.md``.
 
 Request routing knowledge lives in the version's v1 OpenAPI-derived contract
 (:mod:`backend.engines.audio_cpp.integration`); this module never encodes

@@ -79,6 +79,13 @@ integration surface before it:
 - **0.9.5** — inline `voice_ref`, `models-root`, and explicit model-variant routing;
   validated end-to-end, including a real CPU inference run.
 - **0.9.6–0.9.7** — pre-OpenAPI releases; unsupported by this Studio build.
+- **0.9.8** — publishes OpenAPI 3.1 (`app/server/server_contract.json`,
+  `GET /openapi.json`) and the `POST /v1/tasks/run` route Studio requires.
+
+Commits after `v0.9.8` on `main` (not yet in a validated release) add
+`include_session_params` and `include_spec` to `GET /v1/models`. These are
+additive response fields on the same OpenAPI 3.1 contract, so they do not move
+Studio's minimum or validated release.
 
 ### Update channel
 
@@ -89,16 +96,25 @@ check-updates payload reports `update_channel: "branch"`, a `latest_commit` for
 the upstream branch instead of rebuilding the unsupported tag. The tracking ref
 is persisted as `main`, so subsequent checks stay on the branch channel until an
 OpenAPI-capable release is published.
-- **0.9.8** — publishes OpenAPI 3.1 (`app/server/server_contract.json`,
-  `GET /openapi.json`) and the `POST /v1/tasks/run` route Studio requires.
 
 Upstream PR
 [0xShug0/audio.cpp#1486](https://github.com/0xShug0/audio.cpp/pull/1486) ships an
 OpenAPI 3.1 document at `GET /openapi.json` (source `app/server/server_contract.json`) and
 reports `version`/`git`/`git_date` at `/health`. That document is the **only** contract
-format Studio accepts; the older machine-readable-contract issue
-[0xShug0/audio.cpp#852](https://github.com/0xShug0/audio.cpp/issues/852) is not
-implemented and has no compatibility layer here.
+format Studio accepts. Upstream PR
+[0xShug0/audio.cpp#1722](https://github.com/0xShug0/audio.cpp/pull/1722) closes
+the machine-readable-contract issue
+[0xShug0/audio.cpp#852](https://github.com/0xShug0/audio.cpp/issues/852) by
+combining it with per-model discovery on `GET /v1/models`:
+`include_session_params=true` returns declared `options.session` rows with enum
+presets expanded, and `include_spec=true` returns the complete resolved model
+spec (preset references intact) alongside `include_params` and
+`include_session_options`. Upstream did **not** implement a separate
+`{"operations": [...]}` document; Studio consumes the OpenAPI document as the
+server contract and the installed v1 `model_specs` (or `model_spec_override`) as
+model metadata. A running server publishes that same metadata through the
+`/v1/models` flags, which Studio's integration layer exposes through
+`fetch_upstream_models`; `/health` is exposed through `fetch_upstream_health`.
 
 The descriptor is always `audio-cpp.studio-contract/v1` with
 `operation_source: "upstream"` and `execution: "generic"`. The emitted operation table is
@@ -255,8 +271,10 @@ corresponds to.
 
 1. Install and activate the candidate release on a host with the target libc/toolkit.
 2. Exercise version scan (`--list-loaders --json` plus the OpenAPI 3.1 document), model
-   inspect/help, one request per task family you intend to claim, and the audio workspace
-   forms.
+   inspect/help, one request per task family you intend to claim, the audio workspace
+   forms, `/health` build identity, and live `/v1/models` discovery
+   (`include_params`, `include_session_params`, `include_spec`) against a running
+   server.
 3. Update `VALIDATED_ENGINE_VERSION` in `backend/engines/audio_cpp/compatibility.py`.
 4. Update this matrix, the pinned constant test in
    `backend/tests/test_audio_cpp_compatibility.py`, and any stale wording in
@@ -267,3 +285,5 @@ corresponds to.
 
 - [audio.cpp contract, discovery, and transport](audio-cpp-discovery.md)
 - [0xShug0/audio.cpp#1486](https://github.com/0xShug0/audio.cpp/pull/1486)
+- [0xShug0/audio.cpp#1722](https://github.com/0xShug0/audio.cpp/pull/1722)
+- [0xShug0/audio.cpp#852](https://github.com/0xShug0/audio.cpp/issues/852)
