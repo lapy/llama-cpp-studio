@@ -32,6 +32,7 @@ from backend.engines.audio_cpp.integration import (
     contract_unavailable_message,
     fetch_upstream_contract,
     fetch_upstream_health,
+    fetch_upstream_models,
     is_native_api_path,
     normalize_openapi_contract,
 )
@@ -729,6 +730,204 @@ def test_fetch_upstream_health_returns_none_on_failure(monkeypatch):
         lambda request, timeout=None: _FakeHttpResponse(["not", "a", "mapping"]),
     )
     assert fetch_upstream_health("http://127.0.0.1:9") is None
+
+
+def test_fetch_upstream_models_requests_all_discovery_flags(monkeypatch):
+    spec = {
+        "family": "pocket_tts",
+        "tasks": ["tts", "clone"],
+        "modes": ["offline", "streaming"],
+        "options": {
+            "request": [{"name": "speed", "type": "float", "default": 1.0}],
+            "session": [
+                {
+                    "name": "weight_type",
+                    "type": "enum",
+                    "preset": "weight_type",
+                    "default": "native",
+                }
+            ],
+        },
+    }
+    entry = {
+        "id": "pocket",
+        "object": "model",
+        "owned_by": "audio.cpp",
+        "family": "pocket_tts",
+        "task": "tts",
+        "mode": "offline",
+        "loaded": False,
+        "configured": True,
+        "device": 0,
+        "path": "/models/pocket",
+        "session_options": {"weight_type": "f16"},
+        "params": [{"name": "speed", "type": "float", "default": 1.0}],
+        "session_params": [
+            {
+                "name": "weight_type",
+                "type": "enum",
+                "default": "native",
+                "values": ["native", "f32", "f16"],
+            }
+        ],
+        "spec": spec,
+        "extra": "preserved",
+    }
+    requested = []
+
+    def fake_urlopen(request, timeout=None):
+        requested.append((request.full_url, timeout))
+        return _FakeHttpResponse(
+            {"object": "list", "data": [entry, "not-an-entry"]},
+        )
+
+    monkeypatch.setattr(upstream_adapter.urllib.request, "urlopen", fake_urlopen)
+
+    models = fetch_upstream_models("http://127.0.0.1:9/")
+
+    assert requested == [
+        (
+            "http://127.0.0.1:9/v1/models?include_session_options=true"
+            "&include_params=true&include_session_params=true&include_spec=true",
+            upstream_adapter._PROBE_TIMEOUT_SECONDS,
+        )
+    ]
+    assert models == [entry]
+    from backend.engines.audio_cpp.contracts import normalize_contract
+
+    contract = normalize_contract(
+        models[0]["spec"], family_hint=models[0]["family"], source="server"
+    )
+    assert contract["family"] == "pocket_tts"
+    assert contract["tasks"] == ["tts", "clone"]
+    assert contract["options"] == spec["options"]
+
+
+def test_fetch_upstream_models_accepts_pre_1722_entries(monkeypatch):
+    basic = {
+        "id": "pocket",
+        "object": "model",
+        "owned_by": "audio.cpp",
+        "family": "pocket_tts",
+        "task": "tts",
+        "mode": "offline",
+        "loaded": True,
+        "configured": True,
+        "device": 0,
+    }
+    monkeypatch.setattr(
+        upstream_adapter.urllib.request,
+        "urlopen",
+        lambda request, timeout=None: _FakeHttpResponse({"object": "list", "data": [basic]}),
+    )
+
+    assert fetch_upstream_models("http://127.0.0.1:9") == [basic]
+
+
+def test_fetch_upstream_models_returns_none_on_failure(monkeypatch):
+    assert fetch_upstream_models(None) is None
+    assert fetch_upstream_models("  ") is None
+
+    def failing_urlopen(request, timeout=None):
+        raise OSError("down")
+
+    monkeypatch.setattr(upstream_adapter.urllib.request, "urlopen", failing_urlopen)
+    assert fetch_upstream_models("http://127.0.0.1:9") is None
+
+    monkeypatch.setattr(
+        upstream_adapter.urllib.request,
+        "urlopen",
+        lambda request, timeout=None: _FakeHttpResponse(["not", "a", "mapping"]),
+    )
+    assert fetch_upstream_models("http://127.0.0.1:9") is None
+
+    monkeypatch.setattr(
+        upstream_adapter.urllib.request,
+        "urlopen",
+        lambda request, timeout=None: _FakeHttpResponse({"object": "list", "data": {}}),
+    )
+    assert fetch_upstream_models("http://127.0.0.1:9") is None
+
+
+def test_models_discovery_fields_survive_openapi_composition():
+    document = copy.deepcopy(_openapi_document())
+    model_schema = {
+        "type": "object",
+        "properties": {
+            "id": {"type": "string"},
+            "params": {"type": "array", "items": {"type": "object"}},
+            "session_options": {"type": "object"},
+            "session_params": {"$ref": "#/components/schemas/Model/properties/params"},
+            "spec": {"type": "object", "additionalProperties": True},
+        },
+    }
+    document["components"] = {"schemas": {"Model": model_schema}}
+    parameters = [
+        {
+            "name": name,
+            "in": "query",
+            "required": False,
+            "schema": {"type": "string", "enum": ["true", "1"]},
+        }
+        for name in (
+            "include_session_options",
+            "include_params",
+            "include_session_params",
+            "include_spec",
+        )
+    ]
+    document["paths"]["/v1/models"]["get"]["parameters"] = parameters
+    document["paths"]["/v1/models"]["get"]["responses"] = {
+        "200": {
+            "content": {
+                "application/json": {
+                    "schema": {
+                        "type": "object",
+                        "properties": {
+                            "data": {
+                                "type": "array",
+                                "items": {"$ref": "#/components/schemas/Model"},
+                            }
+                        },
+                    }
+                }
+            }
+        }
+    }
+
+    normalized = normalize_openapi_contract(document)
+    models = next(op for op in normalized["operations"] if op["native_path"] == "/v1/models")
+
+    assert [param["name"] for param in models["parameters"]] == [
+        "include_session_options",
+        "include_params",
+        "include_session_params",
+        "include_spec",
+    ]
+    assert all(
+        param["schema"] == {"type": "string", "enum": ["true", "1"]}
+        for param in models["parameters"]
+    )
+    assert normalized["schemas"]["Model"] == model_schema
+    assert (
+        normalized["schemas"]["Model"]["properties"]["session_params"]["$ref"]
+        == "#/components/schemas/Model/properties/params"
+    )
+
+    descriptor = compose_version_contract({}, upstream=document)
+    upstream = descriptor["upstream_openapi"]
+    assert any(
+        op["native_path"] == "/v1/models" and op["parameters"] == models["parameters"]
+        for op in upstream["operations"]
+    )
+    assert upstream["schemas"]["Model"]["properties"]["spec"] == {
+        "type": "object",
+        "additionalProperties": True,
+    }
+    assert _operation(descriptor, "models")["response_schema"] == {
+        "type": "object",
+        "properties": {"data": {"type": "array", "items": {"$ref": "#/components/schemas/Model"}}},
+    }
 
 
 # ---------------------------------------------------------------------------

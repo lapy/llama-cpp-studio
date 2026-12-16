@@ -261,3 +261,131 @@ def test_live_scan_audio_cpp_model_profile_persists_session_options(tmp_path):
     parsed = parse_audio_cpp_inspection((inspect_proc.stdout or "") + (inspect_proc.stderr or ""))
     assert parsed.get("family") == family
     assert "asr" in (parsed.get("task_names") or [])
+
+
+def test_live_server_model_discovery_matches_installed_spec(tmp_path):
+    """The live /v1/models discovery payload composes the same v1 spec Studio loads."""
+    cli = _live_cli()
+    model = _live_model()
+    family = _live_family()
+    source = _live_source()
+    assert cli is not None and model is not None
+    server = cli.parent / "audiocpp_server"
+    if not server.is_file():
+        pytest.skip("Need local audiocpp_server")
+
+    import socket
+    import subprocess
+    import time
+
+    from backend.engines.audio_cpp.contracts import load_family_contract, normalize_contract
+    from backend.engines.audio_cpp.integration import (
+        fetch_upstream_health,
+        fetch_upstream_models,
+    )
+
+    with socket.socket() as sock:
+        sock.bind(("127.0.0.1", 0))
+        port = sock.getsockname()[1]
+    inspect_argv = [str(cli), "--model", str(model), "--family", family, "--inspect"]
+    spec_override = str(Path(source) / "model_specs") if source else ""
+    if spec_override and Path(spec_override).is_dir():
+        inspect_argv[1:1] = ["--model-spec-override", spec_override]
+    inspected = subprocess.run(
+        inspect_argv,
+        capture_output=True,
+        text=True,
+        timeout=60,
+        check=False,
+        cwd=source or str(cli.parent),
+    )
+    parsed = parse_audio_cpp_inspection((inspected.stdout or "") + (inspected.stderr or ""))
+    task_rows = [
+        row for row in parsed.get("tasks") or [] if isinstance(row, dict) and row.get("task")
+    ]
+    if not task_rows:
+        pytest.skip(f"audio.cpp inspection exposed no task for {family}")
+    task = str(task_rows[0]["task"])
+    modes = [str(mode) for mode in task_rows[0].get("modes") or [] if mode]
+    mode = "offline" if "offline" in modes or not modes else modes[0]
+    model_id = f"studio-live-{family}"
+    argv = [
+        str(server),
+        "--model",
+        str(model),
+        "--family",
+        family,
+        "--task",
+        task,
+        "--mode",
+        mode,
+        "--model-id",
+        model_id,
+        "--host",
+        "127.0.0.1",
+        "--port",
+        str(port),
+        "--backend",
+        "cpu",
+        "--threads",
+        "2",
+    ]
+    if spec_override and Path(spec_override).is_dir():
+        argv[1:1] = ["--model-spec-override", spec_override]
+
+    log_path = tmp_path / "audiocpp-server.log"
+    log_handle = log_path.open("wb")
+    process = subprocess.Popen(
+        argv,
+        cwd=source or str(cli.parent),
+        stdout=log_handle,
+        stderr=subprocess.STDOUT,
+    )
+    try:
+        base_url = f"http://127.0.0.1:{port}"
+        deadline = time.monotonic() + 60
+        health = None
+        while time.monotonic() < deadline:
+            if process.poll() is not None:
+                log_handle.flush()
+                pytest.fail(
+                    "audiocpp_server exited early "
+                    f"({process.returncode}): {log_path.read_text(errors='replace')[-2000:]}"
+                )
+            health = fetch_upstream_health(base_url)
+            if health:
+                break
+            time.sleep(0.2)
+        assert health, (
+            f"audiocpp_server did not become ready: {log_path.read_text(errors='replace')[-2000:]}"
+        )
+
+        entries = fetch_upstream_models(base_url)
+        assert entries, "GET /v1/models returned no discovery entries"
+        entry = next((row for row in entries if row.get("id") == model_id), entries[0])
+        assert entry.get("family") == family
+        if "spec" not in entry:
+            pytest.skip(
+                "running audio.cpp predates GET /v1/models discovery fields (audio.cpp#1722)"
+            )
+        assert isinstance(entry.get("params"), list)
+        assert isinstance(entry.get("session_params"), list)
+        from_spec = normalize_contract(entry["spec"], family_hint=family, source="server")
+        assert from_spec["family"] == family
+        if source:
+            local = load_family_contract(source, family)
+            if local:
+                assert from_spec["tasks"] == local["tasks"]
+                assert from_spec["modes"] == local["modes"]
+                # JSON numbers may lose their float spelling on the server
+                # roundtrip (1.0 -> 1); compare values, not raw spec hashes.
+                assert from_spec["options"] == local["options"]
+    finally:
+        if process.poll() is None:
+            process.terminate()
+            try:
+                process.wait(timeout=10)
+            except subprocess.TimeoutExpired:
+                process.kill()
+                process.wait(timeout=10)
+        log_handle.close()
