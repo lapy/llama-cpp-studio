@@ -105,6 +105,11 @@ Available tasks and hardware support depend on the installed engine and selected
 Studio derives controls from the engine registry, scanned executable help, and structured
 model metadata rather than assuming one runtime's options apply to another.
 
+Python engines launched against an active Studio-managed CUDA 12 toolkit pin their runtime
+JIT host compiler to an installed GCC version that nvcc supports (for example `g++-14`
+for CUDA 12.8/12.9). CUDA 13 keeps the distro compiler, and explicit engine profile pins
+still take precedence.
+
 audio.cpp is validated through `0.9.5`. Newer releases remain installable and run
 unblocked, but Studio reports them as unsupported and does not claim their
 loader/inspect surface works; their Linux prebuilts may require a newer glibc

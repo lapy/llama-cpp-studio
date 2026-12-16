@@ -90,3 +90,58 @@ def test_select_allows_unversioned_gcc_for_cuda_13(monkeypatch):
     assert (
         cuda_host_compiler.select_cuda_host_compiler("/app/data/cuda/cuda-13.0") == "/usr/bin/g++"
     )
+
+
+def test_cuda12_runtime_env_pins_host_compiler_and_shim(monkeypatch):
+    from backend import cuda_glibc_compat
+
+    monkeypatch.setattr(
+        cuda_host_compiler,
+        "_select_host_compiler_for",
+        lambda _version: "/usr/bin/g++-14",
+    )
+    monkeypatch.setattr(cuda_glibc_compat, "needs_cuda_c23_shim", lambda **_kwargs: True)
+
+    env = cuda_host_compiler.cuda12_runtime_host_compiler_env("/app/data/cuda/cuda-12.8.2")
+
+    assert env["CUDAHOSTCXX"] == "/usr/bin/g++-14"
+    assert env["CXX"] == "/usr/bin/g++-14"
+    assert env["CC"] == "/usr/bin/gcc-14"
+    assert env["NVCC_PREPEND_FLAGS"] == (
+        f"-ccbin /usr/bin/g++-14 -Xcompiler=-include,{cuda_glibc_compat.SHIM_PATH}"
+    )
+
+
+def test_cuda12_runtime_env_uses_version_hint_for_unversioned_path(monkeypatch):
+    from backend import cuda_glibc_compat
+
+    seen: list = []
+    monkeypatch.setattr(
+        cuda_host_compiler,
+        "_select_host_compiler_for",
+        lambda version: seen.append(version) or "/usr/bin/g++-14",
+    )
+    monkeypatch.setattr(cuda_glibc_compat, "needs_cuda_c23_shim", lambda **_kwargs: False)
+
+    env = cuda_host_compiler.cuda12_runtime_host_compiler_env("/app/data/cuda/current", "12.9")
+
+    assert seen == [(12, 9)]
+    assert env["CUDAHOSTCXX"] == "/usr/bin/g++-14"
+    assert env["NVCC_PREPEND_FLAGS"] == "-ccbin /usr/bin/g++-14"
+
+
+def test_cuda12_runtime_env_leaves_cuda_13_alone(monkeypatch):
+    def _unexpected(_version):
+        raise AssertionError("CUDA 13 must not pin the distro host compiler")
+
+    monkeypatch.setattr(cuda_host_compiler, "_select_host_compiler_for", _unexpected)
+    assert cuda_host_compiler.cuda12_runtime_host_compiler_env("/app/data/cuda/cuda-13.0") == {}
+
+
+def test_cuda12_runtime_env_without_supported_compiler(monkeypatch):
+    monkeypatch.setattr(
+        cuda_host_compiler,
+        "_select_host_compiler_for",
+        lambda _version: None,
+    )
+    assert cuda_host_compiler.cuda12_runtime_host_compiler_env("/app/data/cuda/cuda-12.8.2") == {}

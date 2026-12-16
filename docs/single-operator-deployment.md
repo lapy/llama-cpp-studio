@@ -63,7 +63,8 @@ the listener.
 
 - Use the engine matrix in the README and the per-engine docs. CUDA 12.8/12.9 is
   required for Volta/SM70 paths; CUDA 13 drops SM70. GCC 15 is rejected by
-  nvcc for the CUDA 12 builds.
+  nvcc for the CUDA 12 builds, so Studio pins runtime JIT to a supported
+  installed GCC when the active managed toolkit is CUDA 12.
 - One model can use the whole host. Studio bounds the number of loaded models
   and can warn or refuse a start based on free VRAM when GPU admission is
   enabled; it does not yet evict a healthy model or schedule across other
