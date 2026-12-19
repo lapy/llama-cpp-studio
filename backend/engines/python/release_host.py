@@ -563,7 +563,13 @@ def get_release_installer(engine_id: str) -> GenericReleaseInstaller:
         definition = load_default_engine_definitions().definitions.get(key)
         if definition is None or not definition.release_assets:
             raise RuntimeError(f"{key!r} has no release_assets definition")
-        installer = GenericReleaseInstaller(definition)
+        policy = dict(definition.release_assets or ())
+        if str(policy.get("asset_pattern") or "").strip():
+            from backend.engines.python.release_archive import ReleaseArchiveInstaller
+
+            installer = ReleaseArchiveInstaller(definition)
+        else:
+            installer = GenericReleaseInstaller(definition)
         _RELEASE_INSTALLERS[key] = installer
     return installer
 

@@ -117,6 +117,7 @@ RUN apt-get -o Acquire::Retries=5 -o Acquire::http::Timeout=30 update \
     git \
     pkg-config \
     ninja-build \
+    zstd \
     curl \
     ca-certificates \
     wget \

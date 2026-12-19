@@ -87,6 +87,7 @@ export function catalogSourceUrl(result) {
   if (isAudioEngineId(result?.provider)) {
     return 'https://github.com/0xShug0/audio.cpp'
   }
+  if (typeof result?.source?.url === 'string' && result.source.url) return result.source.url
   return null
 }
 
@@ -94,9 +95,15 @@ export function catalogFormatLabel(result) {
   const format = result?.artifact_format
   if (format === 'gguf') return 'GGUF'
   if (format === 'safetensors') return 'Safetensors'
+  if (format === 'ninfer') return 'NInfer'
   if (format === 'mixed') return 'Prepared audio'
   if (format === 'builtin') return 'Built-in'
   return ''
+}
+
+export function catalogProviderLabel(result) {
+  if (result?.provider === 'huggingface') return 'Hugging Face'
+  return String(result?.metadata?.provider_label || result?.provider || 'Catalog')
 }
 
 export function catalogCardSubtitle(result) {
@@ -256,7 +263,6 @@ export function catalogPrimaryBadges(result) {
 }
 
 export function catalogInstallMethodLabel(result, variant) {
-  if (!isAudioEngineId(result?.provider)) return ''
   return (
     variant?.method_label ||
     {
@@ -287,8 +293,8 @@ export function catalogManagerBackendLabel(variant) {
 }
 
 export function catalogInstallMethodHint(result, variant) {
-  if (!isAudioEngineId(result?.provider)) return ''
   if (variant?.method_hint) return variant.method_hint
+  if (!isAudioEngineId(result?.provider)) return ''
   if (variant?.uses_model_manager || ['composite', 'converter'].includes(variant?.method)) {
     return 'Installed via the legacy audio.cpp model manager (assemble/convert), not a plain HF snapshot.'
   }

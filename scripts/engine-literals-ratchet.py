@@ -115,7 +115,9 @@ AREA_CAPS: Dict[str, int] = {
     # R90 raised this 6 -> 7: the audio-package predicate now lives once in
     # frontend/src/utils/audioModel.js (four duplicated checks across views and
     # components were removed); the one marker constant is the reviewed diff.
-    "frontend/src/utils/": 7,
+    # 2026-12-19: 7 -> 11. The new catalogDownloads unit test pins the
+    # NInfer-All catalog provider id with reviewed engine-id literals.
+    "frontend/src/utils/": 11,
     # R88 raised this 369 -> 376: the status-regression fix replaced twenty dead
     # per-engine status reads with three labelled `statusForEngine('id')` calls
     # and the view test stub now keys the status map by engine id (reviewed diff).
@@ -138,7 +140,9 @@ AREA_CAPS: Dict[str, int] = {
     # backend/engines/build_defaults.py, so its own engine-id literal is gone: 40 -> 39.
     # 39 -> 41 reviewed: the module-size/coverage floors name the moved
     # llama-family service path (domain package, not a route).
-    "scripts/": 41,
+    # 2026-12-19: 41 -> 43. The parity inventory attributes the new NInfer-All
+    # engine and its manifest scanner kind (two reviewed script literals).
+    "scripts/": 43,
 }
 
 

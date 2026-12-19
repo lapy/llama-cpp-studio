@@ -116,6 +116,10 @@ def profile_owned_flags(definition: EngineDefinition) -> frozenset:
         text = str(token)
         if text.startswith("-"):
             owned.add(text.split("=", 1)[0])
+    for entry in spec.get("companion_args") or ():
+        flag = str((entry or {}).get("flag") or "")
+        if flag:
+            owned.add(flag)
     return frozenset(owned)
 
 
@@ -311,6 +315,19 @@ def compile_profile_launch(
         argv_tokens.append(str(model_ref))
     else:
         argv_tokens.extend([str(binding.get("flag") or ""), str(model_ref)])
+    artifact = model.get("artifact") if isinstance(model, Mapping) else None
+    companions = artifact.get("companions") if isinstance(artifact, Mapping) else None
+    companions = companions if isinstance(companions, Mapping) else {}
+    for entry in spec.get("companion_args") or ():
+        key = str((entry or {}).get("key") or "")
+        value = companions.get(key)
+        if value:
+            argv_tokens.extend([str(entry["flag"]), str(value)])
+        elif entry.get("required"):
+            raise LaunchCompileError(
+                f"{engine} model is missing required companion {key}",
+                field=key,
+            )
     argv_tokens.extend([str(port_binding.get("flag") or ""), PORT_SENTINEL])
     argv_tokens.extend(structured)
     argv: List[Any] = [

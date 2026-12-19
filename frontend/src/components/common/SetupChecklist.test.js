@@ -96,7 +96,7 @@ describe('SetupChecklist', () => {
     const wrapper = await mountReady()
 
     expect(currentLabel(wrapper)).toBe('Find a model')
-    expect(wrapper.text()).toContain('Search for a GGUF model')
+    expect(wrapper.text()).toContain('Search for a model')
     expect(currentAction(wrapper)).toBe('Search models')
     expect(wrapper.get('.setup-checklist__link').attributes('href')).toBe('/search')
     expect(wrapper.text()).toContain('Show all steps')

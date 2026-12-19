@@ -113,6 +113,8 @@ def _default_package_kind(record: Dict[str, Any], artifact_format: str) -> str:
         return "prepared_bundle"
     if record.get("family") and artifact_format in {"mixed", "original"}:
         return "prepared_bundle"
+    if artifact_format == "ninfer":
+        return "single_file"
     if artifact_format == "gguf":
         weight_files = [
             entry
@@ -175,7 +177,7 @@ def normalize_model_record(model: Dict[str, Any]) -> Dict[str, Any]:
         record["source"] = source
 
     artifact_format = _record_format(record)
-    if artifact_format in {"gguf", "safetensors"}:
+    if artifact_format in {"gguf", "safetensors", "ninfer"}:
         record["files"] = normalize_model_files(record.get("files"))
     artifact = record.get("artifact")
     if not isinstance(artifact, dict):
