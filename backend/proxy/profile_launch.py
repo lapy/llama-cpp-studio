@@ -109,6 +109,9 @@ def profile_owned_flags(definition: EngineDefinition) -> frozenset:
     binding = spec.get("model_binding") or {}
     if str(binding.get("mode") or "") == "flag" and binding.get("flag"):
         owned.add(str(binding["flag"]))
+    alias_binding = spec.get("alias_binding") or {}
+    if alias_binding.get("flag"):
+        owned.add(str(alias_binding["flag"]))
     port = spec.get("port_binding") or {}
     if port.get("flag"):
         owned.add(str(port["flag"]))
@@ -120,6 +123,16 @@ def profile_owned_flags(definition: EngineDefinition) -> frozenset:
         flag = str((entry or {}).get("flag") or "")
         if flag:
             owned.add(flag)
+    for entry in spec.get("managed_args") or ():
+        entry = dict(entry or {})
+        flag = str(entry.get("flag") or "")
+        if not flag:
+            continue
+        # Device-index arguments are only owned while Studio's GPU selection
+        # supplies them; with inherited visibility a saved setting still works.
+        if str(entry.get("value_from") or "") == "selected_cuda_devices":
+            continue
+        owned.add(flag)
     return frozenset(owned)
 
 
@@ -162,6 +175,74 @@ def _resolve_executable(
     return exe
 
 
+def _selected_cuda_device_count(config: Mapping[str, Any]) -> int:
+    """Size of Studio's explicit GPU selection, or 0 when not selecting.
+
+    ``gpu_mode: selected`` narrows CUDA_VISIBLE_DEVICES to the chosen devices
+    in order, so their in-process indices are ``0..N-1``.
+    """
+    if str(config.get("gpu_mode") or "").strip().lower() != "selected":
+        return 0
+    devices = config.get("gpu_devices")
+    if not isinstance(devices, list):
+        return 0
+    return len([item for item in devices if str(item).strip()])
+
+
+def _request_log_path(engine: str, stable_id: str) -> str:
+    """Studio-owned structured request-metadata log for one model."""
+    from backend.paths import studio_data_dir
+
+    directory = os.path.join(studio_data_dir(), "logs", f"{engine}-requests")
+    os.makedirs(directory, exist_ok=True)
+    return os.path.join(directory, f"{stable_id}.jsonl")
+
+
+def _managed_arg_plan(
+    spec: Mapping[str, Any],
+    config: Mapping[str, Any],
+    engine: str,
+    stable_id: str,
+) -> tuple[List[str], set[str], set[str]]:
+    """Resolve the profile's ``managed_args`` into (tokens, strip, owned).
+
+    Literal and ``request_log`` entries always apply. A
+    ``selected_cuda_devices`` entry applies only while Studio's GPU selection
+    supplies a representable 1..8-device list: it then emits the in-process
+    indices and takes over the mutually exclusive single-device ``--device``
+    spelling as well. With inherited visibility the saved settings stay the
+    user's.
+    """
+    tokens: List[str] = []
+    strip: set[str] = set()
+    owned: set[str] = set()
+    selected_count = _selected_cuda_device_count(config)
+    for entry in spec.get("managed_args") or ():
+        entry = dict(entry or {})
+        flag = str(entry.get("flag") or "")
+        if not flag:
+            continue
+        source = str(entry.get("value_from") or "")
+        if "value" in entry:
+            value: Optional[str] = str(entry.get("value") or "")
+        elif source == "request_log":
+            value = _request_log_path(engine, stable_id)
+        elif source == "selected_cuda_devices":
+            if selected_count <= 0 or selected_count > 8:
+                continue
+            value = ",".join(str(index) for index in range(selected_count))
+            strip.add("--device")  # mutually exclusive with --devices
+            owned.add("--device")
+        else:
+            continue
+        if not value:
+            continue
+        tokens.extend([flag, value])
+        strip.add(flag)
+        owned.add(flag)
+    return tokens, strip, owned
+
+
 def compile_profile_launch(
     model: Mapping[str, Any],
     config: Mapping[str, Any],
@@ -175,6 +256,7 @@ def compile_profile_launch(
     registered" error with its exact historical bytes.
     """
     from backend.engines.metrics_flags import (
+        flags_of,
         managed_log_args,
         managed_metric_args,
         owned_observability_flag_set,
@@ -292,6 +374,17 @@ def compile_profile_launch(
     managed_flags = managed_metric_args(engine, param_index)
     managed_log_flags = managed_log_args(engine, param_index)
     structured_config = strip_managed_config(structured_config, engine, param_index)
+    managed_tokens, managed_strip, managed_owned = _managed_arg_plan(
+        spec, config, engine, stable_id
+    )
+    if managed_strip:
+        # The Studio-managed value wins over a saved setting for the same flag
+        # (for example a stale devices list after the GPU selection changed).
+        structured_config = {
+            key: value
+            for key, value in structured_config.items()
+            if not (flags_of(param_index.get(key)) & managed_strip)
+        }
     structured = _emit_structured_tokens(
         structured_config,
         engine=engine,
@@ -305,6 +398,7 @@ def compile_profile_launch(
     # engine may re-declare it through custom args.
     owned = set(profile_owned_flags(definition)) | set(_OWNED_PORT_FLAGS)
     owned |= owned_observability_flag_set(engine)
+    owned |= managed_owned
     owned |= {token.split("=", 1)[0] for token in prefix_tokens if token.startswith("-")}
     _reject_owned_flags(structured, owned=owned)
 
@@ -329,7 +423,14 @@ def compile_profile_launch(
                 field=key,
             )
     argv_tokens.extend([str(port_binding.get("flag") or ""), PORT_SENTINEL])
+    alias_binding = spec.get("alias_binding") or {}
+    if alias_binding.get("flag"):
+        # The engine's public model name is the Studio proxy id, so a client
+        # request rewritten to `use_model_name` (the stable id) is accepted
+        # upstream. The command line overrides a launch file's model-id.
+        argv_tokens.extend([str(alias_binding["flag"]), str(stable_id)])
     argv_tokens.extend(structured)
+    argv_tokens.extend(managed_tokens)
     argv: List[Any] = [
         dict(PORT_PLACEHOLDER) if token == PORT_SENTINEL else token for token in argv_tokens
     ]

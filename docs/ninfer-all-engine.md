@@ -88,6 +88,9 @@ The default runtime profile compiles:
 ```text
 <ninfer-serve> <model.ninfer> [--config FILE] [--ngram-table PATH]
   [--loop-adapter PATH] [--draft-model PATH] --port <port>
+  --model-id <studio-proxy-id> --log-level info
+  --request-log-jsonl <data>/logs/ninfer_all-requests/<model>.jsonl
+  --request-log-max-mib 64 --request-log-keep 2 [--devices 0,...,N-1]
 ```
 
 Model companions come from the model record's `artifact.companions` map; the
@@ -97,6 +100,45 @@ Model-native config arguments are passed before the port flag. Because
 NInfer-All's launch files resolve relative paths from the process working
 directory and command-line options override file options, the catalog stores
 absolute companion paths and passes the model path positionally.
+
+`ninfer-serve` also validates the request body's `model` field against its
+public model name (the launch file's `model-id`, or the artifact's metadata
+name). Studio addresses a model by its stable proxy id and aliases, and
+rewrites the request body's `model` to that stable id. The profile's
+`alias_binding` therefore passes the stable id as `--model-id`; the command
+line overrides a launch file's own `model-id` (see the upstream launch-file
+layering rules), so the engine announces exactly the name the proxy sends.
+`--model-id` is reserved in the parameter catalog: Studio owns it, and it does
+not appear as a user-editable setting.
+
+Studio manages the logging, request-metadata and device keys through the
+profile's `managed_args`:
+
+- `--log-level info` is always passed, and `--log-level` is reserved
+  (`OWNED_LOG_ARGS`): a saved value or custom argument cannot silence the
+  engine stream the log viewer reads. `--log-colours`,
+  `--log-stats-interval-ms` and `--log-stats-panel` stay ordinary user
+  settings.
+- `--request-log-jsonl` points at
+  `<data>/logs/ninfer_all-requests/<stable-id>.jsonl`, a per-model structured
+  request-metadata log (timings, token/cache counts, draft counters) rotated
+  with `--request-log-max-mib 64` and `--request-log-keep 2`. Studio's proxy
+  request records still take counts and rates from the response's `usage`
+  (including cached-token details) and top-level llama.cpp-compatible
+  `timings`; the JSONL file is the engine-side measurement log.
+- With an explicit GPU selection (`gpu_mode: selected`), Studio sets
+  `CUDA_VISIBLE_DEVICES` to the chosen devices and passes
+  `--devices 0,1,...,N-1` for the selected 1–8 GPUs. While the selection
+  supplies the list, `--devices` and the mutually exclusive `--device` are
+  Studio-owned, so a saved device value or stale `devices` list is dropped.
+  With inherited GPU visibility (`gpu_mode: inherit`, the default) the saved
+  `device` / `devices` settings remain user-controlled.
+
+`--model-id`, `--config`, `--ngram-table`, `--loop-adapter`, `--draft-model`,
+`--host`, `--port`, `--log-level`, `--request-log-jsonl`,
+`--request-log-max-mib` and `--request-log-keep` are reserved in the scanned
+parameter catalog and hidden from the editable settings. `--device` and
+`--devices` stay editable for inherited-visibility configurations.
 
 Parameter discovery runs `ninfer-serve --help` through the declared
 `ninfer_help` parser. That parser understands the engine's fixed-width help
@@ -112,9 +154,12 @@ JIT cache persist across starts of that version.
 Automated tests cover definition loading and schema validation, catalog
 dependency bundling, catalog-service filtering, `.ninfer` model
 normalization, profile argv compilation with companions and managed caches,
-split-archive plan/checksum validation, verified part joining, manifest
-install bookkeeping and help parsing. The release-archive host is also
-selected through the shared native-host adapter.
+the `--model-id` alias, logging / request-metadata / GPU-selection managed
+arguments, split-archive plan/checksum validation, verified part joining,
+manifest install bookkeeping and help parsing. The release-archive host is also
+selected through the shared native-host adapter. The full `release` recipe runs
+end-to-end against a mocked GitHub release and a fake `zstd`, proving that the
+located `ninfer-serve` reaches the published row and activation.
 
 No GPU hardware was available for this change: no release archive was
 downloaded, no `ninfer-serve` GPU inference was run, and no throughput,

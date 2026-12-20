@@ -61,7 +61,10 @@ the code. Treat them as the starting point for engineering and operational work.
   outside `backend/engines/` grow beyond this committed baseline.
 - [Adding an engine (definition-only)](engine-onboarding.md): the YAML onboarding path,
   what startup derives, the acceptance test that enforces it, the static
-  mechanism/presentation boundaries, and generated-asset refresh commands.
+  mechanism/presentation boundaries, generated-asset refresh commands, and the
+  launch-contract checklist (public model name, managed logging/request metadata,
+  GPU device selection, recipe wiring, end-to-end tests, hardware smoke) that
+  must be completed in the onboarding PR.
 - [Feature implementation map](studio-native-refactoring-plan.md): feature-to-source and
   validation coverage map.
 - [Frontend standards](frontend-standards.md): frontend accessibility, styling, API

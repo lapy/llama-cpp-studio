@@ -75,6 +75,7 @@ OWNED_LOG_ARGS: Mapping[str, tuple[str, ...]] = {
     "sglang_sxm2": ("--log-level", "--log-level-http", "--log-requests-target"),
     "lmdeploy": ("--log-level",),
     "audio_cpp": ("--log-file",),
+    "ninfer_all": ("--log-level",),
 }
 
 

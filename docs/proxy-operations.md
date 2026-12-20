@@ -96,8 +96,11 @@ active build's scanned parameter catalog proves support, Studio adds
 `--kv-cache-metrics` for 1Cat-vLLM/vLLM, and `--enable-cache-report`,
 `--enable-metrics` and `--stream-response-default-include-usage` for
 SGLang/SGLang-V100. audio.cpp gets `--log` for its framework progress stream.
-These flags are reserved: a model's `custom_args` cannot duplicate or override
-them. Studio also reserves log destination/suppression flags such as
+NInfer-All gets `--log-level info` and a rotated structured request-metadata
+log (`--request-log-jsonl` under the data logs directory); its `--devices`
+list follows Studio's explicit GPU selection. These flags are reserved: a
+model's `custom_args` cannot duplicate or override them.
+Studio also reserves log destination/suppression flags such as
 llama.cpp's `--log-file`/`--log-disable`, vLLM's `--log-config-file` and
 `--disable-log-stats`, SGLang's `--log-requests-target`, LMDeploy's
 `--log-level`, and audio.cpp's `--log-file`, so a saved setting cannot hide the

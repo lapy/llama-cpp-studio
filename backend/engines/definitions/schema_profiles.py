@@ -1,9 +1,10 @@
 """Runtime-profile and catalog-surface validation for schema-v2 definitions.
 
-Extracted verbatim from :mod:`backend.engines.definitions.schema` so that
-schema module stays within its size budget.  The schema delegates here at call
-time; all validation helpers and vocabularies remain owned by the schema
-module and are imported lazily through it.
+Extracted from :mod:`backend.engines.definitions.schema` so that the schema
+module stays within its size budget. The schema delegates here at call time.
+The runtime-profile vocabularies (profile keys, bindings, launch families)
+live here beside the validator that consumes them; the general schema helpers
+and constants remain owned by the schema module.
 """
 
 from __future__ import annotations
@@ -13,19 +14,62 @@ from typing import Any, Dict, Mapping, Sequence
 from backend.engines.definitions.schema import (
     _ENV_NAME_RE,
     _TOKEN_RE,
-    FAMILY_PROFILE_KEYS,
-    LAUNCH_ARG_KEYS,
-    LAUNCH_FAMILIES,
-    MODEL_BINDING_MODES,
-    MODEL_BINDING_SOURCES,
     PROFILE_EXECUTABLE_KINDS,
-    PROFILE_KEYS,
     _check_argv_list,
     _check_bool,
     _check_kind,
     _check_str,
     _require,
 )
+
+
+MODEL_BINDING_MODES = frozenset({"positional", "flag"})
+MODEL_BINDING_SOURCES = frozenset({"huggingface_id", "local_path"})
+# Values a Studio-managed profile argument can derive at launch compile time:
+# `request_log` is a Studio-owned metadata file path; `selected_cuda_devices`
+# is the in-process index list of the GPUs chosen in Studio's GPU control.
+MANAGED_ARG_VALUE_SOURCES = frozenset({"request_log", "selected_cuda_devices"})
+PROFILE_KEYS = frozenset(
+    {
+        "description",
+        "default",
+        "executable",
+        "argv_prefix",
+        "model_binding",
+        "port_binding",
+        "alias_binding",
+        "managed_args",
+        "env",
+        "scan",
+        "runtime_switch",
+        "launch_family",
+        "launch_args",
+        "companion_args",
+    }
+)
+# A profile may NAME the launch mechanism that composes it (family profile)
+# instead of declaring an argv skeleton. The mechanism lives in one shared
+# place and owns everything that is ENGINE-FAMILY behaviour — executable
+# resolution, model-source composition, companions, library path, alias — so
+# the profile only declares the Studio-owned port flag (and an optional
+# prefix). A family profile may not ALSO declare the keys the mechanism
+# composes: a declared-but-ignored key is worse than an absent one.
+LAUNCH_FAMILIES = frozenset({"gguf_llama_server"})
+FAMILY_PROFILE_KEYS = frozenset(
+    {
+        "description",
+        "default",
+        "launch_family",
+        "argv_prefix",
+        "port_binding",
+        "launch_args",
+        # The family composes executable/cwd/argv, but a managed cache tree is
+        # still Studio data anchored to the install row. A family profile may
+        # declare ONLY `env.caches`; cwd/cuda/required belong to the mechanism.
+        "env",
+    }
+)
+LAUNCH_ARG_KEYS = frozenset({"model", "hf_repo", "alias", "mmproj", "draft", "spec_type"})
 
 
 COMPANION_ARG_KEYS = frozenset({"key", "flag", "required"})
@@ -134,6 +178,48 @@ def validate_profile(name: str, value: Any, where: str) -> Dict[str, Any]:
     unknown = set(port_binding) - {"flag"}
     _require(not unknown, f"port_binding has unknown keys {sorted(unknown)}", item_where)
     _check_str("port_binding.flag", port_binding.get("flag"), item_where)
+
+    if "alias_binding" in value:
+        # Engines that validate the request's `model` field announce the
+        # Studio proxy model id as their public model name through this flag
+        # (`--model-id` style). Studio owns the value, like the port.
+        alias_binding = value["alias_binding"]
+        _require(isinstance(alias_binding, Mapping), "alias_binding must be a mapping", item_where)
+        unknown = set(alias_binding) - {"flag"}
+        _require(not unknown, f"alias_binding has unknown keys {sorted(unknown)}", item_where)
+        _check_str("alias_binding.flag", alias_binding.get("flag"), item_where)
+
+    if "managed_args" in value:
+        # Studio-owned flag/value pairs appended by the profile interpreter.
+        # `value` is a literal; `value_from` derives it from Studio state.
+        managed_args = value["managed_args"]
+        _require(isinstance(managed_args, list), "managed_args must be a list", item_where)
+        for index, entry in enumerate(managed_args):
+            ewhere = f"{item_where}.managed_args[{index}]"
+            _require(isinstance(entry, Mapping), "managed_args entry must be a mapping", ewhere)
+            unknown = set(entry) - {"flag", "value", "value_from"}
+            _require(
+                not unknown,
+                f"managed_args entry has unknown keys {sorted(unknown)}",
+                ewhere,
+            )
+            _check_str("managed_args.flag", entry.get("flag"), ewhere)
+            has_value = "value" in entry
+            has_source = "value_from" in entry
+            _require(
+                has_value != has_source,
+                "managed_args entry needs exactly one of 'value' or 'value_from'",
+                ewhere,
+            )
+            if has_value:
+                _check_str("managed_args.value", entry.get("value"), ewhere)
+            else:
+                _check_kind(
+                    "managed_args.value_from",
+                    entry.get("value_from"),
+                    MANAGED_ARG_VALUE_SOURCES,
+                    ewhere,
+                )
 
     if "argv_prefix" in value:
         _check_argv_list("argv_prefix", value["argv_prefix"], item_where)
