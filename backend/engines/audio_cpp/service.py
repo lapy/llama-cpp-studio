@@ -68,16 +68,17 @@ logger = get_logger(__name__)
 # same extension surface can serve more than one definition.
 from contextvars import ContextVar
 
-_DEFAULT_ENGINE_ID = default_audio_engine_id()
-_CURRENT_ENGINE: ContextVar[str] = ContextVar("audio_engine_id", default=_DEFAULT_ENGINE_ID)
+_CURRENT_ENGINE: ContextVar[str] = ContextVar("audio_engine_id", default="")
 
 
 def current_engine_id() -> str:
-    return _CURRENT_ENGINE.get()
+    # Resolved lazily: identity comes from the loaded definitions, and a
+    # module-snapshot at import would never see a definition added later.
+    return _CURRENT_ENGINE.get() or default_audio_engine_id()
 
 
 def set_engine_context(engine_id: str):
-    return _CURRENT_ENGINE.set(str(engine_id or _DEFAULT_ENGINE_ID))
+    return _CURRENT_ENGINE.set(str(engine_id or ""))
 
 
 def reset_engine_context(token) -> None:
@@ -95,7 +96,7 @@ def engine_for_path(path: str) -> str:
     for engine_id in audio_engine_ids():
         if requested.startswith(f"/api/{segment_for_engine(engine_id)}/"):
             return engine_id
-    return _DEFAULT_ENGINE_ID
+    return default_audio_engine_id()
 
 
 def _require_audio_cpp_enabled() -> None:

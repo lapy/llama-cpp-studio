@@ -90,3 +90,35 @@ def test_extension_prefix_and_context_follow_the_declared_engine(monkeypatch):
     finally:
         route.reset_engine_context(token)
     assert route.current_engine_id() == "audio_cpp"
+
+
+def test_default_engine_resolution_is_lazy_after_boot(monkeypatch):
+    """A definition added after import is visible; no import-time snapshot.
+
+    The audio service resolves the default engine through identity helpers on
+    every read, so clearing the definitions registry changes the fallback
+    immediately instead of returning a value captured at module import.
+    """
+    import backend.engines.registry as registry
+    from backend.engines.audio_cpp import service as route
+
+    monkeypatch.setattr(
+        registry, "ENGINE_REGISTRY", {"fixture_audio": SimpleNamespace(runtime_kind="audio_cpp")}
+    )
+    assert identity.default_audio_engine_id() == "fixture_audio"
+    assert route.engine_for_path("/api/health") == "fixture_audio"
+    token = route.set_engine_context("")
+    try:
+        assert route.current_engine_id() == "fixture_audio"
+    finally:
+        route.reset_engine_context(token)
+
+
+def test_service_module_does_not_snapshot_the_default_engine_at_import():
+    import inspect
+
+    from backend.engines.audio_cpp import service as route
+
+    assert "_DEFAULT_ENGINE_ID" not in vars(route)
+    source = inspect.getsource(route)
+    assert "default_audio_engine_id()" in source
