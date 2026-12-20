@@ -1086,7 +1086,7 @@ async def sync_source_build_task(
         try:
             from backend.engines.scan.scanner import scan_engine_version
 
-            scan_engine_version(store, engine, updated)
+            await asyncio.to_thread(scan_engine_version, store, engine, updated)
         except Exception as scan_e:
             logger.warning("Param scan after source sync failed: %s", scan_e)
 

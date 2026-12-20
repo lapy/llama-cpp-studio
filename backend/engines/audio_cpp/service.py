@@ -507,7 +507,7 @@ async def _sync_task(
             try:
                 from backend.engines.scan.scanner import scan_engine_version
 
-                scan_engine_version(store, current_engine_id(), updated)
+                await asyncio.to_thread(scan_engine_version, store, current_engine_id(), updated)
             except Exception as exc:
                 logger.warning("audio.cpp parameter scan failed after sync: %s", exc)
         if will_activate:
