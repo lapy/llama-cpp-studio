@@ -325,7 +325,10 @@ class GenericReleaseInstaller(GenericNativeInstaller):
         if parsed.scheme not in {"http", "https"}:
             raise RuntimeError("Refusing download from a non-HTTP URL")
         os.makedirs(os.path.dirname(dest), exist_ok=True)
-        async with httpx.AsyncClient(timeout=None, follow_redirects=True) as client:
+        # Connect/read bounded; no cap on streaming the full body (multi-GB
+        # archives legitimately take minutes with data flowing).
+        timeout = httpx.Timeout(connect=15.0, read=60.0, write=15.0, pool=15.0)
+        async with httpx.AsyncClient(timeout=timeout, follow_redirects=True) as client:
             async with client.stream("GET", url, headers=self._headers()) as response:
                 response.raise_for_status()
                 with open(dest, "wb") as handle:

@@ -167,7 +167,9 @@ async def run_shared_primitive(
         return {"version": str(context.get("input.requested_version") or "")}
 
     if primitive == "venv.create":
-        installer._ensure_venv()  # engine overrides (e.g. vLLM's Python gate) apply
+        # The venv bootstrap can run `python -m venv` for up to 300s; engine
+        # overrides (e.g. vLLM's Python gate) apply on the worker thread.
+        await asyncio.to_thread(installer._ensure_venv)
         return {"venv": installer._venv_path}
 
     if primitive == "pip.install_package":
@@ -222,9 +224,11 @@ async def run_shared_primitive(
                 requirements, with_, str(kwargs.get("cwd") or "") or None
             )
         code = await installer._run_pip(args, stage, **kwargs)
-        if code != 0 and with_.get("check_exit", True):
-            # 1Cat-vLLM's release bootstrap pip ignored the exit code
-            # outright; every other legacy call site failed on non-zero.
+        # A recipe opts OUT of exit-code checking two ways: ``check_exit:
+        # false`` (the 1Cat-vLLM release bootstrap ignored the code outright)
+        # or an ``accepted_exit_codes`` list on the plan step.
+        accepted = tuple(getattr(step, "accepted_exit_codes", ()) or ())
+        if code != 0 and with_.get("check_exit", True) and code not in accepted:
             raise PrimitiveExecutionError(error_template.format(code=code), exit_code=code)
         return {}
 
