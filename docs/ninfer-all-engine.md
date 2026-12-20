@@ -31,7 +31,7 @@ launcher selects a backend per `--devices` set.
 Only the Linux package is integrated. The upstream Windows `.7z` package and
 a source-build recipe are not part of this definition. The studio Docker image
 installs the `zstd` package used to extract the split archive (see the
-`Dockerfile`).
+`Dockerfile`); a bare host must provide a `zstd` executable on `PATH`.
 
 The engine uses the generic `/api/engines/ninfer_all` lifecycle: `install`
 (with an optional `version`/saved release version, otherwise the latest GitHub

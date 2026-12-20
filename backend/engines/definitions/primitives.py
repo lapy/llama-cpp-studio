@@ -470,18 +470,24 @@ async def run_shared_primitive(
                         f"expected {want_size} bytes, got {os.path.getsize(path)}"
                     )
                 want_sha = str(part.get("sha256") or "").strip().lower()
-                if want_sha and _sha256_file(path).lower() != want_sha:
+                if want_sha and (await asyncio.to_thread(_sha256_file, path)).lower() != want_sha:
                     raise PrimitiveExecutionError(
                         f"Checksum mismatch for {part.get('name') or os.path.basename(path)}"
                     )
-            with open(archive_path, "wb") as output:
-                for path in part_paths:
-                    with open(path, "rb") as source:
-                        while True:
-                            chunk = source.read(1024 * 1024)
-                            if not chunk:
-                                break
-                            output.write(chunk)
+
+            def _join_parts() -> None:
+                # Multi-GB joins stay off the event loop; failure cleanup is
+                # handled by the surrounding except path.
+                with open(archive_path, "wb") as output:
+                    for path in part_paths:
+                        with open(path, "rb") as source:
+                            while True:
+                                chunk = source.read(1024 * 1024)
+                                if not chunk:
+                                    break
+                                output.write(chunk)
+
+            await asyncio.to_thread(_join_parts)
             for path in part_paths:
                 if os.path.isfile(path):
                     os.remove(path)
@@ -527,7 +533,10 @@ async def run_shared_primitive(
                 process = subprocess.Popen(
                     [zstd, "-dc", "--", archive_path],
                     stdout=subprocess.PIPE,
-                    stderr=subprocess.PIPE,
+                    # Quiet mode; a full stderr pipe buffer would stall the
+                    # stream while tarfile consumes stdout, so keep it empty
+                    # and rely on the exit code plus zstd's own diagnostics.
+                    stderr=subprocess.DEVNULL,
                 )
                 try:
                     with tarfile.open(fileobj=process.stdout, mode="r|") as archive:
@@ -535,16 +544,14 @@ async def run_shared_primitive(
                         # paths, traversal and escaping links, matching _safe_extract_tar.
                         archive.extractall(dest, filter="data")
                 finally:
-                    stderr = process.stderr.read() if process.stderr else b""
                     if process.stdout:
                         process.stdout.close()
-                    if process.stderr:
-                        process.stderr.close()
                     code = process.wait()
                 if code != 0:
                     raise PrimitiveExecutionError(
-                        f"zstd failed to extract {os.path.basename(archive_path)}: "
-                        f"{stderr.decode('utf-8', errors='replace').strip()}"
+                        f"zstd failed to extract {os.path.basename(archive_path)} "
+                        f"(exit code {code}; check the 'zstd' executable and "
+                        f"available disk space)"
                     )
                 return
             if lower.endswith((".tar.gz", ".tgz")):

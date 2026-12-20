@@ -345,6 +345,10 @@ def _item_for_entry(
 class ManifestCatalogProvider:
     """Local catalog provider backed by a definition-declared manifest file."""
 
+    # Parsed entries keyed by (path, mtime, size); the bundled catalogs are
+    # tiny but search/lookup re-reads them per request otherwise.
+    _entry_cache: Dict[Tuple[str, float, int], Dict[str, Dict[str, Any]]] = {}
+
     def __init__(self, config: ManifestCatalogConfig):
         self.config = config
         self.id = config.provider_id
@@ -355,7 +359,16 @@ class ManifestCatalogProvider:
         }
 
     def _entries(self) -> Dict[str, Dict[str, Any]]:
-        return load_manifest_entries(self.config.manifest_path)
+        stat = os.stat(self.config.manifest_path)
+        cache_key = (self.config.manifest_path, stat.st_mtime, stat.st_size)
+        cached = ManifestCatalogProvider._entry_cache.get(cache_key)
+        if cached is not None:
+            # Callers mutate the mapping (items()/sort order); hand out a copy.
+            return dict(cached)
+        entries = load_manifest_entries(self.config.manifest_path)
+        ManifestCatalogProvider._entry_cache.clear()
+        ManifestCatalogProvider._entry_cache[cache_key] = entries
+        return dict(entries)
 
     def items(self) -> List[Dict[str, Any]]:
         entries = self._entries()
