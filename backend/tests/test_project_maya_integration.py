@@ -147,6 +147,42 @@ def test_maya_profile_launches_upstream_http_server_with_the_config(monkeypatch,
     assert excinfo.value.field == "model"
 
 
+def test_maya_rejects_custom_argument_overrides_of_owned_flags(monkeypatch, tmp_path):
+    from backend.proxy import commands, launch_spec, profile_launch
+
+    install_dir = tmp_path / "install"
+    python_dir = install_dir / "venv" / "bin"
+    python_dir.mkdir(parents=True)
+    python = python_dir / "python"
+    python.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
+    python.chmod(0o755)
+    config = tmp_path / "maya-demo.json"
+    config.write_text('{"model_name": "Demo"}', encoding="utf-8")
+    active = {
+        "version": "1.2.33",
+        "install_dir": str(install_dir),
+        "venv_path": str(install_dir / "venv"),
+    }
+    monkeypatch.setattr(launch_spec, "_active_row", lambda engine: active)
+    monkeypatch.setattr(commands, "_active_engine_param_index", lambda engine: {})
+    model = {"id": "maya-demo", "local_path": str(config)}
+
+    for flag, value in (
+        ("--engine", "mock"),
+        ("--config", "/tmp/other.json"),
+        ("--host", "0.0.0.0"),
+        ("--port", "9999"),
+    ):
+        with pytest.raises(launch_spec.LaunchCompileError) as excinfo:
+            profile_launch.compile_profile_launch(
+                model,
+                {"custom_args": f"{flag} {value}"},
+                "maya-demo",
+                ENGINE_ID,
+            )
+        assert excinfo.value.field == flag
+
+
 def test_maya_declares_a_definition_driven_argparse_help_discovery():
     from backend.engines.scan.help_parsers import parse_lmdeploy_api_server_help
     from backend.engines.scan.scanner import DEFINITION_HELP_PARSERS

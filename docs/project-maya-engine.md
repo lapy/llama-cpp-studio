@@ -150,15 +150,15 @@ text does not print: `--idle-unload` is a float, `--script` is repeatable,
 `--port` defaults to 8095 and `--engine` defaults to `mock`. The complete
 v1.2.33 help capture (14 flags) is pinned with a catalog snapshot and asserts
 zero missing, reserved-missing or extra flags. `--engine`, `--config`, `--host`,
-`--port`, `--api-key`, `--open`, `--parent-pipe`, `--script` and `--help` are
-reserved because Studio composes those arguments or they do not apply to its
-managed launch. The remaining server flags (`--gpu`, `--tokenizer`,
-`--idle-unload`, `--fit-max-tokens`, `--mcp-config`) are model-process tuning
-overrides, not Maya's model-native argument surface. Configure model, tokenizer,
-companions, native arguments and sampling in Maya's JSON config rather than
-expecting Studio's generic parameter form to rewrite it. Image support depends
-on the selected Maya model/config; the imported record declares text input by
-default.
+`--port`, `--api-key`, `--open`, `--parent-pipe`, `--script`, `--tokenizer` and
+`--help` are reserved because Studio composes those arguments, the JSON config
+owns them, or they do not apply to the managed launch. The remaining server
+flags (`--gpu`, `--idle-unload`, `--fit-max-tokens`, `--mcp-config`) are
+model-process tuning overrides, not Maya's model-native argument surface.
+Configure model, tokenizer, companions, native arguments and sampling in Maya's
+JSON config rather than expecting Studio's generic parameter form to rewrite
+it. Image support depends on the selected Maya model/config; the imported
+record declares text input by default.
 
 The lifecycle uses the shared source install, sync, removal and status verbs.
 Sync fetches the selected branch, keeps the managed venv and re-runs Maya setup

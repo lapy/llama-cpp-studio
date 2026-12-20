@@ -359,10 +359,11 @@ def test_maya_serve_help_full_regression():
         "open",
         "parent_pipe",
         "script",
+        "tokenizer",
         "help",
     ):
         assert by_key[key]["reserved"] is True
-    for key in ("gpu", "idle_unload", "fit_max_tokens", "mcp_config", "tokenizer"):
+    for key in ("gpu", "idle_unload", "fit_max_tokens", "mcp_config"):
         assert by_key[key]["reserved"] is False
 
 

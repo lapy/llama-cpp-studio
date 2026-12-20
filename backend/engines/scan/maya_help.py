@@ -27,6 +27,7 @@ _MAYA_RESERVED_KEYS = frozenset(
         "open",  # managed server must not launch a browser
         "parent_pipe",  # Studio launches the server directly, not via maya.py
         "script",  # mock-engine only; --engine is always maya here
+        "tokenizer",  # generated JSON config owns the tokenizer path
     }
 )
 

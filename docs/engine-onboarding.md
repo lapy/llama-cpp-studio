@@ -254,6 +254,10 @@ that adds the definition, with the guarding tests beside them.
 - Declare the port through `port_binding`; `--port` and `--host` are Studio's.
 - Artifact-derived inputs (model path, launch config, n-gram table, adapters)
   belong in `model_binding` / `companion_args`, never in user-editable params.
+- Inputs owned by a generated model config are reserved too, even when upstream
+  exposes a CLI override for them: Maya's generated JSON owns the tokenizer
+  path and server.py overwrites `--tokenizer` from that config, so the flag is
+  reserved rather than offered as a misleading editable parameter.
 - Every flag Studio composes must be **reserved** in the scanned parameter
   catalog so a saved setting or custom argument cannot collide with it. Shared
   help parsers use `RESERVED_FLAGS`; a dedicated parser (`ninfer_help`) marks
