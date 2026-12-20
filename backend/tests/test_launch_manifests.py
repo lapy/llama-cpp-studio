@@ -263,7 +263,7 @@ def test_each_engine_compiles_structured_argv(monkeypatch, tmp_path, engine):
             "out": ["text"],
             "context": 2048,
         }
-    elif engine in {"vllm", "1cat_vllm", "revolta"}:
+    elif engine in {"vllm", "1cat_vllm", "revolta", "1catrt"}:
         assert compiled.proxy.capabilities == {"in": ["text"], "out": ["text"]}
     elif engine == "audio_cpp":
         assert compiled.proxy.capabilities == {"disableAuto": True}

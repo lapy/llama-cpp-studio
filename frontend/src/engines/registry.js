@@ -571,6 +571,13 @@ const PRESENTATION_BY_KIND = Object.freeze({
       subtitle: 'Native .ninfer models on NVIDIA GPUs.',
     }),
   }),
+  rust_native: Object.freeze({
+    icon: 'pi-bolt',
+    card: Object.freeze({
+      mark: Object.freeze({ icon: 'pi pi-bolt' }),
+      subtitle: 'Rust + AOT CUDA SM70 on Tesla V100.',
+    }),
+  }),
   venv: Object.freeze({
     icon: 'pi-server',
     card: Object.freeze({

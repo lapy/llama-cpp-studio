@@ -1,0 +1,502 @@
+# AUTHORITATIVE engine definition (hand-authored; NOT exported).
+#
+# 1CatRT is the Rust 2024 / AOT CUDA SM70 successor to the Python 1Cat-vLLM
+# engine (upstream renamed 1Cat-vLLM -> 1CatRT and rewrote main in Rust for
+# v2.0.0; the Python line is archived on branch release/v1.6 and keeps its own
+# `1cat_vllm` definition here). Its release is a native archive containing the
+# `onecat` executable, `lib1cat_sm70.so` and (in the default bundle) the CUDA
+# 12 runtime libraries it resolves through $ORIGIN/../lib. There is no Python
+# environment and no source-build recipe: upstream publishes prebuilt Linux
+# x86_64 archives only.
+schema_version: 2
+id: 1catrt
+extends:
+- text_generation_tasks
+label: 1CatRT
+ui_kind: rust_native
+repository_source: 1CatRT
+native_host: release_archive
+install_kind: prebuilt
+runtime_kind: onecat_rt
+scanner_kind: onecat_help
+active_path_fields:
+- server_binary_path
+artifact_formats:
+- safetensors
+- gguf
+package_kinds:
+- hf_snapshot
+- single_file
+- sharded_bundle
+input_modalities:
+- image
+- text
+output_modalities:
+- embedding
+- text
+discovery:
+  mode: probes
+  parser: onecat_help
+  # Source builds link the managed CUDA 12.8 runtime; the help probe runs the
+  # installed binary, so it needs the same toolkit libraries as launch.
+  cuda_env: '12.8'
+  probe_argv_prefix:
+  - serve
+  - --help
+  cwd: bin_dir
+lifecycle:
+  update_source:
+    kind: github_releases
+    repo: 1CatAI/1CatRT
+    timeout: 30
+  default_repo_url: https://github.com/1CatAI/1CatRT.git
+  binary_name: onecat
+  root_name: 1catrt
+  log_name: 1catrt-install.log
+  version_setting_key: release_version
+  forget_errors: swallow
+  # Source builds compile SM70 CUDA kernels with nvcc (CUDA 12.8) and the
+  # shared Rust toolchain (upstream pins Rust 1.95.0 in rust-toolchain.toml).
+  build_env: cuda
+  cuda_home_fallback: /usr/local/cuda-12.8
+  build_env_vars:
+    CARGO_BUILD_JOBS: '8'
+    MAX_JOBS: '8'
+    ONECAT_RELEASE_BUILD: '1'
+  build_rust: true
+settings_defaults:
+  source_repo: https://github.com/1CatAI/1CatRT.git
+  source_branch: main
+  release_version: ''
+recipes:
+  release:
+  - id: resolve_release
+    uses: prereqs.resolve_release_assets
+    requires:
+    - input.requested_version
+    produces:
+    - release_plan
+    - archive_path
+    - release_tag
+    - archive_download_label
+  - id: clear_dir
+    uses: fs.remove_tree
+    requires:
+    - input.install_dir
+    with:
+      path_from: input.install_dir
+  - id: ensure_dir
+    uses: fs.ensure_dir
+    requires:
+    - input.install_dir
+    with:
+      path_from: input.install_dir
+  - id: download_archive
+    uses: archive.download_parts
+    requires:
+    - release_plan
+    with:
+      plan_from: release_plan
+      progress: 25
+      progress_message_from: archive_download_label
+      progress_done: 82
+      progress_message_done: Downloaded and verified 1CatRT release archive
+  - id: extract_archive
+    uses: archive.extract_tar
+    requires:
+    - archive_path
+    - input.install_dir
+    with:
+      archive_from: archive_path
+      dest_from: input.install_dir
+      delete_after: true
+      progress: 85
+      progress_message: Extracting 1CatRT
+  - id: locate_binary
+    uses: artifact.locate
+    requires:
+    - input.install_dir
+    with:
+      root_from: input.install_dir
+      filename: onecat
+      # `artifact.locate` emits the key named by `label` (default `binary`);
+      # publish.install reads `server_binary_path_from: server`.
+      label: server
+      chmod: '0755'
+      error: onecat was not found in the 1CatRT release archive
+    produces:
+    - server
+  - id: publish_install
+    uses: publish.install
+    requires:
+    - server
+    - input.install_dir
+    - input.version_name
+    with:
+      server_binary_path_from: server
+  source:
+  - id: compose_env
+    uses: env.compose
+    requires:
+    - input.engine_root
+    produces:
+    - build_env
+  - id: checkout
+    uses: vcs.workspace_checkout
+    requires:
+    - input.repo_url
+    - input.branch
+    produces:
+    - checkout
+  - id: ensure_rust
+    uses: toolchain.ensure
+    requires:
+    - build_env
+    with:
+      kind: rust
+      installer_url: https://sh.rustup.rs
+      progress_window:
+      - 4
+      - 16
+  - id: configure_sm70
+    uses: cmake.configure
+    requires:
+    - checkout
+    - build_env
+    with:
+      argv:
+      - cmake
+      - -S
+      - csrc/sm70
+      - -B
+      - build/cpp
+      - -G
+      - Ninja
+      - -DCMAKE_BUILD_TYPE=Release
+      - -DCMAKE_CUDA_ARCHITECTURES=70
+      cwd_from: checkout
+      env_from: build_env
+      stage: configure
+      progress: 20
+      progress_message: Configuring 1CatRT SM70 kernels
+  - id: build_sm70
+    uses: cmake.build
+    requires:
+    - checkout
+    - build_env
+    with:
+      argv:
+      - cmake
+      - --build
+      - build/cpp
+      - -j
+      - '8'
+      cwd_from: checkout
+      env_from: build_env
+      stage: build
+      progress: 30
+      progress_message: Building 1CatRT SM70 CUDA kernels
+  - id: build_onecat
+    uses: exec.run_logged
+    requires:
+    - checkout
+    - build_env
+    with:
+      argv:
+      - cargo
+      - build
+      - --manifest-path
+      - crates/Cargo.toml
+      - --release
+      - --locked
+      - --bin
+      - onecat
+      cwd_from: checkout
+      env_from: build_env
+      stage: build
+      error: cargo build of onecat failed with status {code}
+  - id: install_cuda_library
+    uses: exec.run_logged
+    requires:
+    - checkout
+    with:
+      # The source-built binary's RPATH contains $ORIGIN; a sibling
+      # lib1cat_sm70.so resolves without a build-host path leak.
+      argv:
+      - install
+      - -D
+      - -m
+      - '0644'
+      - build/cpp/lib1cat_sm70.so
+      - crates/target/release/lib1cat_sm70.so
+      cwd_from: checkout
+      stage: build
+      error: failed to install lib1cat_sm70.so beside onecat
+  - id: capture_commit
+    uses: vcs.capture_commit
+    requires:
+    - checkout
+    produces:
+    - source_commit
+    with:
+      path_from: checkout
+  - id: locate_binary
+    uses: artifact.locate
+    requires:
+    - checkout
+    with:
+      root_from: checkout
+      filename: onecat
+      label: server
+      chmod: '0755'
+      error: onecat was not found after the 1CatRT source build
+    produces:
+    - server
+  - id: publish_install
+    uses: publish.install
+    requires:
+    - server
+    - input.install_dir
+    - input.version_name
+    with:
+      server_binary_path_from: server
+      source_commit_from: source_commit
+  sync:
+  - id: compose_env
+    uses: env.compose
+    requires:
+    - input.engine_root
+    produces:
+    - build_env
+  - id: checkout
+    uses: vcs.workspace_checkout
+    requires:
+    - input.repo_url
+    - input.branch
+    produces:
+    - checkout
+  - id: ensure_rust
+    uses: toolchain.ensure
+    requires:
+    - build_env
+    with:
+      kind: rust
+      installer_url: https://sh.rustup.rs
+      progress_window:
+      - 4
+      - 16
+  - id: configure_sm70
+    uses: cmake.configure
+    requires:
+    - checkout
+    - build_env
+    with:
+      argv:
+      - cmake
+      - -S
+      - csrc/sm70
+      - -B
+      - build/cpp
+      - -G
+      - Ninja
+      - -DCMAKE_BUILD_TYPE=Release
+      - -DCMAKE_CUDA_ARCHITECTURES=70
+      cwd_from: checkout
+      env_from: build_env
+      stage: configure
+      progress: 20
+      progress_message: Configuring 1CatRT SM70 kernels
+  - id: build_sm70
+    uses: cmake.build
+    requires:
+    - checkout
+    - build_env
+    with:
+      argv:
+      - cmake
+      - --build
+      - build/cpp
+      - -j
+      - '8'
+      cwd_from: checkout
+      env_from: build_env
+      stage: build
+      progress: 30
+      progress_message: Building 1CatRT SM70 CUDA kernels
+  - id: build_onecat
+    uses: exec.run_logged
+    requires:
+    - checkout
+    - build_env
+    with:
+      argv:
+      - cargo
+      - build
+      - --manifest-path
+      - crates/Cargo.toml
+      - --release
+      - --locked
+      - --bin
+      - onecat
+      cwd_from: checkout
+      env_from: build_env
+      stage: build
+      error: cargo build of onecat failed with status {code}
+  - id: install_cuda_library
+    uses: exec.run_logged
+    requires:
+    - checkout
+    with:
+      argv:
+      - install
+      - -D
+      - -m
+      - '0644'
+      - build/cpp/lib1cat_sm70.so
+      - crates/target/release/lib1cat_sm70.so
+      cwd_from: checkout
+      stage: build
+      error: failed to install lib1cat_sm70.so beside onecat
+  - id: capture_commit
+    uses: vcs.capture_commit
+    requires:
+    - checkout
+    produces:
+    - source_commit
+    with:
+      path_from: checkout
+  - id: locate_binary
+    uses: artifact.locate
+    requires:
+    - checkout
+    with:
+      root_from: checkout
+      filename: onecat
+      label: server
+      chmod: '0755'
+      error: onecat was not found after the 1CatRT source build
+    produces:
+    - server
+  - id: record_update
+    uses: publish.record_update
+    requires:
+    - server
+    - input.version_name
+    with:
+      server_binary_path_from: server
+      source_commit_from: source_commit
+  remove:
+  - id: remove_install_dir
+    uses: fs.remove_tree
+    requires:
+    - input.delete_target
+    - input.retire_references
+    with:
+      path_from: input.delete_target
+      retire_references_from: input.retire_references
+  - id: remove_binary_file
+    uses: fs.remove_file
+    requires:
+    - input.file_target
+    - input.retire_references
+    when:
+      exists:
+        field: input.file_target
+    with:
+      path_from: input.file_target
+      release_hold_from: input.retire_references
+      optional: true
+  - id: forget_row
+    uses: publish.forget
+    requires:
+    - input.registered
+    - input.version_name
+  remove_version:
+  - id: remove_install_dir
+    uses: fs.remove_tree
+    requires:
+    - input.delete_target
+    - input.retire_references
+    with:
+      path_from: input.delete_target
+      retire_references_from: input.retire_references
+  - id: remove_binary_file
+    uses: fs.remove_file
+    requires:
+    - input.file_target
+    - input.retire_references
+    when:
+      exists:
+        field: input.file_target
+    with:
+      path_from: input.file_target
+      release_hold_from: input.retire_references
+      optional: true
+  - id: forget_row
+    uses: publish.forget
+    requires:
+    - input.registered
+    - input.version_name
+release_assets:
+  repository: 1CatAI/1CatRT
+  repository_url: https://github.com/1CatAI/1CatRT.git
+  # The default ("bundle") archive, not the `-thin` pure-Apache variant: the
+  # bundle carries libcudart/libcublas/libcublasLt beside lib1cat_sm70.so so a
+  # host with only an NVIDIA driver can run it. fnmatch requires the literal
+  # `sm70.tar.gz` suffix, so the thin archive never matches.
+  asset_pattern: 1catrt-*-linux-x86_64-sm70.tar.gz
+  checksum_pattern: '{stem}.tar.gz.sha256'
+  archive_format: tar.gz
+runtime_profiles:
+  default:
+    default: true
+    description: 1CatRT Rust SM70 server (onecat serve)
+    executable:
+      kind: native_artifact
+      name: server_binary_path
+    argv_prefix:
+    - serve
+    model_binding:
+      mode: flag
+      flag: --model
+      source: hf_local_path
+    port_binding:
+      flag: --port
+    # onecat validates nothing about `model` on chat requests, but /v1/models,
+    # the Responses/LoRA paths and the response `model` field all use the
+    # served name. Bind the stable Studio proxy id so rewritten requests match.
+    alias_binding:
+      flag: --served-name
+    managed_args:
+    # The CLI default is 0.0.0.0; Studio's proxy always dials loopback.
+    - flag: --host
+      value: 127.0.0.1
+    # `--devices` takes CUDA-visible indices (a comma list). With Studio's GPU
+    # selection CUDA_VISIBLE_DEVICES is narrowed to 0..N-1, so emit those.
+    - flag: --devices
+      value_from: selected_cuda_devices
+    env:
+      # Source builds link the host CUDA 12.8 runtime rather than bundling it;
+      # the release bundle keeps its own RPATH libraries. If no managed CUDA
+      # toolkit is installed this contributes nothing and the bundle still works.
+      cuda: '12.8'
+      # Studio anchors the .1cw pack cache (ONECAT_CACHE_DIR beats the
+      # $HOME/.cache/1cat default), XDG caches and the driver compute cache
+      # inside the active install; a rebuild starts from an empty tree.
+      caches:
+      - XDG_CACHE_HOME
+      - CUDA_CACHE_PATH
+      - ONECAT_CACHE_DIR
+launch_policy:
+  cpu_supported: false
+  gpu_archs:
+  - sm70
+  runtime_context_key: max_context
+  capcompat: true
+catalog:
+  providers:
+  - huggingface
+upstream:
+  repository_url: https://github.com/1CatAI/1CatRT.git
+data_dirs:
+- 1catrt

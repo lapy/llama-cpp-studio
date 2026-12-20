@@ -18,8 +18,16 @@ class ReleaseAssetError(RuntimeError):
     """The release does not contain an installable asset group."""
 
 
-async def fetch_github_release(repository: str, version: Any = None) -> Mapping[str, Any]:
-    """Return the GitHub release JSON for a tag (or the latest release)."""
+async def fetch_github_release(
+    repository: str, version: Any = None, *, tag_prefix: str = ""
+) -> Mapping[str, Any]:
+    """Return the GitHub release JSON for a tag (or the latest release).
+
+    With no explicit ``version``, ``tag_prefix`` selects the newest published
+    release whose tag starts with that prefix. This keeps an engine install
+    track on a maintained legacy line after upstream reuses the repository for
+    a new generation.
+    """
     headers = {"Accept": "application/vnd.github+json"}
     token = os.getenv("GITHUB_TOKEN")
     if token:
@@ -29,6 +37,21 @@ async def fetch_github_release(repository: str, version: Any = None) -> Mapping[
             tag = str(version)
             tag = tag if tag.startswith("v") else f"v{tag}"
             url = f"https://api.github.com/repos/{repository}/releases/tags/{tag}"
+        elif tag_prefix:
+            response = await client.get(
+                f"https://api.github.com/repos/{repository}/releases",
+                params={"per_page": 100},
+            )
+            response.raise_for_status()
+            releases = response.json() or []
+            for release in releases:
+                if release.get("draft") or release.get("prerelease"):
+                    continue
+                if str(release.get("tag_name") or "").startswith(tag_prefix):
+                    return release
+            raise RuntimeError(
+                f"No published release for {repository} matches tag prefix {tag_prefix!r}"
+            )
         else:
             url = f"https://api.github.com/repos/{repository}/releases/latest"
         response = await client.get(url)

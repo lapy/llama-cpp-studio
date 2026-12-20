@@ -123,6 +123,10 @@ def test_default_shadow_registry_untouched_by_reference_directory():
         # NInfer-All installs a prebuilt release archive and uses the
         # generic active-install removal flow.
         "ninfer_all": {"release", "remove", "remove_version"},
+        # 1CatRT is the Rust successor to 1Cat-vLLM: a prebuilt release
+        # archive installed under its own engine id, alongside the legacy
+        # Python engine definition.
+        "1catrt": {"release", "source", "sync", "remove", "remove_version"},
     }
     for definition in registry.all():
         # Only engines whose Phase 3 cutover has shipped carry v2 recipes;

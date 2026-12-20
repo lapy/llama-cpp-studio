@@ -78,7 +78,7 @@ V2_ONLY_KEYS = (
     "ui_kind",
 )
 
-UI_KINDS = frozenset({"audio", "sglang", "native", "venv", "ninfer"})
+UI_KINDS = frozenset({"audio", "sglang", "native", "venv", "ninfer", "rust_native"})
 
 # YAML campaign S3: what a generic (data-driven) lifecycle registration and
 # the GenericVenvInstaller need beyond identity/capabilities. Purely optional
@@ -185,6 +185,7 @@ def _validate_lifecycle(value: Any, where: str) -> Tuple[Tuple[str, Any], ...]:
             "package",
             "repo",
             "branch",
+            "tag_prefix",
             "timeout",
             "error_status",
         }
@@ -225,6 +226,9 @@ def _validate_lifecycle(value: Any, where: str) -> Tuple[Tuple[str, Any], ...]:
                 f"lifecycle.update_source kind {kind} requires repo",
                 where,
             )
+        if "tag_prefix" in update_source:
+            _require(kind == "github_releases", "tag_prefix requires github_releases", where)
+            _check_str("lifecycle.update_source.tag_prefix", update_source["tag_prefix"], where)
     if "prefer_source_install" in value:
         _check_bool("lifecycle.prefer_source_install", value["prefer_source_install"], where)
     if "status_fallback" in value:
@@ -555,7 +559,16 @@ def _validate_request_defaults(value: Any, where: str) -> Tuple[Tuple[str, Any],
 # adapter map, and proxy runtime kinds) without this module importing them.
 INSTALL_KINDS: FrozenSet[str] = frozenset({"cmake", "prebuilt", "python_venv"})
 RUNTIME_KINDS: FrozenSet[str] = frozenset(
-    {"llama_server", "lmdeploy", "onecat_vllm", "vllm", "sglang", "audio_cpp", "ninfer"}
+    {
+        "llama_server",
+        "lmdeploy",
+        "onecat_vllm",
+        "onecat_rt",
+        "vllm",
+        "sglang",
+        "audio_cpp",
+        "ninfer",
+    }
 )
 SCANNER_KINDS: FrozenSet[str] = frozenset(
     {
@@ -566,6 +579,7 @@ SCANNER_KINDS: FrozenSet[str] = frozenset(
         "sglang_diffusion_help",
         "audio_cpp",
         "ninfer_help",
+        "onecat_help",
     }
 )
 
@@ -1575,26 +1589,9 @@ def _validate_build_wheels_with(step_id: str, value: Any, where: str) -> None:
 
 
 def _validate_release_assets_with(step_id: str, value: Any, where: str) -> None:
-    _require(isinstance(value, Mapping), f"step {step_id!r} 'with' must be a mapping", where)
-    unknown = set(value) - {"repository", "wheel_groups", "error"}
-    _require(not unknown, f"step {step_id!r} 'with' has unknown keys {sorted(unknown)}", where)
-    _check_str("prereqs.resolve_release_assets.repository", value.get("repository"), where)
-    if "error" in value:
-        _check_str("prereqs.resolve_release_assets.error", value["error"], where)
-    groups = value.get("wheel_groups")
-    _require(
-        isinstance(groups, Sequence) and not isinstance(groups, (str, bytes)) and bool(groups),
-        "prereqs.resolve_release_assets.wheel_groups must be a non-empty list",
-        where,
-    )
-    for index, group in enumerate(groups):
-        gwhere = f"{where}.prereqs.resolve_release_assets.wheel_groups[{index}]"
-        _require(isinstance(group, Mapping), "wheel group must be a mapping", gwhere)
-        unknown = set(group) - {"prefixes", "required_prefixes"}
-        _require(not unknown, f"wheel group has unknown keys {sorted(unknown)}", gwhere)
-        _check_argv_list("wheel group prefixes", group.get("prefixes"), gwhere)
-        if "required_prefixes" in group:
-            _check_argv_list("wheel group required_prefixes", group["required_prefixes"], gwhere)
+    from backend.engines.definitions.schema_profiles import validate_release_assets_with
+
+    validate_release_assets_with(step_id, value, where)
 
 
 def _validate_recipes(value: Any, where: str) -> Tuple[Tuple[str, Tuple[Dict[str, Any], ...]], ...]:

@@ -13,7 +13,7 @@ from backend.engines.definitions.loader import load_default_engine_definitions
 from backend.engines.python.generic import GenericVenvInstaller, get_definition_installer
 
 ENGINE_ID = "1cat_vllm"
-GITHUB_REPO = "1CatAI/1Cat-vLLM"
+GITHUB_REPO = "1CatAI/1CatRT"
 
 
 def _installer(engine_id: str, **kwargs) -> GenericVenvInstaller:

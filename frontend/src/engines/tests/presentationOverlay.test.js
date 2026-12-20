@@ -25,4 +25,14 @@ describe('presentationForEngine', () => {
   it('keeps the local descriptor for a shipped engine', () => {
     expect(presentationForEngine('llama_cpp', [])).toBe(ENGINE_DESCRIPTORS.llama_cpp)
   })
+
+  it('maps the rust_native ui_kind to its bolt card presentation', () => {
+    const presentation = presentationForEngine('catrt_fixture', [
+      { id: 'catrt_fixture', label: 'CatRT Fixture', ui_kind: 'rust_native' },
+    ])
+    expect(presentation.label).toBe('CatRT Fixture')
+    expect(presentation.icon).toBe('pi-bolt')
+    expect(presentation.card.subtitle).toBe('Rust + AOT CUDA SM70 on Tesla V100.')
+    expect(presentation.card.mark.icon).toBe('pi pi-bolt')
+  })
 })

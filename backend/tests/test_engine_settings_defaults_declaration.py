@@ -29,8 +29,8 @@ EXPECTED_DEFAULTS = {
         "compat_torch_index_url": "https://download.pytorch.org/whl/cu126",
     },
     "1cat_vllm": {
-        "source_repo": "https://github.com/1CatAI/1Cat-vLLM.git",
-        "source_branch": "main",
+        "source_repo": "https://github.com/1CatAI/1CatRT.git",
+        "source_branch": "release/v1.6",
         "release_version": "",
     },
     "sglang": {

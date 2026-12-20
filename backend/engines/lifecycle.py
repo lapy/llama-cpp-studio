@@ -52,6 +52,7 @@ ENGINE_REPO_LABELS = {
     "unsloth_llama": "Unsloth llama.cpp",
     "lmdeploy": "LMDeploy",
     "1cat_vllm": "1Cat-vLLM",
+    "1catrt": "1CatRT",
     "sglang": "SGLang",
     "sglang_v100": "SGLang-V100",
     "sglang_sxm2": "SGLang-SXM2",

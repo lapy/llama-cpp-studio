@@ -24,7 +24,7 @@ from backend.engines.definitions.schema import (
 
 
 MODEL_BINDING_MODES = frozenset({"positional", "flag"})
-MODEL_BINDING_SOURCES = frozenset({"huggingface_id", "local_path"})
+MODEL_BINDING_SOURCES = frozenset({"huggingface_id", "local_path", "hf_local_path"})
 # Values a Studio-managed profile argument can derive at launch compile time:
 # `request_log` is a Studio-owned metadata file path; `selected_cuda_devices`
 # is the in-process index list of the GPUs chosen in Studio's GPU control.
@@ -463,3 +463,29 @@ def validate_launch_policy(value: Any, where: str) -> Tuple[Tuple[str, Any], ...
             str(modality): str(key) for modality, key in normalized["input_modality_params"].items()
         }
     return tuple((key, normalized[key]) for key in sorted(normalized))
+
+
+def validate_release_assets_with(step_id: str, value: Any, where: str) -> None:
+    """Validate a ``prereqs.resolve_release_assets`` recipe step."""
+    _require(isinstance(value, Mapping), f"step {step_id!r} 'with' must be a mapping", where)
+    unknown = set(value) - {"repository", "wheel_groups", "error", "tag_prefix"}
+    _require(not unknown, f"step {step_id!r} 'with' has unknown keys {sorted(unknown)}", where)
+    _check_str("prereqs.resolve_release_assets.repository", value.get("repository"), where)
+    if "error" in value:
+        _check_str("prereqs.resolve_release_assets.error", value["error"], where)
+    if "tag_prefix" in value:
+        _check_str("prereqs.resolve_release_assets.tag_prefix", value["tag_prefix"], where)
+    groups = value.get("wheel_groups")
+    _require(
+        isinstance(groups, Sequence) and not isinstance(groups, (str, bytes)) and bool(groups),
+        "prereqs.resolve_release_assets.wheel_groups must be a non-empty list",
+        where,
+    )
+    for index, group in enumerate(groups):
+        gwhere = f"{where}.prereqs.resolve_release_assets.wheel_groups[{index}]"
+        _require(isinstance(group, Mapping), "wheel group must be a mapping", gwhere)
+        unknown = set(group) - {"prefixes", "required_prefixes"}
+        _require(not unknown, f"wheel group has unknown keys {sorted(unknown)}", gwhere)
+        _check_argv_list("wheel group prefixes", group.get("prefixes"), gwhere)
+        if "required_prefixes" in group:
+            _check_argv_list("wheel group required_prefixes", group["required_prefixes"], gwhere)

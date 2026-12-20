@@ -330,5 +330,7 @@ class ReleaseArchiveInstaller(GenericNativeInstaller):
             extra_context=context,
         )
 
-    async def install_from_source(self, *args, **kwargs):  # pragma: no cover - no source recipe
-        raise RuntimeError(f"{self.label} installs from published release archives only")
+    async def install_from_source(self, *args, **kwargs):
+        if "source" not in dict(self._definition.recipes):
+            raise RuntimeError(f"{self.label} installs from published release archives only")
+        return await super().install_from_source(*args, **kwargs)

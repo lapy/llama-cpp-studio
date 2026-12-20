@@ -37,6 +37,7 @@ EXPECTED_LIFECYCLE = {
     "llama_cpp",
     "lmdeploy",
     "ninfer_all",
+    "1catrt",
     "revolta",
     "sglang",
     "sglang_sxm2",
@@ -47,7 +48,11 @@ EXPECTED_LIFECYCLE = {
 
 PYPI_PAYLOAD = {"info": {"version": "9.9.9"}, "releases": {"9.9.8": [], "9.9.9": []}}
 COMMIT_PAYLOAD = {"sha": "f" * 40, "html_url": "https://github.com/x/y/commit/ffff"}
-RELEASES_PAYLOAD = [{"tag_name": "v2.0.0", "prerelease": False, "name": "two"}]
+RELEASES_PAYLOAD = [
+    {"tag_name": "v2.0.0", "prerelease": False, "name": "rust generation"},
+    {"tag_name": "v1.6.1", "prerelease": False, "name": "legacy python"},
+    {"tag_name": "v1.6.0", "prerelease": False, "name": "legacy python"},
+]
 
 PAYLOADS = {
     "vllm": PYPI_PAYLOAD,
@@ -63,7 +68,9 @@ LATEST_VERSION = {
     "sglang": "9.9.9",
     "sglang_v100": "f" * 12,
     "sglang_sxm2": "f" * 12,
-    "1cat_vllm": "2.0.0",
+    # The legacy engine declares tag_prefix v1.: the v2 Rust generation is
+    # not offered as an update to the Python installer.
+    "1cat_vllm": "1.6.1",
 }
 
 # Declared source-install defaults (the definitions' settings_defaults).
@@ -72,8 +79,10 @@ DEFAULT_SOURCE_REPO = {
     "sglang": "https://github.com/sgl-project/sglang.git",
     "sglang_v100": "https://github.com/haohervchb/sglang-V100.git",
     "sglang_sxm2": "https://github.com/dg1kjd/sglang-sxm2.git",
-    "1cat_vllm": "https://github.com/1CatAI/1Cat-vLLM.git",
+    "1cat_vllm": "https://github.com/1CatAI/1CatRT.git",
 }
+
+DEFAULT_SOURCE_BRANCH = {"1cat_vllm": "release/v1.6"}
 
 # The SM70 SGLang forks declare ``prefer_source_install``: plain ``install``
 # must schedule a source build instead of a release install.
@@ -174,7 +183,10 @@ def test_registry_covers_venv_and_native_engines():
     assert ev.LIFECYCLE["sglang_sxm2"].update_source.kind == "github_commit"
     assert ev.LIFECYCLE["sglang_sxm2"].prefer_source_install is True
     assert ev.LIFECYCLE["1cat_vllm"].update_source.kind == "github_releases"
+    assert ev.LIFECYCLE["1cat_vllm"].update_source.tag_prefix == "v1."
+    assert ev.LIFECYCLE["1cat_vllm"].update_source.repo == "1CatAI/1CatRT"
     assert ev.LIFECYCLE["1cat_vllm"].version_setting_key == "release_version"
+    assert ev.LIFECYCLE["1catrt"].update_source.repo == "1CatAI/1CatRT"
     for engine in ("lmdeploy", "vllm", "sglang"):
         assert ev.LIFECYCLE[engine].update_source.kind == "pypi"
     # The per-engine status fallback overlays the factory shipped (matrix §3)
@@ -280,15 +292,16 @@ def test_install_honors_an_explicit_fork_over_the_default(client, monkeypatch, e
 @pytest.mark.parametrize("engine_id", sorted(VENV_ENGINES))
 def test_install_source_always_schedules_a_source_build(client, monkeypatch, engine_id):
     stub = _stub(monkeypatch, engine_id)
+    branch = DEFAULT_SOURCE_BRANCH.get(engine_id, "main")
     response = client.post(
         f"/api/engines/{engine_id}/install-source", json={"repo_url": "https://x/y"}
     )
     assert response.status_code == 200
-    assert stub.calls == [("source", {"repo_url": "https://x/y", "branch": "main"})]
+    assert stub.calls == [("source", {"repo_url": "https://x/y", "branch": branch})]
     body = response.json()
     assert body["task_id"] == "t-2"
     assert body["repo"] == "https://x/y"
-    assert body["branch"] == "main"
+    assert body["branch"] == branch
 
 
 @pytest.mark.parametrize("engine_id", sorted(VENV_ENGINES))

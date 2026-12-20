@@ -27,8 +27,8 @@ def test_lmdeploy_defaults():
 
 def test_onecat_defaults():
     defaults = default_install_settings("1cat_vllm")
-    assert "1Cat-vLLM" in defaults["source_repo"]
-    assert defaults["source_branch"] == "main"
+    assert "1CatRT" in defaults["source_repo"]
+    assert defaults["source_branch"] == "release/v1.6"
     assert defaults["release_version"] == ""
 
 

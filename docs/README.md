@@ -39,6 +39,9 @@ feature overview.
 - [NInfer-All engine](ninfer-all-engine.md): the `.ninfer` format, release-archive
   installation, pinned model catalog with companion artifacts, launch profile, parameter
   discovery, and validation limits.
+- [1CatRT engine](1catrt-engine.md): the Rust successor to 1Cat-vLLM, prebuilt SM70
+  release archive, `onecat` launch profile and tokenization contract, clap help scan,
+  managed caches, and the archived `1cat_vllm` Python line.
 
 ## Current engineering references
 

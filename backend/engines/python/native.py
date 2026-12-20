@@ -372,11 +372,140 @@ class GenericNativeInstaller(CancellableOperationManager):
             "artifact.remove_bundle": self._remove_bundle,
             "cmake.configure": self._cmake_configure,
             "cmake.build": self._cmake_build,
+            "env.compose": self._handler_env_compose,
             "publish.install": self._publish_install,
             "publish.record_update": self._publish_record_update,
             "publish.forget": self._publish_forget,
             "smoke.test": self._smoke_test,
+            "toolchain.ensure": self._handler_toolchain,
+            "vcs.workspace_checkout": self._handler_workspace_checkout,
         }
+
+    @staticmethod
+    def _prepend_path(env: Dict[str, str], directory: str) -> None:
+        directory = os.path.abspath(directory)
+        current = env.get("PATH", "")
+        parts = [part for part in current.split(os.pathsep) if part]
+        if directory not in parts:
+            env["PATH"] = os.pathsep.join([directory, *parts]) if current else directory
+
+    def _managed_tools_dir(self, name: str) -> str:
+        """Persistent tools prefix beside the engine install root."""
+        return os.path.join(os.path.dirname(self._root_dir), "tools", name)
+
+    async def _broadcast_log_line(self, line: str, *, record: bool = True) -> None:
+        if not record or not self._progress_task_id:
+            return
+        try:
+            await self._append_task_log(line)
+        except Exception as exc:  # noqa: BLE001 — log streaming must not break a build
+            logger.debug("Failed to append build log line for %s: %s", self.engine_id, exc)
+
+    async def _run_logged(
+        self,
+        argv: Sequence[str],
+        operation: str,
+        *,
+        cwd: Optional[str] = None,
+        env: Optional[Dict[str, str]] = None,
+        append: bool = True,
+    ) -> int:
+        """Logged-command adapter over the native streaming runner.
+
+        The shared ``exec.run_logged`` and Rust toolchain helpers expect an
+        exit code. The native runner raises on a non-zero exit, so map that
+        back to the process code for those callers.
+        """
+        del append
+        try:
+            await self._run_build_command(
+                [str(token) for token in argv],
+                stage=str(operation),
+                cwd=cwd,
+                env=env,
+                base_message=str(operation),
+            )
+            return 0
+        except Exception as exc:  # noqa: BLE001 — callers decide from the exit code
+            from backend.task_cancel_registry import TaskCancelledError
+
+            if isinstance(exc, TaskCancelledError):
+                raise
+            logger.debug("%s logged command failed: %s", self.engine_id, exc)
+            match = re.search(r"exit code (\d+)", str(exc))
+            return int(match.group(1)) if match else 1
+
+    async def _compose_build_env(self) -> Dict[str, str]:
+        from backend.engines.python.build_env import compose_definition_build_env
+
+        return await compose_definition_build_env(
+            self,
+            self._definition,
+            install_dir=str(self._install_dir or ""),
+            pin_cuda_host_compiler=True,
+        )
+
+    async def _handler_env_compose(self, step, requirements, context) -> Dict[str, Any]:
+        del step, requirements, context
+        return {"build_env": await self._compose_build_env()}
+
+    async def _handler_toolchain(self, step, requirements, context) -> Dict[str, Any]:
+        del context
+        options = dict(getattr(step, "with_", {}) or {})
+        kind = str(options.get("kind") or "rust")
+        if kind != "rust":
+            raise RuntimeError(f"unsupported toolchain kind {kind!r}")
+        from backend.engines.python.rust_toolchain import ensure_rust
+
+        env = dict(requirements.get("build_env") or {})
+        self._active_build_window = tuple(options.get("progress_window") or (4, 16))
+        await ensure_rust(
+            self,
+            env,
+            self._managed_tools_dir("rust"),
+            installer_url=str(options.get("installer_url") or "https://sh.rustup.rs"),
+        )
+        output_key = str(options.get("output_key") or "build_env")
+        return {output_key: env}
+
+    async def _handler_workspace_checkout(self, step, requirements, context) -> Dict[str, Any]:
+        del step, requirements
+        install_dir = str(self._install_dir or "").strip()
+        if not install_dir:
+            raise PrimitiveExecutionError(
+                f"{self.label} source checkout requires an install directory"
+            )
+        repo_url = str(context.get("input.repo_url") or "").strip()
+        branch = str(context.get("input.branch") or "").strip() or "main"
+        if not repo_url:
+            raise PrimitiveExecutionError(f"{self.label} source checkout requires input.repo_url")
+        checkout = os.path.join(install_dir, "source")
+        if os.path.isdir(os.path.join(checkout, ".git")):
+            await self._run_build_command(
+                ["git", "-C", checkout, "remote", "set-url", "origin", repo_url],
+                stage="checkout",
+            )
+            await self._run_build_command(
+                ["git", "-C", checkout, "fetch", "--depth", "1", "origin", branch],
+                stage="checkout",
+            )
+            await self._run_build_command(
+                ["git", "-C", checkout, "checkout", "--force", "FETCH_HEAD"],
+                stage="checkout",
+            )
+            await self._run_build_command(
+                ["git", "-C", checkout, "clean", "-fd"],
+                stage="checkout",
+            )
+        else:
+            if os.path.exists(checkout):
+                await asyncio.to_thread(shutil.rmtree, checkout, True)
+            await self._run_build_command(
+                ["git", "clone", "--depth", "1", "--branch", branch, repo_url, checkout],
+                stage="checkout",
+                cwd=install_dir,
+            )
+        return {"checkout": checkout}
 
     def _extra_plan_handlers(self) -> Dict[str, Any]:
         """Engine-specific primitives for this recipe family.

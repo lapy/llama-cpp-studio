@@ -429,6 +429,13 @@ def test_huggingface_catalog_treats_sglang_and_vllm_as_safetensors():
         assert HuggingFaceCatalogProvider._formats({"engine": engine}) == ["safetensors"]
         assert ModelCatalogService._provider_ids({"engine": engine}) == ["huggingface"]
 
+    # 1CatRT accepts both of its documented generic formats; engine-filtered
+    # model search must search both, not silently pick only one.
+    assert HuggingFaceCatalogProvider._formats({"engine": "1catrt"}) == [
+        "gguf",
+        "safetensors",
+    ]
+
     item = HuggingFaceCatalogProvider._normalize(
         {"id": "org/model", "name": "org/model"},
         "safetensors",
@@ -443,6 +450,7 @@ def test_huggingface_catalog_treats_sglang_and_vllm_as_safetensors():
         "sglang_v100",
         "sglang_sxm2",
         "revolta",
+        "1catrt",
     }
     assert "audio_cpp" not in item["compatible_engines"]
     assert item["artifact_format"] == "safetensors"

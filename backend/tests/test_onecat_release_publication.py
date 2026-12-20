@@ -24,8 +24,9 @@ async def test_release_publication_preserves_tag_and_retry_uses_it(tmp_path, mon
     async def fake_run_pip(args, stage, **kwargs):
         return 0
 
-    async def fake_fetch(repository, version=None):
-        assert repository == "1CatAI/1Cat-vLLM"
+    async def fake_fetch(repository, version=None, **kwargs):
+        assert repository == "1CatAI/1CatRT"
+        assert kwargs.get("tag_prefix") == "v1."
         return {
             "tag_name": "v1.3.0",
             "assets": [

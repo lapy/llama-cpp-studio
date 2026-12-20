@@ -306,67 +306,15 @@ class GenericVenvInstaller(PythonVenvInstaller):
         return metadata
 
     async def _compose_build_env(self) -> Dict[str, str]:
-        lifecycle = self._lifecycle()
-        env = dict(os.environ)
-        if str(lifecycle.get("build_env") or "") == "cuda":
-            from backend.cuda_installer import get_cuda_installer
+        from backend.engines.python.build_env import compose_definition_build_env
 
-            env.update(get_cuda_installer().get_cuda_env())
-            fallback = str(lifecycle.get("cuda_home_fallback") or "")
-            if fallback and not env.get("CUDA_HOME"):
-                env["CUDA_HOME"] = fallback
-                self._prepend_path(env, os.path.join(fallback, "bin"))
-                env["LD_LIBRARY_PATH"] = (
-                    f"{os.path.join(fallback, 'lib64')}:{env.get('LD_LIBRARY_PATH', '')}"
-                )
-        env["VIRTUAL_ENV"] = self._venv_path
-        # A source build compiles the same kernels the server will JIT. Point
-        # the profile's managed caches at the install dir now, so the build's
-        # artifacts are already there when the first start reads them.
-        from backend.engines.caches import resolve_profile_caches
-        from backend.engines.definitions.schema import DefinitionError
-
-        definition = getattr(self, "_definition", None)
-        profile_env = {}
-        if definition is not None:
-            try:
-                profile_env = dict(definition.profile("").get("env") or {})
-            except DefinitionError:
-                profile_env = {}
-        managed_caches = resolve_profile_caches(
-            profile_env, {"install_dir": getattr(self, "_base_dir", "")}
+        return await compose_definition_build_env(
+            self,
+            getattr(self, "_definition", None),
+            install_dir=getattr(self, "_base_dir", ""),
+            venv_path=self._venv_path,
+            venv_python=self._venv_python(),
         )
-        env.update(managed_caches)
-        if "XDG_CACHE_HOME" in managed_caches and "HF_HOME" not in env:
-            # A build that downloads model assets must not fill the version's
-            # cache tree; keep them in Studio's shared model cache.
-            from backend.paths import studio_data_dir
-
-            model_cache_root = os.path.join(studio_data_dir(), "hf-cache")
-            env.setdefault("HF_HOME", model_cache_root)
-            env.setdefault("TORCH_HOME", os.path.join(model_cache_root, "torch"))
-        declared = dict(lifecycle.get("build_env_vars") or {})
-        # Host-derived nvcc parallelism for every engine whose build reads
-        # NVCC_THREADS (SGLang's kernel builds, torch extensions, 1Cat): the
-        # service environment must not decide it, and a definition that wants a
-        # fixed value still pins it through build_env_vars.
-        if "NVCC_THREADS" not in declared:
-            from backend.engines.python.fork_build import host_nvcc_threads
-
-            env["NVCC_THREADS"] = str(
-                host_nvcc_threads(
-                    declared.get("TORCH_CUDA_ARCH_LIST") or env.get("TORCH_CUDA_ARCH_LIST")
-                )
-            )
-        for name, value in declared.items():
-            env.setdefault(str(name), str(value))
-        if lifecycle.get("build_rust"):
-            from backend.engines.python.rust_toolchain import compose_rust_env
-
-            await compose_rust_env(self, env, self._managed_tools_dir("rust"))
-        # The venv must stay ahead of cargo/rustup shims in PATH.
-        self._prepend_path(env, os.path.dirname(self._venv_python()))
-        return env
 
     def _managed_tools_dir(self, name: str) -> str:
         """Persistent tools prefix beside the engine install root."""
@@ -587,7 +535,12 @@ class GenericVenvInstaller(PythonVenvInstaller):
         )
 
         version = requirements.get("input.requested_version")
-        release = await fetch_github_release(repository, version)
+        tag_prefix = str(options.get("tag_prefix") or "")
+        release = (
+            await fetch_github_release(repository, version, tag_prefix=tag_prefix)
+            if tag_prefix
+            else await fetch_github_release(repository, version)
+        )
         tag, urls = select_wheel_urls(
             release,
             [dict(group) for group in (options.get("wheel_groups") or ())],

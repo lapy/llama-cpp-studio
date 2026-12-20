@@ -1,0 +1,97 @@
+Launch OpenAI/Anthropic/Responses HTTP/SSE serving endpoint (/health, /ready, /v1/*, /metrics)
+
+Usage: onecat serve [OPTIONS] --model <MODEL>
+
+Options:
+      --pack-dir <PACK_DIR>
+          
+      --cache-dir <CACHE_DIR>
+          
+      --dflash2-dir <DFLASH2_DIR>
+          
+      --dspark-dir <DSPARK_DIR>
+          
+      --embed-from <EMBED_FROM>
+          
+      --model <MODEL>
+          
+      --served-name <SERVED_NAME>
+          
+      --tp <TP>
+          Tensor parallel size (default: auto-detected from .1cw pack, --devices, or visible SM70 GPUs)
+      --pp <PP>
+          [default: 1]
+      --pp-stage <PP_STAGE>
+          [default: 0]
+      --pp-master <PP_MASTER>
+          
+      --devices <DEVICES>
+          
+      --host <HOST>
+          [default: 0.0.0.0]
+      --port <PORT>
+          [default: 18000]
+      --max-context <MAX_CONTEXT>
+          Maximum context length (default: auto-resolved from model config capped by KV VRAM)
+      --max-concurrency <MAX_CONCURRENCY>
+          Maximum concurrent active sequences (default: VRAM-aware auto, up to 64)
+      --prefill-chunk <PREFILL_CHUNK>
+          [default: 4096]
+      --kv-codec <KV_CODEC>
+          [default: fp16]
+      --gpu-memory-util <GPU_MEMORY_UTIL>
+          [default: 0.9]
+      --min-sm-clock <MIN_SM_CLOCK>
+          Optional minimum SM clock gate in MHz (omitted: warn on idle P8 GPUs without refusing startup)
+      --default-greedy
+          Force greedy sampling (temperature=0.0) when clients omit sampling params, ignoring generation_config.json
+      --mtp-steps <MTP_STEPS>
+          Draft width (default 7 with DFlash2, 4 otherwise). Set 0 to opt out
+      --hicache-gb <HICACHE_GB>
+          L2 pinned CPU RAM HiCache capacity in GiB (0 disables L2 offload) [default: 0]
+      --no-spec-dynamic
+          Disable adaptive dynamic speculative width (default: enabled for serve)
+      --no-cudagraph
+          
+      --no-repack-qpn2
+          
+      --no-strict
+          
+      --api-key <API_KEY>
+          Optional Bearer / x-api-key authentication secret (skips /health, /ready, /metrics)
+      --otel-endpoint <OTEL_ENDPOINT>
+          Optional OTLP/HTTP JSON trace endpoint (falls back to OTEL_EXPORTER_OTLP_ENDPOINT at startup)
+      --default-max-tokens <DEFAULT_MAX_TOKENS>
+          Optional cap when clients omit max_tokens (default: full remaining context)
+      --allowed-local-media-path <ALLOWED_LOCAL_MEDIA_PATH>
+          Comma-separated directory allowlist for `file://` multimodal media reads (disabled if empty)
+      --allow-private-media-urls
+          Allow fetching remote `http(s)://` media URLs from loopback/private RFC1918 hosts (default: blocked)
+      --cors-allow-origin <CORS_ALLOW_ORIGIN>
+          CORS `Access-Control-Allow-Origin` header value (default: `*`; pass `none` to disable)
+      --max-body-mb <MAX_BODY_MB>
+          Maximum HTTP request body size in MiB (default: 32) [default: 32]
+      --max-queue-depth <MAX_QUEUE_DEPTH>
+          Maximum concurrent in-flight/queued requests before HTTP 429 rejection (default: 256) [default: 256]
+      --request-timeout-s <REQUEST_TIMEOUT_S>
+          Per-request generation timeout in seconds before HTTP 504 cancellation (default: 600) [default: 600]
+      --lora <NAME=PATH>
+          Preload one or more LoRA adapters at startup (`NAME=PATH`, repeatable)
+      --pd-prefill <PD_PREFILL>
+          Comma-separated Prefill cluster URLs for `--pd-role decode` (e.g. http://127.0.0.1:18000)
+      --pd-min-prompt <PD_MIN_PROMPT>
+          Minimum prompt tokens to offload to remote Prefill in `--pd-role decode` mode (default: 0 = all) [default: 0]
+      --schedule-policy <SCHEDULE_POLICY>
+          Waiting-queue scheduling policy: `lpm` (Longest Prefix Match, default) or `fcfs` [default: lpm]
+      --radix-eviction-policy <RADIX_EVICTION_POLICY>
+          Prefix state-checkpoint eviction policy: `state_cost` (FlashStates, default) or `lru` [default: state_cost]
+      --hybrid-checkpoints-level <HYBRID_CHECKPOINTS_LEVEL>
+          Multi-turn hybrid checkpoint retention level: `minimal`, `fork_endpoint` (default), or `chunked` [default: fork_endpoint]
+      --schedule-conservativeness <SCHEDULE_CONSERVATIVENESS>
+          Admission KV watermark conservativeness multiplier in [0.0, 4.0] (default: 1.0) [default: 1]
+      --prefix-state-vram-ratio <PREFIX_STATE_VRAM_RATIO>
+          Share of post-headroom free VRAM allocated to hybrid/SWA prefix state snapshots in [0.05, 0.55] (default: 0.50) [default: 0.5]
+      --pd-role <PD_ROLE>
+          Disaggregated Prefill/Decode cluster role: `colocated` (default), `prefill`, or `decode` [default: colocated]
+  -h, --help
+          Print help

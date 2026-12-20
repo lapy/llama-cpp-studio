@@ -142,7 +142,9 @@ AREA_CAPS: Dict[str, int] = {
     # llama-family service path (domain package, not a route).
     # 2026-12-19: 41 -> 43. The parity inventory attributes the new NInfer-All
     # engine and its manifest scanner kind (two reviewed script literals).
-    "scripts/": 43,
+    # 2026-12-20: 43 -> 45. The parity inventory attributes the new Rust-native
+    # engine (successor to the legacy Python one) and its clap help scanner kind.
+    "scripts/": 45,
 }
 
 

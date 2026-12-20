@@ -33,6 +33,7 @@ This distinction decides which engine launch flags Studio owns:
 | `audio_cpp`                                           | `--log`                                   | Framework progress and timing stream shown in the Studio log viewer. Audio responses do not feed the LLM proxy rate observer.                                                         |
 | `ninfer_all`                                          | `--log-level info`                        | Keeps the stderr log stream the log viewer and diagnostics read; reserved so a saved value cannot silence it.                                                                        |
 | same                                                  | `--request-log-jsonl`, `--request-log-max-mib 64`, `--request-log-keep 2` | Per-model structured request-metadata log under `<data>/logs/ninfer_all-requests/` (timings, tokens/cache, draft counters). Proxy rates still come from response `usage` and top-level `timings`. |
+| `1catrt`                                              | none                                      | The Rust gateway always reports `usage` (with `prompt_tokens_details.cached_tokens`) and serves `/metrics`; no launch flag enables them. Streams are asked for final usage via `stream_options.include_usage`. |
 
 The catalog gate is mandatory. A pin or older build that does not list a flag
 in its scanned `--help` catalog starts without it instead of failing on an
@@ -53,6 +54,7 @@ they appear in `custom_args`.
 | `lmdeploy`                                            | `--log-level`                                              | Could silence the process log.                                                      |
 | `audio_cpp`                                           | `--log-file`                                               | Would redirect the process log.                                                     |
 | `ninfer_all`                                          | `--log-level`, `--model-id`, `--config`, `--ngram-table`, `--loop-adapter`, `--draft-model`, `--host`, `--request-log-jsonl`, `--request-log-max-mib`, `--request-log-keep` | Would silence the log or collide with Studio-composed identity, companions, port/host and managed logging/request-metadata flags. |
+| `1catrt`                                              | `--model`, `--served-name`, `--host`, `--port`, `--api-key` | Would collide with Studio-composed model/alias/host/port arguments; an engine API key would reject Studio's unauthenticated loopback proxy requests. |
 
 `--log-disable` and `--log-file` (llama.cpp) are the two common ways a model
 configuration can make the UI look dead while the server is running.
@@ -75,7 +77,8 @@ vLLM switch that would defeat `--kv-cache-metrics`.
 - Scanned `--help` catalogs used by the catalog gate:
   `backend/tests/fixtures/param_scans/llama_cpp.scan.txt`,
   `onecat_vllm.scan.txt`, `sglang_v100.scan.txt`, and
-  `audio_cpp.scan.txt`.
+  `audio_cpp.scan.txt`; the 1CatRT clap help capture is
+  `onecatrt_serve_help.txt` (parsed by `onecat_help`, not the vLLM parser).
 - LMDeploy `serve api_server` argument source:
   <https://github.com/InternLM/lmdeploy/blob/main/lmdeploy/cli/serve.py>.
 - SGLang cache/usage flags and vLLM usage flags are exercised by the proxy

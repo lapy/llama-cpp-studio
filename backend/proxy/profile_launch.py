@@ -96,6 +96,44 @@ def profile_model_source(definition: EngineDefinition) -> str:
     return str((spec.get("model_binding") or {}).get("source") or "huggingface_id")
 
 
+def _resolve_hf_local_model_path(model: Mapping[str, Any]) -> str:
+    """Resolve a locally cached HF model directory or GGUF file.
+
+    Standard Hugging Face downloads keep only the repository id and file
+    ledger on the model record; the bytes live in Studio's hub cache. Engines
+    whose CLI takes a local path (an engine's ``--model`` flag) can name this binding
+    source to resolve the cached artifact without changing the stored record.
+    """
+    from backend.models.files import iter_model_files, shard_sort_key
+    from backend.models.hub import resolve_cached_model_path
+    from backend.proxy.commands import _model_attr
+
+    explicit = (
+        _model_attr(model, "local_path")
+        or _model_attr(model, "path")
+        or (model.get("artifact") or {}).get("path")
+    )
+    if explicit:
+        return str(explicit)
+    huggingface_id = str(_model_attr(model, "huggingface_id") or "").strip()
+    if not huggingface_id:
+        return ""
+    entries = sorted(
+        iter_model_files(model, roles={"weight", "shard", "model"}),
+        key=shard_sort_key,
+    )
+    for entry in entries:
+        filename = str(entry.get("filename") or "")
+        if not filename:
+            continue
+        cached = resolve_cached_model_path(huggingface_id, filename)
+        if cached and os.path.exists(cached):
+            if str(cached).lower().endswith(".gguf"):
+                return str(cached)
+            return os.path.dirname(str(cached))
+    return ""
+
+
 def profile_owned_flags(definition: EngineDefinition) -> frozenset:
     """Flags the profile itself emits, so custom args may not repeat them.
 
@@ -315,6 +353,8 @@ def compile_profile_launch(
     source = profile_model_source(definition)
     if source == "local_path":
         model_ref = _model_attr(model, "local_path") or _model_attr(model, "path")
+    elif source == "hf_local_path":
+        model_ref = _resolve_hf_local_model_path(model)
     else:
         model_ref = _model_attr(model, "huggingface_id")
     if not model_ref:

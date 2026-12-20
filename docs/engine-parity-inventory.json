@@ -1,8 +1,17 @@
 {
-  "engine_count": 12,
+  "engine_count": 13,
   "engine_id_literals": {
     "1cat_vllm": {
       "engines_home": [
+        {
+          "count": 3,
+          "file": "backend/engines/scan/onecat_help.py",
+          "lines": [
+            1,
+            26,
+            85
+          ]
+        },
         {
           "count": 2,
           "file": "backend/engines/capabilities.py",
@@ -115,10 +124,10 @@
           "file": "scripts/parity-inventory.py",
           "lines": [
             52,
-            62,
-            222,
-            305,
-            389
+            63,
+            224,
+            307,
+            391
           ]
         },
         {
@@ -153,28 +162,73 @@
         }
       ]
     },
+    "1catrt": {
+      "engines_home": [
+        {
+          "count": 3,
+          "file": "backend/engines/capabilities.py",
+          "lines": [
+            123,
+            124,
+            129
+          ]
+        },
+        {
+          "count": 2,
+          "file": "backend/engines/scan/onecat_help.py",
+          "lines": [
+            1,
+            26
+          ]
+        },
+        {
+          "count": 1,
+          "file": "backend/engines/lifecycle.py",
+          "lines": [
+            55
+          ]
+        },
+        {
+          "count": 1,
+          "file": "backend/engines/registry.py",
+          "lines": [
+            45
+          ]
+        }
+      ],
+      "outside_engines": [
+        {
+          "count": 2,
+          "file": "scripts/parity-inventory.py",
+          "lines": [
+            53,
+            67
+          ]
+        }
+      ]
+    },
     "audio_cpp": {
       "engines_home": [
         {
           "count": 16,
           "file": "backend/engines/scan/scanner.py",
           "lines": [
-            345,
-            467,
-            520,
-            529,
-            550,
-            556,
-            784,
-            931,
-            956,
-            965,
-            979,
-            1005,
-            1012,
-            1019,
-            1082,
-            1127
+            346,
+            468,
+            521,
+            530,
+            551,
+            557,
+            785,
+            932,
+            957,
+            966,
+            980,
+            1006,
+            1013,
+            1020,
+            1083,
+            1128
           ]
         },
         {
@@ -196,14 +250,14 @@
           "count": 8,
           "file": "backend/engines/lifecycle.py",
           "lines": [
-            60,
-            383,
-            430,
-            435,
-            437,
+            61,
+            384,
+            431,
+            436,
             438,
-            521,
-            627
+            439,
+            522,
+            628
           ]
         },
         {
@@ -264,8 +318,8 @@
           "count": 2,
           "file": "backend/engines/capabilities.py",
           "lines": [
-            168,
-            169
+            178,
+            179
           ]
         },
         {
@@ -336,7 +390,7 @@
           "count": 1,
           "file": "backend/engines/registry.py",
           "lines": [
-            122
+            127
           ]
         }
       ],
@@ -485,10 +539,10 @@
           "count": 4,
           "file": "scripts/parity-inventory.py",
           "lines": [
-            55,
-            64,
-            185,
-            187
+            56,
+            65,
+            187,
+            189
           ]
         },
         {
@@ -619,7 +673,7 @@
           "count": 1,
           "file": "backend/model_catalog/huggingface_provider.py",
           "lines": [
-            27
+            29
           ]
         },
         {
@@ -701,15 +755,15 @@
           "file": "backend/engines/lifecycle.py",
           "lines": [
             51,
-            327,
             328,
-            332,
+            329,
             333,
-            408,
-            416,
-            509,
-            564,
-            616
+            334,
+            409,
+            417,
+            510,
+            565,
+            617
           ]
         },
         {
@@ -804,16 +858,16 @@
           "count": 2,
           "file": "backend/engines/registry.py",
           "lines": [
-            121,
-            136
+            126,
+            141
           ]
         },
         {
           "count": 2,
           "file": "backend/engines/scan/scanner.py",
           "lines": [
-            76,
-            206
+            77,
+            207
           ]
         },
         {
@@ -868,8 +922,8 @@
             104,
             108,
             115,
-            705,
-            727
+            712,
+            734
           ]
         },
         {
@@ -879,8 +933,8 @@
             44,
             45,
             48,
-            60,
-            180
+            61,
+            182
           ]
         },
         {
@@ -1079,13 +1133,13 @@
           "file": "backend/engines/lifecycle.py",
           "lines": [
             50,
-            330,
-            334,
-            408,
-            415,
-            508,
-            564,
-            616
+            331,
+            335,
+            409,
+            416,
+            509,
+            565,
+            617
           ]
         },
         {
@@ -1190,7 +1244,7 @@
           "count": 1,
           "file": "backend/engines/registry.py",
           "lines": [
-            121
+            126
           ]
         },
         {
@@ -1211,7 +1265,7 @@
           "count": 1,
           "file": "backend/engines/scan/scanner.py",
           "lines": [
-            206
+            207
           ]
         }
       ],
@@ -1329,9 +1383,9 @@
             44,
             45,
             48,
-            60,
-            180,
-            182
+            61,
+            182,
+            184
           ]
         },
         {
@@ -1353,7 +1407,7 @@
             63,
             71,
             137,
-            698
+            705
           ]
         },
         {
@@ -1603,8 +1657,8 @@
           "file": "backend/engines/capabilities.py",
           "lines": [
             28,
-            157,
-            158
+            167,
+            168
           ]
         },
         {
@@ -1619,8 +1673,8 @@
           "count": 2,
           "file": "backend/engines/scan/scanner.py",
           "lines": [
-            70,
-            72
+            71,
+            73
           ]
         },
         {
@@ -1764,7 +1818,7 @@
           "file": "scripts/parity-inventory.py",
           "lines": [
             50,
-            61
+            62
           ]
         },
         {
@@ -1831,7 +1885,7 @@
           "count": 1,
           "file": "backend/engines/scan/ninfer_help.py",
           "lines": [
-            36
+            35
           ]
         }
       ],
@@ -1850,8 +1904,8 @@
           "count": 2,
           "file": "scripts/parity-inventory.py",
           "lines": [
-            56,
-            65
+            57,
+            66
           ]
         }
       ]
@@ -1863,8 +1917,8 @@
           "file": "backend/engines/capabilities.py",
           "lines": [
             27,
-            130,
-            131
+            140,
+            141
           ]
         },
         {
@@ -1909,7 +1963,7 @@
           "count": 1,
           "file": "backend/engines/lifecycle.py",
           "lines": [
-            55
+            56
           ]
         },
         {
@@ -1979,11 +2033,11 @@
           "count": 5,
           "file": "scripts/parity-inventory.py",
           "lines": [
-            53,
             54,
-            63,
-            304,
-            389
+            55,
+            64,
+            306,
+            391
           ]
         },
         {
@@ -2066,8 +2120,8 @@
           "count": 2,
           "file": "backend/engines/capabilities.py",
           "lines": [
-            139,
-            140
+            149,
+            150
           ]
         },
         {
@@ -2097,7 +2151,7 @@
           "count": 1,
           "file": "backend/engines/lifecycle.py",
           "lines": [
-            56
+            57
           ]
         },
         {
@@ -2151,11 +2205,11 @@
           "count": 5,
           "file": "scripts/parity-inventory.py",
           "lines": [
-            53,
             54,
-            63,
-            304,
-            388
+            55,
+            64,
+            306,
+            390
           ]
         },
         {
@@ -2208,11 +2262,11 @@
           "file": "backend/engines/lifecycle.py",
           "lines": [
             52,
-            176,
-            440,
-            445,
-            449,
-            515
+            177,
+            441,
+            446,
+            450,
+            516
           ]
         },
         {
@@ -2261,8 +2315,8 @@
           "count": 2,
           "file": "backend/engines/registry.py",
           "lines": [
-            122,
-            137
+            127,
+            142
           ]
         },
         {
@@ -2276,7 +2330,7 @@
           "count": 1,
           "file": "backend/engines/scan/scanner.py",
           "lines": [
-            206
+            207
           ]
         }
       ],
@@ -2312,8 +2366,8 @@
             142,
             143,
             146,
-            712,
-            728
+            719,
+            735
           ]
         },
         {
@@ -2355,7 +2409,7 @@
           "file": "scripts/parity-inventory.py",
           "lines": [
             49,
-            60
+            61
           ]
         },
         {
@@ -2377,14 +2431,15 @@
     "vllm": {
       "engines_home": [
         {
-          "count": 5,
+          "count": 6,
           "file": "backend/engines/capabilities.py",
           "lines": [
             26,
             106,
             107,
             121,
-            128
+            129,
+            138
           ]
         },
         {
@@ -2430,7 +2485,7 @@
           "count": 1,
           "file": "backend/engines/lifecycle.py",
           "lines": [
-            59
+            60
           ]
         },
         {
@@ -2517,10 +2572,10 @@
           "file": "scripts/parity-inventory.py",
           "lines": [
             51,
-            62,
-            222,
-            305,
-            389
+            63,
+            224,
+            307,
+            391
           ]
         },
         {
@@ -2598,8 +2653,16 @@
       "source": "backend/venv_install_settings.py:default_install_settings",
       "values": {
         "release_version": "",
+        "source_branch": "release/v1.6",
+        "source_repo": "https://github.com/1CatAI/1CatRT.git"
+      }
+    },
+    "1catrt": {
+      "source": "definition settings_defaults + lifecycle",
+      "values": {
+        "release_version": "",
         "source_branch": "main",
-        "source_repo": "https://github.com/1CatAI/1Cat-vLLM.git"
+        "source_repo": "https://github.com/1CatAI/1CatRT.git"
       }
     },
     "audio_cpp": {
@@ -2919,6 +2982,7 @@
   },
   "operation_endpoints": {
     "1cat_vllm": {},
+    "1catrt": {},
     "audio_cpp": {},
     "ik_llama": {},
     "llama_cpp": {},
@@ -2970,6 +3034,48 @@
         "text2text-generation"
       ],
       "ui_kind": "venv"
+    },
+    "1catrt": {
+      "active_path_fields": [
+        "server_binary_path"
+      ],
+      "artifact_formats": [
+        "gguf",
+        "safetensors"
+      ],
+      "cpu_supported": false,
+      "experimental": false,
+      "gpu_archs": [
+        "sm70"
+      ],
+      "id": "1catrt",
+      "input_modalities": [
+        "image",
+        "text"
+      ],
+      "install_kind": "prebuilt",
+      "label": "1CatRT",
+      "maturity_surfaces": {},
+      "output_modalities": [
+        "embedding",
+        "text"
+      ],
+      "package_kinds": [
+        "hf_snapshot",
+        "sharded_bundle",
+        "single_file"
+      ],
+      "repository_source": "1CatRT",
+      "runtime_kind": "onecat_rt",
+      "scanner_kind": "onecat_help",
+      "supports_embeddings": false,
+      "tasks": [
+        "embeddings",
+        "reranking",
+        "text-generation",
+        "text2text-generation"
+      ],
+      "ui_kind": "rust_native"
     },
     "audio_cpp": {
       "active_path_fields": [
@@ -3453,6 +3559,7 @@
   },
   "response_shape_divergences": {
     "1cat_vllm": {},
+    "1catrt": {},
     "audio_cpp": {},
     "ik_llama": {},
     "llama_cpp": {},
@@ -4790,6 +4897,7 @@
   "schema_version": 2,
   "shadow_definitions_loaded": [
     "1cat_vllm",
+    "1catrt",
     "audio_cpp",
     "ik_llama",
     "llama_cpp",
