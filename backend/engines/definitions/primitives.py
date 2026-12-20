@@ -306,13 +306,22 @@ async def run_shared_primitive(
         return {"checkout": sealed}
 
     if primitive == "exec.run_logged":
-        # Runs a produced script through the installer's logged executor
-        # (SGLang V100's builder script today; any "run this checked-in
-        # script with env X" flow tomorrow). argv order, stage, cwd, env
-        # layering and the tri-state append mirror the legacy call site.
+        # Runs a produced script or a declared argv through the installer's
+        # logged executor. argv order, stage, cwd, env layering and the
+        # tri-state append mirror the legacy call site.
         with_ = step.with_
-        script = str(requirements.get(str(with_.get("script_from") or "script")) or "")
-        argv = [str(with_.get("interpreter") or "bash"), script]
+        declared_argv = [str(token) for token in (with_.get("argv") or ())]
+        argv_from = str(with_.get("argv_from") or "")
+        if argv_from:
+            produced = requirements.get(argv_from)
+            if isinstance(produced, (list, tuple)):
+                declared_argv = [str(token) for token in produced]
+            elif produced:
+                declared_argv = [str(produced)]
+        if not declared_argv:
+            script = str(requirements.get(str(with_.get("script_from") or "script")) or "")
+            declared_argv = [str(with_.get("interpreter") or "bash"), script]
+        argv = declared_argv
         stage = str(with_.get("stage") or "install_source")
         kwargs: Dict[str, Any] = {}
         if "append" in with_:

@@ -25,6 +25,7 @@ from backend.engines.scan.help_parsers import (
     sglang_params_to_sections,
 )
 from backend.engines.scan.ninfer_help import parse_ninfer_serve_help_to_sections
+from backend.engines.scan.onecat_help import parse_onecat_serve_help_to_sections
 from backend.engines.params import (
     get_model_profile_entry,
     get_version_entry,
@@ -1147,6 +1148,7 @@ DEFINITION_HELP_PARSERS = {
         parse_sglang_diffusion_help(text)
     ),
     "ninfer_help": parse_ninfer_serve_help_to_sections,
+    "onecat_help": parse_onecat_serve_help_to_sections,
 }
 
 

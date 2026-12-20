@@ -1,7 +1,9 @@
 # Adding an engine: the definition-only path
 
 Status: current, enforced by
-`backend/tests/test_engine_onboarding_is_data_only.py` (2026-11-15).
+`backend/tests/test_engine_onboarding_is_data_only.py` (2026-11-15; updated
+2026-12-20 with the 1CatRT onboarding findings — model compatibility,
+parameter-scan accuracy and native source builds).
 
 This page describes how a new engine is onboarded as **data**: one validated
 YAML definition, no new per-engine Python module, route, installer class, or
@@ -10,7 +12,9 @@ generated assets must be refreshed.
 
 Related: [engine host and presentation boundaries](engine-host-and-presentation-boundaries.md),
 [engine surface contract matrix](engine-surface-contract-matrix.md),
-[YAML onboarding campaign record](yaml-engine-onboarding-campaign.md).
+[YAML onboarding campaign record](yaml-engine-onboarding-campaign.md),
+[1CatRT engine](1catrt-engine.md) (worked example: source build, model
+compatibility and full parameter-scan audit).
 
 ## 1. Add the definition
 
@@ -39,7 +43,7 @@ With `schema_version: 2`, these sections are also accepted and validated
 | `protocol`, `extensions`, `request_defaults` | Engine protocol flags, declared extension endpoints, request-default vocabularies |
 | `catalog`, `model_compat`, `model_sources` | Model-catalog providers, format defaults, accepted model sources |
 | `upstream`, `data_dirs`, `source_build`, `release_assets`, `native_host` | Fork identity, managed data dirs, native build/release policy and host selection |
-| `ui_kind` | Frontend presentation family (`audio`, `sglang`, `native`, `venv`; empty = generic card) |
+| `ui_kind` | Frontend presentation family (`audio`, `sglang`, `native`, `venv`, `ninfer`, `rust_native`; empty = generic card) |
 
 A minimal definition (copy the structure of the closest shipped family in
 practice):
@@ -180,6 +184,12 @@ directory, renames it to a new id (`fixture_echo`) and proves:
    data (compiled argv/env, materialized release plan, coerced settings);
 5. an architecture guard finds the fixture id in **no** backend/frontend source
    file (tests/YAML/docs excluded).
+
+Passing this test is necessary, not sufficient. It proves the definition is
+data-only and loadable; it does not prove the engine accepts the model records
+Studio creates, that model search/config list it for every compatible format,
+or that its real `--help` catalogue has no dropped parameters. The 1CatRT
+onboarding exposed all three gaps — complete §6.9 and §6.10 in the same PR.
 
 Loader directory override: the supported hook is the loader's `directory`
 argument (`load_engine_definitions`). The startup gates read the process-wide
@@ -386,17 +396,204 @@ Unit tests, mocked toolchains and CI establish software behavior only. On the
 target GPU host (otherwise record the exact caveat in the PR and report):
 
 1. install the release through `/api/engines/{engine}/install` and activate it;
-2. select the GPUs and start the model;
-3. `POST /api/models/{id}/connect-test` returns 200;
-4. `POST /v1/chat/completions` succeeds with the stable proxy id and with an
-   alias, streaming and non-streaming;
-5. request history shows `usage` and engine timing; the structured request-log
-   JSONL exists;
-6. the engine log shows the expected model name and all selected devices, with
+   when the definition declares a `source` recipe also run
+   `/api/engines/{engine}/install-source` (see §6.12) and confirm its row is
+   ready, has the expected `source_commit`, and is activated;
+2. select the GPUs and start the model with a real model record (a normal
+   Studio download — not a synthetic `local_path`), then inspect the engine
+   process argv: it must contain the resolved local artifact path, the stable
+   `--served-name`/alias and Studio's loopback host;
+3. run `POST /api/engines/{engine}/scan-params` against the installed binary
+   and assert `scan_error: null` and the expected `param_count` (also see
+   §6.10 for the offline full-help regression);
+4. `POST /api/models/{id}/connect-test` returns 200. Its request budget is
+   short; cold-start the model through the start endpoint first (the project
+   start endpoint has the long cold-start budget);
+5. `POST /v1/chat/completions` succeeds with the stable proxy id and with an
+   alias, streaming and non-streaming; a streaming response ends with `[DONE]`
+   and includes the final usage chunk requested via
+   `stream_options.include_usage`;
+6. request history shows `usage` and engine timing (or the engine's declared
+   equivalent); the structured request-log JSONL exists when declared;
+7. the engine log shows the expected model name and all selected devices, with
    no unknown-flag errors;
-7. restart after changing the GPU selection and confirm `--devices` follows it.
-8. for a vision-capable model, send an image request with the modality flag on
-   and confirm the engine accepts it; capability discovery alone is not proof.
+8. restart after changing the GPU selection and confirm `--devices` follows it.
+9. for a vision-capable model, send an image request with the modality flag on
+   and confirm the engine accepts it; capability discovery alone is not proof;
+10. stop the model afterward so verification does not leave the GPU occupied.
+
+When validating on a remote Docker host, isolate the run in a new dev container
+and data root; never point verification at the live Studio data. For Unraid,
+SSH to the Docker host's own SSH port (`22`), not a forwarded container port.
+Read-only mounts of a live CUDA toolkit / HF cache are fine for verification;
+write only inside the new container's own data volume. Record the host, GPU
+model, source commit, timings and exact commands in the engine document.
+
+### 6.9 Model support: link every documented format in search and config
+
+The first 1CatRT pass declared only the legacy engine's `safetensors` format.
+Upstream's own documentation also accepts GGUF — and Studio's model library
+already has GGUF records — so 1CatRT was invisible for those models in both
+model search and model configuration. Treat upstream's input-format
+documentation as the compatibility checklist:
+
+- Read upstream's `--model`/artifact documentation and declare **every** format
+  Studio can produce (`artifact_formats`) plus its package kinds
+  (`package_kinds: [hf_snapshot, single_file, sharded_bundle]` for Safetensors
+  snapshots + GGUF). Do not simply copy the predecessor engine's matrix. An
+  engine may legitimately support multiple generic formats.
+- `inferred_engines_for_artifact_format()` infers compatibility for engines
+  whose `package_kinds` are generic (no `prepared_bundle`/`builtin`). A
+  multi-format generic engine must appear for **each** of its formats; a
+  historic `artifact_formats == {fmt}` test hid 1CatRT from both. Keep curated
+  audio packages excluded with the package-kind rule, not by single-format
+  equality.
+- Studio's saved model rows carry `compatible_engines`; old rows are healed by
+  `compatible_engines_for_record()` when new engines register. Add/extend tests
+  asserting the new engine is present for **both** `safetensors` and `gguf`
+  records, and that stale rows gain it.
+- The Hugging Face search provider filters by engine. Its `_formats()` must
+  return every searchable format for an engine in both derived sets
+  (`gguf` + `safetensors` for 1CatRT); returning only the first makes the
+  engine-filtered search silently miss half the compatible models. Add a test
+  for the engine-filtered format list, not only per-format inference.
+- Model configuration's engine choices come from `compatible_engines`; verify
+  through `GET /api/models` / the config save path that the engine appears for
+  both formats.
+
+#### Local path binding: do not rely on a synthetic `local_path`
+
+Standard Studio Hugging Face downloads (`save_safetensors_download`,
+`record_gguf_download_post_fetch`) mostly store `huggingface_id` + a `files`
+ledger, **not** a top-level `local_path`. `local_path` is set by curated
+manifest/catalog installers and a few local installers. An engine whose CLI
+needs a local path must use the shared `model_binding.source: hf_local_path`
+resolver (in `backend/proxy/profile_launch.py`):
+
+- it prefers an explicit `local_path` / `path` / `artifact.path`;
+- otherwise it resolves the cached file through Studio's hub cache from the
+  model record's weight/shard file ledger;
+- a Safetensors hit resolves to the **snapshot directory** (`dirname` of the
+  cached file, so `config.json`, index and all shard links are beside it); a
+  GGUF hit resolves to the **file path** itself.
+
+Keep `alias_binding` with this source: `hf_local_path` rewrites the request's
+`model` to the stable Studio id, like `local_path` does. Tests must include a
+record with only `huggingface_id` + `files` (no `local_path`) for both
+Safetensors and GGUF, plus the live `connect-test`. A unit-test model dict with
+`local_path` alone hides this whole class of failure (the 1CatRT first pass had
+that bug). `.1cw` is onecat's generated pack cache, not a Studio model-library
+format; accept it only when a model has an explicit local path.
+
+### 6.10 Parameter scan accuracy: every advertised option, verified per field
+
+`scan_error: null` and "a non-zero number of params" are not enough. A parser
+can silently drop an option, merge its description into another option, or
+mis-type a list. Build the catalogue from a **real capture of the exact installed
+version's `--help`**, not a hand-written excerpt, and pin both a snapshot and
+per-field assertions:
+
+- Store the full captured help under
+  `backend/tests/fixtures/param_scans/` and generate a snapshot of
+  `snapshot_param_rows()` for each engine.
+- Assert full flag coverage with `compute_flag_coverage()`:
+  `missing == []`, `reserved_missing == []`, `interesting_missing == []`,
+  `extra == []`, and `len(help_flags) == len(parsed_flags)`; also assert the
+  expected section/param counts. Run the line-by-line classifier
+  (`verify_*_help_line_by_line`) and `verify_all_help_params()` where the
+  family has one (vLLM/llama parsers do).
+- Verify per-parameter fields, not only presence: `key`, `primary_flag`,
+  aliases/negative flag, `value_kind` (`flag`, `scalar`, `repeatable`,
+  `space_list`, `enum`), `scalar_type`, options/defaults, `reserved`, and that
+  the description includes all continuation lines. Examples that matter:
+  NInfer-All's `--vision-cpu` and `--lora*`/`--control-vector*` list options;
+  ReVolta's `--enable-lora`/`--max-loras`.
+- A **fixed-width help layout is not argparse**: an option whose description
+  begins with another `--flag` (e.g. `--vision-cpu   --vision with
+  --vision-residency cpu`) makes the shared `_split_spec_and_description`
+  heuristic treat the description as an alias and hide the real option. The
+  NInfer parser splits at the first 2+ space column gap instead; keep a
+  regression for that exact line. Rust/clap engines (1CatRT) need their own
+  `onecat_help` adapter with tests for the flat `Options:` layout and
+  metavar-derived types; do not reuse the vLLM parser.
+- Help text sometimes contradicts itself. Skip only specific, commented
+  default checks where the printed value is prose/empty-set/contradictory
+  (e.g. ReVolta `--offload-params` `set()`, `--mm-encoder-backend` "torch"
+  vs "(default: None)"; NInfer-All flag defaults "kept"/long prose). Do not
+  weaken the whole test; keep the explicit skip list visible.
+- Capture help with a deterministic UTF-8 locale
+  (`LANG=C.UTF-8 LC_ALL=C.UTF-8 PYTHONIOENCODING=utf-8`) and copy fixtures with
+  UTF-8-safe I/O. Windows PowerShell default decoding turned an em dash into
+  mojibake and tripped `test_source_encoding.py`; use `.NET UTF8Encoding` or
+  WSL tools.
+- Scanning a **source-built** binary needs the same runtime libraries as
+  launch. A source build links the managed CUDA runtime instead of bundling it;
+  set `discovery.cuda_env: '12.8'` (or the profile's required version) so the
+  probe gets `LD_LIBRARY_PATH`, otherwise the scan exits 127 with
+  "program could not be run". Release self-contained bundles mask this bug;
+  run the scan on the source-built install during hardware smoke.
+- After changing discovery, restart the app and call
+  `POST /api/engines/{id}/scan-params`; check the response
+  (`scan_error: null`, exact `param_count`) and the catalog. A cached
+  `GET /api/models/param-registry?engine=...` may still show the old scan
+  error until the explicit rescan succeeds.
+
+Regression coverage in the tree uses real captures for legacy 1Cat-vLLM,
+ReVolta, NInfer-All and 1CatRT (`test_param_scan_full_output_regression.py`,
+with snapshots under `backend/tests/fixtures/param_scans/expected/`).
+
+### 6.11 Upstream rename / major rewrite: keep the legacy engine alive
+
+1Cat-vLLM was renamed to 1CatRT and its `main` rewritten in Rust; GitHub
+redirects the old URL, so a green clone/API call does not mean the old install
+recipe still works. When upstream changes generation:
+
+- Check the renamed repository's default branch, tags and release assets
+  against the declared recipe. A `github_releases` "latest" lookup can now
+  return an asset family the old installer cannot use, and the old `source`
+  branch (`main`) may no longer contain Python build files.
+- Keep the legacy engine under its existing id (existing configs, rows and
+  venv paths stay readable) and add a **new engine id** for the new
+  runtime/install kind. Do not silently rewrite persisted engine ids; document
+  how to move a model to the new engine.
+- Point the legacy definition at the renamed repo and its archived branch
+  (`release/v1.6` for 1CatRT) and filter its release lookup with `tag_prefix`
+  (`v1.`), both for the install recipe (`prereqs.resolve_release_assets`) and
+  `lifecycle.update_source`. Pin/verify the last legacy release (`v1.6.1`) and
+  keep tests for real release metadata. Note that previously saved build
+  settings may still pin the old default branch; document that the UI setting
+  must be updated for source sync.
+- Prefer an explicit `tag_prefix` filter over a hard-coded "latest" tag so
+  maintenance releases on the legacy line keep working.
+
+### 6.12 Source builds for a prebuilt-only native engine
+
+`release_archive` originally installed releases only, and the native host did
+not run source recipes. Adding a native source flow required shared plumbing,
+not engine-id branches:
+
+- add `source` (and optionally `sync`) recipes to the definition; a
+  `release_archive` host runs them only when declared. Native recipes gained
+  reusable `env.compose`, `toolchain.ensure` (Rust), `vcs.workspace_checkout`
+  and argv-mode `exec.run_logged` handlers; the venv installer's build-env
+  composition was extracted to `backend/engines/python/build_env.py` so both
+  hosts get CUDA toolkit discovery + host-compiler pinning (`CUDAHOSTCXX`,
+  `CC`, `CXX`, `NVCC_PREPEND_FLAGS`), profile-scoped caches and Rust env.
+- Declare `lifecycle.build_env: cuda`, `build_rust: true`, `build_env_vars`
+  (e.g. `CARGO_BUILD_JOBS`, `MAX_JOBS`, `ONECAT_RELEASE_BUILD=1`) and a
+  `cuda_home_fallback`. Build steps are ordinary recipe primitives: CMake
+  configure/build, cargo via `exec.run_logged` argv, `install` the built
+  shared library beside the binary. Use a portable `$ORIGIN` RPATH/layout
+  instead of embedding the build directory.
+- A source build that links a system CUDA runtime needs the runtime profile to
+  carry the same toolkit (`env.cuda: '12.8'` for 1CatRT); the release bundle
+  keeps its bundled libs and still works without a managed toolkit. This is
+  also what `discovery.cuda_env` needs for parameter scanning.
+- Test the recipe with mocked commands for argv/env/cwd and an end-to-end
+  isolated store/activation, including the published `install_type: source`,
+  `source_branch`, `source_commit` and `server_binary_path`; then run the real
+  source install in a fresh GPU dev container (§6.8/6.12). Record the build
+  duration and upstream commit in the engine document.
 
 ## 7. Verification boundary
 
@@ -408,4 +605,6 @@ frontend (covered by `frontend/src/engines/tests/presentationOverlay.test.js`
 and `frontend/src/stores/engines.server.test.js`), or verify real inference.
 Native hosts remain covered by their own host tests. The section 6 checklist
 is the bar for shipping a new engine: automated end-to-end coverage plus the
-recorded hardware smoke.
+recorded hardware smoke. Full-help scan snapshots and real-hardware results
+for a shipped engine belong in its engine document (see
+[1CatRT engine](1catrt-engine.md) for the worked example).

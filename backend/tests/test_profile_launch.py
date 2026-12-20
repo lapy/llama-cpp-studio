@@ -847,6 +847,9 @@ def test_every_native_gguf_engine_follows_its_declaration():
         engine_id
         for engine_id in GGUF_ENGINE_IDS & SHIPPED_ENGINE_IDS
         if definitions.get(engine_id) is not None
+        # The family rule is the llama-server GGUF runtime; 1CatRT accepts
+        # GGUF files too but composes its own profile (``--model <path>``).
+        and definitions.get(engine_id).runtime_kind == "llama_server"
     ]
     assert native, "expected native GGUF engines in the definition set"
     for engine_id in native:

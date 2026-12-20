@@ -17,7 +17,6 @@ from backend.engines.scan.help_parsers import (
     _build_param_row,
     _extract_value_spec,
     _merge_param_rows,
-    _split_spec_and_description,
     group_params_into_sections,
 )
 
@@ -64,6 +63,22 @@ def _is_option_line(line: str) -> bool:
 
 def _section_id(label: str) -> str:
     return re.sub(r"[^a-z0-9]+", "_", label.lower()).strip("_")[:64] or "general"
+
+
+def _split_spec_and_description(line: str) -> tuple[str, str]:
+    """Split the fixed-width ninfer catalogue at the first 2+ space gap.
+
+    Descriptions may start with another flag (``--vision-cpu   --vision with
+    ...``). The shared argparse heuristic would treat that prose as an alias
+    and lose the option, so the catalogue's column gap is the only delimiter.
+    """
+    stripped = str(line or "").strip()
+    if not stripped:
+        return "", ""
+    parts = re.split(r"\s{2,}", stripped, maxsplit=1)
+    if len(parts) == 1:
+        return parts[0].strip(), ""
+    return parts[0].strip(), parts[1].strip()
 
 
 def parse_ninfer_serve_help_to_sections(text: str, engine: str = "") -> List[dict]:

@@ -50,6 +50,7 @@ ENGINE_TOKENS: dict = {
     "lmdeploy": ["lmdeploy", "lmDeploy"],
     "vllm": ["vllm", "vLLM"],
     "1cat_vllm": ["1cat_vllm", "1cat-vllm", "onecat", "oneCat", "onecat_vllm", "onecatvllm"],
+    "1catrt": ["1catrt", "1cat-rt", "1CatRT"],
     "sglang": ["sglang", "sglangV100"],
     "sglang_v100": ["sglang_v100", "sglangV100", "v100"],
     "audio_cpp": ["audio_cpp", "audioCpp", "audio-cpp"],
@@ -63,6 +64,7 @@ SCAN_KIND_ATTRIBUTION = {
     "sglang_help": ["sglang", "sglang_v100"],
     "audio_cpp": ["audio_cpp"],
     "ninfer_help": ["ninfer_all"],
+    "onecat_help": ["1catrt"],
 }
 
 # The per-engine lifecycle operations the adapter must reproduce (plan's

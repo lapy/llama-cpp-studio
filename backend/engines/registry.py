@@ -42,12 +42,17 @@ def inferred_engines_for_artifact_format(artifact_format: Optional[str]) -> List
 
     Engines that also accept curated or mixed packages (currently audio.cpp) are
     excluded so a ``.safetensors`` file never implies verified audio support.
+    An engine may accept several generic formats (1CatRT takes both Safetensors
+    snapshots and GGUF files); format inference then applies to each of them.
     """
     fmt = str(artifact_format or "").strip().lower()
     if not fmt:
         return []
+    curated = frozenset({"prepared_bundle", "builtin"})
     return [
-        spec.id for spec in ENGINE_REGISTRY.values() if spec.artifact_formats == frozenset({fmt})
+        spec.id
+        for spec in ENGINE_REGISTRY.values()
+        if fmt in spec.artifact_formats and not (curated & set(spec.package_kinds))
     ]
 
 

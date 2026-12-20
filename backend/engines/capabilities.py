@@ -120,6 +120,16 @@ ENGINE_CAPABILITIES: Mapping[str, EngineCapabilities] = {
         count_adapter="vllm_tokenize",
         notes=("Do not inherit mainline vLLM per-request timing without a build probe.",),
     ),
+    "1catrt": EngineCapabilities(
+        engine="1catrt",
+        family=VLLM_FAMILY,
+        protocols=_VLLM_PROTOCOLS,
+        count_adapter="vllm_tokenize",
+        notes=(
+            "Rust 1CatRT gateway: /tokenize accepts the vLLM tokenize request and returns count.",
+            "Usage always carries prompt_tokens_details.cached_tokens.",
+        ),
+    ),
     "revolta": EngineCapabilities(
         engine="revolta",
         family=VLLM_FAMILY,

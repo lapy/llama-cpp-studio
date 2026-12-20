@@ -20,6 +20,8 @@ class HuggingFaceCatalogProvider:
         requested = str(filters.get("artifact_format") or filters.get("format") or "")
         if requested in {"gguf", "safetensors"}:
             return [requested]
+        if engine in GGUF_ENGINE_IDS and engine in HF_SNAPSHOT_ENGINE_IDS:
+            return ["gguf", "safetensors"]
         if engine in GGUF_ENGINE_IDS:
             return ["gguf"]
         if engine in HF_SNAPSHOT_ENGINE_IDS:

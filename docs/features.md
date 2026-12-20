@@ -30,7 +30,8 @@ The footer shows compact application/service status and a link to System. Activi
 | `ik_llama`      | ik_llama.cpp      | GGUF                                                     | Source/CMake build; `llama-server`.                                                      |
 | `unsloth_llama` | Unsloth llama.cpp | GGUF                                                     | Published prebuilt distribution; `llama-server`.                                         |
 | `lmdeploy`      | LMDeploy          | safetensors/Hugging Face snapshot                        | Managed Python environment; LMDeploy API server.                                         |
-| `1cat_vllm`     | 1Cat-vLLM         | safetensors/Hugging Face snapshot                        | Managed Python environment; vLLM-compatible API server.                                  |
+| `1cat_vllm`     | 1Cat-vLLM (legacy)| safetensors/Hugging Face snapshot                        | Managed Python environment on upstream `release/v1.6`; vLLM-compatible API server.        |
+| `1catrt`        | 1CatRT            | safetensors/Hugging Face snapshot and GGUF               | Prebuilt Linux x86_64 SM70 archive or CMake+Cargo source build; Rust `onecat serve` gateway. |
 | `vllm`          | vLLM              | safetensors/Hugging Face snapshot                        | Managed Python environment; vLLM OpenAI API server.                                      |
 | `sglang`        | SGLang            | safetensors/Hugging Face snapshot                        | Managed Python environment; SGLang server and discovered runtime profiles.               |
 | `sglang_v100`   | SGLang V100       | safetensors/Hugging Face snapshot                        | Source installation in a managed Python environment with a V100-specific build workflow. |
@@ -59,6 +60,8 @@ ReVolta is a release-first V100/SM70 vLLM fork distributed as the `revolta` whee
 
 NInfer-All is a native CUDA engine for NVIDIA GPUs with its own `.ninfer` artifact format. Its definition declares a GitHub release-archive install (Linux x64 dual-CUDA 12.9/13.4 package, split zstd archive with SHA-256 verification) and a bundled manifest catalog provider. Catalog installs fetch the pinned `.ninfer` file plus any required n-gram/Engram table, base model, loop adapter and recommended launch config, verify size and digest, and record the model with `ninfer_all` configuration. Required companion files are passed through the profile's declared `companion_args`. When a model's `vision` setting is enabled, its compatibility capability metadata includes image input (Ollama `vision`, LM Studio `vlm`); otherwise it stays text-only. The upstream model/config snapshot is pinned in the repository; refreshing upstream additions is a deliberate catalog snapshot update. See [NInfer-All engine](ninfer-all-engine.md) for the contract and validation limits.
 
+1CatRT is the Rust 2024 / AOT CUDA SM70 rewrite of 1Cat-vLLM. The `1catrt` definition installs upstream's prebuilt `onecat` release archive (full bundle with bundled CUDA 12 runtime libraries, verified against the release `.sha256`) or builds it from source through the declared CMake SM70 + Cargo recipe under the shared native host and managed CUDA 12.8/Rust toolchain. It launches `onecat serve` with a local model path and the stable Studio proxy model id as `--served-name`, owns the loopback host and GPU-selected `--devices` arguments, and scans the clap-generated `serve --help` catalog. The v1 Python engine remains available as `1cat_vllm`; its source default is the archived `release/v1.6` branch and its release lookups are filtered to `v1.` tags, so the v2 Rust release is never selected by the Python installer. See [1CatRT engine](1catrt-engine.md) for the install/launch/usage contract and validation limits.
+
 Engine activation and explicit rescanning populate the parameter catalog. Source build, Python package installation, and prebuilt installation have different hardware and dependency requirements; installer errors and build logs provide the concrete result.
 
 ### Installation references and removal
@@ -72,6 +75,7 @@ Compilation caches belong to one engine installation, not to the service account
 | Engine family | Managed cache variables |
 | --- | --- |
 | vLLM, 1Cat-vLLM | The Python JIT baseline plus `VLLM_CACHE_ROOT`, `VLLM_ASSETS_CACHE`, `VLLM_XLA_CACHE_PATH`, `VLLM_FLASHINFER_AUTOTUNE_CACHE_DIR`, `FLYDSL_RUNTIME_CACHE_DIR`. |
+| 1CatRT | `XDG_CACHE_HOME`, `CUDA_CACHE_PATH`, and `ONECAT_CACHE_DIR` for its transparent `.1cw` weight-pack cache. |
 | SGLang (upstream and the V100, SXM2, SM70 forks) | The Python JIT baseline plus `SGLANG_CACHE_DIR`, `SGLANG_DIFFUSION_CACHE_ROOT`, `SGLANG_DIFFUSION_HOST_SPILL_DIR`, `SGLANG_CUTE_AOT_CACHE_DIR`, `SGLANG_DG_CACHE_DIR`, `SGLANG_JIT_CACHE_DIR`, `SGLANG_QWEN4_PLE_FILE_DIR`, the SM70/V100 torch-extension build directories, `HUMMING_CACHE_DIR`, `HUMMING_TMP_DIR`. |
 | LMDeploy | The Python JIT baseline; LMDeploy has no cache root of its own and relies on the shared stack variables. |
 | llama.cpp, ik_llama.cpp, Unsloth llama.cpp, audio.cpp | `XDG_CACHE_HOME` and `CUDA_CACHE_PATH` (driver PTX/cubin cache; audio.cpp also uses the XDG base for its eSpeak extraction cache). Build objects use Studio's `ccache` instead. |

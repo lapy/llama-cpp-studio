@@ -26,6 +26,7 @@ class UpdateSource:
     package: str = ""
     repo: str = ""
     branch: str = "main"
+    tag_prefix: str = ""
     url: str = ""
     timeout: float = 15.0
     error_status: int = 502
@@ -61,10 +62,18 @@ def github_commit_updates(
 
 
 def github_release_updates(
-    repo: str, *, timeout: float = 10.0, error_status: int = 500
+    repo: str,
+    *,
+    tag_prefix: str = "",
+    timeout: float = 10.0,
+    error_status: int = 500,
 ) -> UpdateSource:
     return UpdateSource(
-        kind="github_releases", repo=repo, timeout=timeout, error_status=error_status
+        kind="github_releases",
+        repo=repo,
+        tag_prefix=str(tag_prefix or ""),
+        timeout=timeout,
+        error_status=error_status,
     )
 
 
@@ -504,6 +513,12 @@ async def _check_updates(engine_id: str, source: UpdateSource) -> Dict[str, Any]
                 )
                 response.raise_for_status()
                 releases = response.json() or []
+            if source.tag_prefix:
+                releases = [
+                    release
+                    for release in releases
+                    if str(release.get("tag_name") or "").startswith(source.tag_prefix)
+                ]
             tags = [rel.get("tag_name") for rel in releases if rel.get("tag_name")]
             latest = None
             for rel in releases:
@@ -626,7 +641,11 @@ def update_source_from_lifecycle(spec: Dict[str, Any]) -> UpdateSource:
             str(spec["repo"]), branch=str(spec.get("branch") or "main"), **extra
         )
     if kind == "github_releases":
-        return github_release_updates(str(spec["repo"]), **extra)
+        return github_release_updates(
+            str(spec["repo"]),
+            tag_prefix=str(spec.get("tag_prefix") or ""),
+            **extra,
+        )
     raise ValueError(f"unsupported lifecycle update_source kind {kind!r}")
 
 

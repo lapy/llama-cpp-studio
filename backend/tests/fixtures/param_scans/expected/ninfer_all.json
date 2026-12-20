@@ -1,0 +1,3769 @@
+[
+  {
+    "key": "assistant_prefill",
+    "primary_flag": "--assistant-prefill",
+    "negative_flag": null,
+    "flags": [
+      "--assistant-prefill"
+    ],
+    "value_kind": "flag",
+    "type": "bool",
+    "scalar_type": "string",
+    "default": null,
+    "section_id": "api_behavior",
+    "options": [],
+    "multiple": false,
+    "reserved": false
+  },
+  {
+    "key": "banned_script",
+    "primary_flag": "--banned-script",
+    "negative_flag": null,
+    "flags": [
+      "--banned-script"
+    ],
+    "value_kind": "repeatable",
+    "type": "list",
+    "scalar_type": "string",
+    "default": null,
+    "section_id": "api_behavior",
+    "options": [],
+    "multiple": true,
+    "reserved": false
+  },
+  {
+    "key": "lenient_assistant_history",
+    "primary_flag": "--lenient-assistant-history",
+    "negative_flag": null,
+    "flags": [
+      "--lenient-assistant-history"
+    ],
+    "value_kind": "flag",
+    "type": "bool",
+    "scalar_type": "string",
+    "default": null,
+    "section_id": "api_behavior",
+    "options": [],
+    "multiple": false,
+    "reserved": false
+  },
+  {
+    "key": "lenient_image_detail",
+    "primary_flag": "--lenient-image-detail",
+    "negative_flag": null,
+    "flags": [
+      "--lenient-image-detail"
+    ],
+    "value_kind": "flag",
+    "type": "bool",
+    "scalar_type": "string",
+    "default": null,
+    "section_id": "api_behavior",
+    "options": [],
+    "multiple": false,
+    "reserved": false
+  },
+  {
+    "key": "no_structured_output_instruction",
+    "primary_flag": "--no-structured-output-instruction",
+    "negative_flag": null,
+    "flags": [
+      "--no-structured-output-instruction"
+    ],
+    "value_kind": "flag",
+    "type": "bool",
+    "scalar_type": "string",
+    "default": null,
+    "section_id": "api_behavior",
+    "options": [],
+    "multiple": false,
+    "reserved": false
+  },
+  {
+    "key": "prompt_logprobs",
+    "primary_flag": "--prompt-logprobs",
+    "negative_flag": null,
+    "flags": [
+      "--prompt-logprobs"
+    ],
+    "value_kind": "flag",
+    "type": "bool",
+    "scalar_type": "string",
+    "default": null,
+    "section_id": "api_behavior",
+    "options": [],
+    "multiple": false,
+    "reserved": false
+  },
+  {
+    "key": "structured_output",
+    "primary_flag": "--structured-output",
+    "negative_flag": null,
+    "flags": [
+      "--structured-output"
+    ],
+    "value_kind": "flag",
+    "type": "bool",
+    "scalar_type": "string",
+    "default": null,
+    "section_id": "api_behavior",
+    "options": [],
+    "multiple": false,
+    "reserved": false
+  },
+  {
+    "key": "unconstrained_response_format",
+    "primary_flag": "--unconstrained-response-format",
+    "negative_flag": null,
+    "flags": [
+      "--unconstrained-response-format"
+    ],
+    "value_kind": "flag",
+    "type": "bool",
+    "scalar_type": "string",
+    "default": null,
+    "section_id": "api_behavior",
+    "options": [],
+    "multiple": false,
+    "reserved": false
+  },
+  {
+    "key": "usage_chunk_choice",
+    "primary_flag": "--usage-chunk-choice",
+    "negative_flag": null,
+    "flags": [
+      "--usage-chunk-choice"
+    ],
+    "value_kind": "flag",
+    "type": "bool",
+    "scalar_type": "string",
+    "default": null,
+    "section_id": "api_behavior",
+    "options": [],
+    "multiple": false,
+    "reserved": false
+  },
+  {
+    "key": "auto_long_anchors",
+    "primary_flag": "--auto-long-anchors",
+    "negative_flag": null,
+    "flags": [
+      "--auto-long-anchors"
+    ],
+    "value_kind": "flag",
+    "type": "bool",
+    "scalar_type": "string",
+    "default": null,
+    "section_id": "context_cache",
+    "options": [],
+    "multiple": false,
+    "reserved": false
+  },
+  {
+    "key": "auto_prefix_grid",
+    "primary_flag": "--auto-prefix-grid",
+    "negative_flag": null,
+    "flags": [
+      "--auto-prefix-grid"
+    ],
+    "value_kind": "flag",
+    "type": "bool",
+    "scalar_type": "string",
+    "default": null,
+    "section_id": "context_cache",
+    "options": [],
+    "multiple": false,
+    "reserved": false
+  },
+  {
+    "key": "auto_save_evicted",
+    "primary_flag": "--auto-save-evicted",
+    "negative_flag": null,
+    "flags": [
+      "--auto-save-evicted"
+    ],
+    "value_kind": "flag",
+    "type": "bool",
+    "scalar_type": "string",
+    "default": null,
+    "section_id": "context_cache",
+    "options": [],
+    "multiple": false,
+    "reserved": false
+  },
+  {
+    "key": "branch_anchors",
+    "primary_flag": "--branch-anchors",
+    "negative_flag": null,
+    "flags": [
+      "--branch-anchors"
+    ],
+    "value_kind": "flag",
+    "type": "bool",
+    "scalar_type": "string",
+    "default": null,
+    "section_id": "context_cache",
+    "options": [],
+    "multiple": false,
+    "reserved": false
+  },
+  {
+    "key": "cache_tap_ladder",
+    "primary_flag": "--cache-tap-ladder",
+    "negative_flag": null,
+    "flags": [
+      "--cache-tap-ladder"
+    ],
+    "value_kind": "scalar",
+    "type": "int",
+    "scalar_type": "int",
+    "default": null,
+    "section_id": "context_cache",
+    "options": [],
+    "multiple": false,
+    "reserved": false
+  },
+  {
+    "key": "cache_tap_min_gap",
+    "primary_flag": "--cache-tap-min-gap",
+    "negative_flag": null,
+    "flags": [
+      "--cache-tap-min-gap"
+    ],
+    "value_kind": "scalar",
+    "type": "int",
+    "scalar_type": "int",
+    "default": null,
+    "section_id": "context_cache",
+    "options": [],
+    "multiple": false,
+    "reserved": false
+  },
+  {
+    "key": "cache_taps_per_request",
+    "primary_flag": "--cache-taps-per-request",
+    "negative_flag": null,
+    "flags": [
+      "--cache-taps-per-request"
+    ],
+    "value_kind": "scalar",
+    "type": "int",
+    "scalar_type": "int",
+    "default": 8,
+    "section_id": "context_cache",
+    "options": [],
+    "multiple": false,
+    "reserved": false
+  },
+  {
+    "key": "concurrent_prefill",
+    "primary_flag": "--concurrent-prefill",
+    "negative_flag": null,
+    "flags": [
+      "--concurrent-prefill"
+    ],
+    "value_kind": "flag",
+    "type": "bool",
+    "scalar_type": "string",
+    "default": null,
+    "section_id": "context_cache",
+    "options": [],
+    "multiple": false,
+    "reserved": false
+  },
+  {
+    "key": "context_cache_policy",
+    "primary_flag": "--context-cache-policy",
+    "negative_flag": null,
+    "flags": [
+      "--context-cache-policy"
+    ],
+    "value_kind": "scalar",
+    "type": "string",
+    "scalar_type": "string",
+    "default": null,
+    "section_id": "context_cache",
+    "options": [],
+    "multiple": false,
+    "reserved": false
+  },
+  {
+    "key": "derive_session_keys",
+    "primary_flag": "--derive-session-keys",
+    "negative_flag": null,
+    "flags": [
+      "--derive-session-keys"
+    ],
+    "value_kind": "flag",
+    "type": "bool",
+    "scalar_type": "string",
+    "default": null,
+    "section_id": "context_cache",
+    "options": [],
+    "multiple": false,
+    "reserved": false
+  },
+  {
+    "key": "device_snapshot_slots",
+    "primary_flag": "--device-snapshot-slots",
+    "negative_flag": null,
+    "flags": [
+      "--device-snapshot-slots"
+    ],
+    "value_kind": "scalar",
+    "type": "int",
+    "scalar_type": "int",
+    "default": null,
+    "section_id": "context_cache",
+    "options": [],
+    "multiple": false,
+    "reserved": false
+  },
+  {
+    "key": "device_state_slots",
+    "primary_flag": "--device-state-slots",
+    "negative_flag": null,
+    "flags": [
+      "--device-state-slots"
+    ],
+    "value_kind": "scalar",
+    "type": "int",
+    "scalar_type": "int",
+    "default": null,
+    "section_id": "context_cache",
+    "options": [],
+    "multiple": false,
+    "reserved": false
+  },
+  {
+    "key": "disk_kv_directstorage",
+    "primary_flag": "--disk-kv-directstorage",
+    "negative_flag": null,
+    "flags": [
+      "--disk-kv-directstorage"
+    ],
+    "value_kind": "flag",
+    "type": "bool",
+    "scalar_type": "string",
+    "default": null,
+    "section_id": "context_cache",
+    "options": [],
+    "multiple": false,
+    "reserved": false
+  },
+  {
+    "key": "disk_kv_gib",
+    "primary_flag": "--disk-kv-gib",
+    "negative_flag": null,
+    "flags": [
+      "--disk-kv-gib"
+    ],
+    "value_kind": "scalar",
+    "type": "int",
+    "scalar_type": "int",
+    "default": 64,
+    "section_id": "context_cache",
+    "options": [],
+    "multiple": false,
+    "reserved": false
+  },
+  {
+    "key": "disk_kv_path",
+    "primary_flag": "--disk-kv-path",
+    "negative_flag": null,
+    "flags": [
+      "--disk-kv-path"
+    ],
+    "value_kind": "scalar",
+    "type": "string",
+    "scalar_type": "string",
+    "default": null,
+    "section_id": "context_cache",
+    "options": [],
+    "multiple": false,
+    "reserved": false
+  },
+  {
+    "key": "disk_kv_restore",
+    "primary_flag": "--disk-kv-restore",
+    "negative_flag": null,
+    "flags": [
+      "--disk-kv-restore"
+    ],
+    "value_kind": "flag",
+    "type": "bool",
+    "scalar_type": "string",
+    "default": null,
+    "section_id": "context_cache",
+    "options": [],
+    "multiple": false,
+    "reserved": false
+  },
+  {
+    "key": "graft",
+    "primary_flag": "--graft",
+    "negative_flag": null,
+    "flags": [
+      "--graft"
+    ],
+    "value_kind": "repeatable",
+    "type": "list",
+    "scalar_type": "string",
+    "default": null,
+    "section_id": "context_cache",
+    "options": [],
+    "multiple": true,
+    "reserved": false
+  },
+  {
+    "key": "host_cache_max_mib",
+    "primary_flag": "--host-cache-max-mib",
+    "negative_flag": null,
+    "flags": [
+      "--host-cache-max-mib"
+    ],
+    "value_kind": "scalar",
+    "type": "int",
+    "scalar_type": "int",
+    "default": null,
+    "section_id": "context_cache",
+    "options": [],
+    "multiple": false,
+    "reserved": false
+  },
+  {
+    "key": "host_cache_mib",
+    "primary_flag": "--host-cache-mib",
+    "negative_flag": null,
+    "flags": [
+      "--host-cache-mib"
+    ],
+    "value_kind": "scalar",
+    "type": "int",
+    "scalar_type": "int",
+    "default": 8192,
+    "section_id": "context_cache",
+    "options": [],
+    "multiple": false,
+    "reserved": false
+  },
+  {
+    "key": "host_cache_percent",
+    "primary_flag": "--host-cache-percent",
+    "negative_flag": null,
+    "flags": [
+      "--host-cache-percent"
+    ],
+    "value_kind": "scalar",
+    "type": "int",
+    "scalar_type": "int",
+    "default": null,
+    "section_id": "context_cache",
+    "options": [],
+    "multiple": false,
+    "reserved": false
+  },
+  {
+    "key": "host_cache_reserve_mib",
+    "primary_flag": "--host-cache-reserve-mib",
+    "negative_flag": null,
+    "flags": [
+      "--host-cache-reserve-mib"
+    ],
+    "value_kind": "scalar",
+    "type": "int",
+    "scalar_type": "int",
+    "default": 3072,
+    "section_id": "context_cache",
+    "options": [],
+    "multiple": false,
+    "reserved": false
+  },
+  {
+    "key": "host_cache_sharing",
+    "primary_flag": "--host-cache-sharing",
+    "negative_flag": null,
+    "flags": [
+      "--host-cache-sharing"
+    ],
+    "value_kind": "flag",
+    "type": "bool",
+    "scalar_type": "string",
+    "default": null,
+    "section_id": "context_cache",
+    "options": [],
+    "multiple": false,
+    "reserved": false
+  },
+  {
+    "key": "host_kv_mib",
+    "primary_flag": "--host-kv-mib",
+    "negative_flag": null,
+    "flags": [
+      "--host-kv-mib"
+    ],
+    "value_kind": "scalar",
+    "type": "int",
+    "scalar_type": "int",
+    "default": 8192,
+    "section_id": "context_cache",
+    "options": [],
+    "multiple": false,
+    "reserved": false
+  },
+  {
+    "key": "host_state_slots",
+    "primary_flag": "--host-state-slots",
+    "negative_flag": null,
+    "flags": [
+      "--host-state-slots"
+    ],
+    "value_kind": "scalar",
+    "type": "int",
+    "scalar_type": "int",
+    "default": 8,
+    "section_id": "context_cache",
+    "options": [],
+    "multiple": false,
+    "reserved": false
+  },
+  {
+    "key": "kv_lease_growth",
+    "primary_flag": "--kv-lease-growth",
+    "negative_flag": null,
+    "flags": [
+      "--kv-lease-growth"
+    ],
+    "value_kind": "flag",
+    "type": "bool",
+    "scalar_type": "string",
+    "default": null,
+    "section_id": "context_cache",
+    "options": [],
+    "multiple": false,
+    "reserved": false
+  },
+  {
+    "key": "long_anchor_spacing",
+    "primary_flag": "--long-anchor-spacing",
+    "negative_flag": null,
+    "flags": [
+      "--long-anchor-spacing"
+    ],
+    "value_kind": "scalar",
+    "type": "int",
+    "scalar_type": "int",
+    "default": 1024,
+    "section_id": "context_cache",
+    "options": [],
+    "multiple": false,
+    "reserved": false
+  },
+  {
+    "key": "max_cache_markers_per_request",
+    "primary_flag": "--max-cache-markers-per-request",
+    "negative_flag": null,
+    "flags": [
+      "--max-cache-markers-per-request"
+    ],
+    "value_kind": "scalar",
+    "type": "int",
+    "scalar_type": "int",
+    "default": 4,
+    "section_id": "context_cache",
+    "options": [],
+    "multiple": false,
+    "reserved": false
+  },
+  {
+    "key": "max_long_anchors_per_continuation",
+    "primary_flag": "--max-long-anchors-per-continuation",
+    "negative_flag": null,
+    "flags": [
+      "--max-long-anchors-per-continuation"
+    ],
+    "value_kind": "scalar",
+    "type": "int",
+    "scalar_type": "int",
+    "default": 2,
+    "section_id": "context_cache",
+    "options": [],
+    "multiple": false,
+    "reserved": false
+  },
+  {
+    "key": "max_private_continuations",
+    "primary_flag": "--max-private-continuations",
+    "negative_flag": null,
+    "flags": [
+      "--max-private-continuations"
+    ],
+    "value_kind": "scalar",
+    "type": "int",
+    "scalar_type": "int",
+    "default": null,
+    "section_id": "context_cache",
+    "options": [],
+    "multiple": false,
+    "reserved": false
+  },
+  {
+    "key": "max_shared_prefixes",
+    "primary_flag": "--max-shared-prefixes",
+    "negative_flag": null,
+    "flags": [
+      "--max-shared-prefixes"
+    ],
+    "value_kind": "scalar",
+    "type": "int",
+    "scalar_type": "int",
+    "default": null,
+    "section_id": "context_cache",
+    "options": [],
+    "multiple": false,
+    "reserved": false
+  },
+  {
+    "key": "no_concurrent_prefill",
+    "primary_flag": "--no-concurrent-prefill",
+    "negative_flag": null,
+    "flags": [
+      "--no-concurrent-prefill"
+    ],
+    "value_kind": "flag",
+    "type": "bool",
+    "scalar_type": "string",
+    "default": null,
+    "section_id": "context_cache",
+    "options": [],
+    "multiple": false,
+    "reserved": false
+  },
+  {
+    "key": "no_endpoint_anchors",
+    "primary_flag": "--no-endpoint-anchors",
+    "negative_flag": null,
+    "flags": [
+      "--no-endpoint-anchors"
+    ],
+    "value_kind": "flag",
+    "type": "bool",
+    "scalar_type": "string",
+    "default": null,
+    "section_id": "context_cache",
+    "options": [],
+    "multiple": false,
+    "reserved": false
+  },
+  {
+    "key": "no_prefix_reuse",
+    "primary_flag": "--no-prefix-reuse",
+    "negative_flag": null,
+    "flags": [
+      "--no-prefix-reuse"
+    ],
+    "value_kind": "flag",
+    "type": "bool",
+    "scalar_type": "string",
+    "default": null,
+    "section_id": "context_cache",
+    "options": [],
+    "multiple": false,
+    "reserved": false
+  },
+  {
+    "key": "prefix_cache_file",
+    "primary_flag": "--prefix-cache-file",
+    "negative_flag": null,
+    "flags": [
+      "--prefix-cache-file"
+    ],
+    "value_kind": "scalar",
+    "type": "string",
+    "scalar_type": "string",
+    "default": null,
+    "section_id": "context_cache",
+    "options": [],
+    "multiple": false,
+    "reserved": false
+  },
+  {
+    "key": "progress_anchor_tokens",
+    "primary_flag": "--progress-anchor-tokens",
+    "negative_flag": null,
+    "flags": [
+      "--progress-anchor-tokens"
+    ],
+    "value_kind": "scalar",
+    "type": "int",
+    "scalar_type": "int",
+    "default": 16384,
+    "section_id": "context_cache",
+    "options": [],
+    "multiple": false,
+    "reserved": false
+  },
+  {
+    "key": "recency_eviction",
+    "primary_flag": "--recency-eviction",
+    "negative_flag": null,
+    "flags": [
+      "--recency-eviction"
+    ],
+    "value_kind": "flag",
+    "type": "bool",
+    "scalar_type": "string",
+    "default": null,
+    "section_id": "context_cache",
+    "options": [],
+    "multiple": false,
+    "reserved": false
+  },
+  {
+    "key": "release_diverged_checkpoints",
+    "primary_flag": "--release-diverged-checkpoints",
+    "negative_flag": null,
+    "flags": [
+      "--release-diverged-checkpoints"
+    ],
+    "value_kind": "flag",
+    "type": "bool",
+    "scalar_type": "string",
+    "default": null,
+    "section_id": "context_cache",
+    "options": [],
+    "multiple": false,
+    "reserved": false
+  },
+  {
+    "key": "slot_save_path",
+    "primary_flag": "--slot-save-path",
+    "negative_flag": null,
+    "flags": [
+      "--slot-save-path"
+    ],
+    "value_kind": "enum",
+    "type": "select",
+    "scalar_type": "string",
+    "default": null,
+    "section_id": "context_cache",
+    "options": [
+      "id"
+    ],
+    "multiple": false,
+    "reserved": false
+  },
+  {
+    "key": "stable_prefill",
+    "primary_flag": "--stable-prefill",
+    "negative_flag": null,
+    "flags": [
+      "--stable-prefill"
+    ],
+    "value_kind": "flag",
+    "type": "bool",
+    "scalar_type": "string",
+    "default": null,
+    "section_id": "context_cache",
+    "options": [],
+    "multiple": false,
+    "reserved": false
+  },
+  {
+    "key": "thorough_admission_search",
+    "primary_flag": "--thorough-admission-search",
+    "negative_flag": null,
+    "flags": [
+      "--thorough-admission-search"
+    ],
+    "value_kind": "flag",
+    "type": "bool",
+    "scalar_type": "string",
+    "default": null,
+    "section_id": "context_cache",
+    "options": [],
+    "multiple": false,
+    "reserved": false
+  },
+  {
+    "key": "use_alt_prefix_caching",
+    "primary_flag": "--use-alt-prefix-caching",
+    "negative_flag": null,
+    "flags": [
+      "--use-alt-prefix-caching"
+    ],
+    "value_kind": "flag",
+    "type": "bool",
+    "scalar_type": "string",
+    "default": null,
+    "section_id": "context_cache",
+    "options": [],
+    "multiple": false,
+    "reserved": false
+  },
+  {
+    "key": "use_original_prefix_caching",
+    "primary_flag": "--use-original-prefix-caching",
+    "negative_flag": null,
+    "flags": [
+      "--use-original-prefix-caching"
+    ],
+    "value_kind": "scalar",
+    "type": "string",
+    "scalar_type": "string",
+    "default": null,
+    "section_id": "context_cache",
+    "options": [],
+    "multiple": false,
+    "reserved": false
+  },
+  {
+    "key": "value_aware_demote",
+    "primary_flag": "--value-aware-demote",
+    "negative_flag": null,
+    "flags": [
+      "--value-aware-demote"
+    ],
+    "value_kind": "flag",
+    "type": "bool",
+    "scalar_type": "string",
+    "default": null,
+    "section_id": "context_cache",
+    "options": [],
+    "multiple": false,
+    "reserved": false
+  },
+  {
+    "key": "config",
+    "primary_flag": "--config",
+    "negative_flag": null,
+    "flags": [
+      "--config"
+    ],
+    "value_kind": "repeatable",
+    "type": "list",
+    "scalar_type": "string",
+    "default": null,
+    "section_id": "general",
+    "options": [],
+    "multiple": true,
+    "reserved": true
+  },
+  {
+    "key": "help",
+    "primary_flag": "--help",
+    "negative_flag": null,
+    "flags": [
+      "--help"
+    ],
+    "value_kind": "flag",
+    "type": "bool",
+    "scalar_type": "string",
+    "default": null,
+    "section_id": "general",
+    "options": [],
+    "multiple": false,
+    "reserved": true
+  },
+  {
+    "key": "version",
+    "primary_flag": "--version",
+    "negative_flag": null,
+    "flags": [
+      "--version"
+    ],
+    "value_kind": "flag",
+    "type": "bool",
+    "scalar_type": "string",
+    "default": null,
+    "section_id": "general",
+    "options": [],
+    "multiple": false,
+    "reserved": true
+  },
+  {
+    "key": "kv_capacity",
+    "primary_flag": "--kv-capacity",
+    "negative_flag": null,
+    "flags": [
+      "--kv-capacity"
+    ],
+    "value_kind": "scalar",
+    "type": "int",
+    "scalar_type": "int",
+    "default": null,
+    "section_id": "kv_cache",
+    "options": [],
+    "multiple": false,
+    "reserved": false
+  },
+  {
+    "key": "kv_dtype",
+    "primary_flag": "--kv-dtype",
+    "negative_flag": null,
+    "flags": [
+      "--kv-dtype"
+    ],
+    "value_kind": "scalar",
+    "type": "string",
+    "scalar_type": "string",
+    "default": null,
+    "section_id": "kv_cache",
+    "options": [],
+    "multiple": false,
+    "reserved": false
+  },
+  {
+    "key": "kv_headroom_mib",
+    "primary_flag": "--kv-headroom-mib",
+    "negative_flag": null,
+    "flags": [
+      "--kv-headroom-mib"
+    ],
+    "value_kind": "scalar",
+    "type": "int",
+    "scalar_type": "int",
+    "default": 1024,
+    "section_id": "kv_cache",
+    "options": [],
+    "multiple": false,
+    "reserved": false
+  },
+  {
+    "key": "kv_host_mib",
+    "primary_flag": "--kv-host-mib",
+    "negative_flag": null,
+    "flags": [
+      "--kv-host-mib"
+    ],
+    "value_kind": "scalar",
+    "type": "int",
+    "scalar_type": "int",
+    "default": 0,
+    "section_id": "kv_cache",
+    "options": [],
+    "multiple": false,
+    "reserved": false
+  },
+  {
+    "key": "kv_page_budget",
+    "primary_flag": "--kv-page-budget",
+    "negative_flag": null,
+    "flags": [
+      "--kv-page-budget"
+    ],
+    "value_kind": "scalar",
+    "type": "int",
+    "scalar_type": "int",
+    "default": 0,
+    "section_id": "kv_cache",
+    "options": [],
+    "multiple": false,
+    "reserved": false
+  },
+  {
+    "key": "kv_resident",
+    "primary_flag": "--kv-resident",
+    "negative_flag": null,
+    "flags": [
+      "--kv-resident"
+    ],
+    "value_kind": "scalar",
+    "type": "int",
+    "scalar_type": "int",
+    "default": null,
+    "section_id": "kv_cache",
+    "options": [],
+    "multiple": false,
+    "reserved": false
+  },
+  {
+    "key": "loop_adapter",
+    "primary_flag": "--loop-adapter",
+    "negative_flag": null,
+    "flags": [
+      "--loop-adapter"
+    ],
+    "value_kind": "scalar",
+    "type": "string",
+    "scalar_type": "string",
+    "default": null,
+    "section_id": "kv_cache",
+    "options": [],
+    "multiple": false,
+    "reserved": true
+  },
+  {
+    "key": "loop_cd_mode",
+    "primary_flag": "--loop-cd-mode",
+    "negative_flag": null,
+    "flags": [
+      "--loop-cd-mode"
+    ],
+    "value_kind": "scalar",
+    "type": "string",
+    "scalar_type": "string",
+    "default": null,
+    "section_id": "kv_cache",
+    "options": [],
+    "multiple": false,
+    "reserved": false
+  },
+  {
+    "key": "loop_cd_omega",
+    "primary_flag": "--loop-cd-omega",
+    "negative_flag": null,
+    "flags": [
+      "--loop-cd-omega"
+    ],
+    "value_kind": "scalar",
+    "type": "string",
+    "scalar_type": "string",
+    "default": null,
+    "section_id": "kv_cache",
+    "options": [],
+    "multiple": false,
+    "reserved": false
+  },
+  {
+    "key": "loop_cd_ref",
+    "primary_flag": "--loop-cd-ref",
+    "negative_flag": null,
+    "flags": [
+      "--loop-cd-ref"
+    ],
+    "value_kind": "scalar",
+    "type": "string",
+    "scalar_type": "string",
+    "default": null,
+    "section_id": "kv_cache",
+    "options": [],
+    "multiple": false,
+    "reserved": false
+  },
+  {
+    "key": "loop_kv",
+    "primary_flag": "--loop-kv",
+    "negative_flag": null,
+    "flags": [
+      "--loop-kv"
+    ],
+    "value_kind": "scalar",
+    "type": "string",
+    "scalar_type": "string",
+    "default": null,
+    "section_id": "kv_cache",
+    "options": [],
+    "multiple": false,
+    "reserved": false
+  },
+  {
+    "key": "loop_passes",
+    "primary_flag": "--loop-passes",
+    "negative_flag": null,
+    "flags": [
+      "--loop-passes"
+    ],
+    "value_kind": "scalar",
+    "type": "float",
+    "scalar_type": "float",
+    "default": "the adapter's, 3 for Looped Qwen3.8-27B, 2 for Looped Flash-Next and DeepSeek-V4.1; 1 runs the base model",
+    "section_id": "kv_cache",
+    "options": [],
+    "multiple": false,
+    "reserved": false
+  },
+  {
+    "key": "qsa_indexer_dtype",
+    "primary_flag": "--qsa-indexer-dtype",
+    "negative_flag": null,
+    "flags": [
+      "--qsa-indexer-dtype"
+    ],
+    "value_kind": "scalar",
+    "type": "string",
+    "scalar_type": "string",
+    "default": null,
+    "section_id": "kv_cache",
+    "options": [],
+    "multiple": false,
+    "reserved": false
+  },
+  {
+    "key": "log_colours",
+    "primary_flag": "--log-colours",
+    "negative_flag": null,
+    "flags": [
+      "--log-colours"
+    ],
+    "value_kind": "scalar",
+    "type": "string",
+    "scalar_type": "string",
+    "default": "levels on a console, statistics off",
+    "section_id": "logging",
+    "options": [],
+    "multiple": false,
+    "reserved": false
+  },
+  {
+    "key": "log_level",
+    "primary_flag": "--log-level",
+    "negative_flag": null,
+    "flags": [
+      "--log-level"
+    ],
+    "value_kind": "scalar",
+    "type": "int",
+    "scalar_type": "int",
+    "default": null,
+    "section_id": "logging",
+    "options": [],
+    "multiple": false,
+    "reserved": true
+  },
+  {
+    "key": "log_stats_interval_ms",
+    "primary_flag": "--log-stats-interval-ms",
+    "negative_flag": null,
+    "flags": [
+      "--log-stats-interval-ms"
+    ],
+    "value_kind": "scalar",
+    "type": "int",
+    "scalar_type": "int",
+    "default": 5000,
+    "section_id": "logging",
+    "options": [],
+    "multiple": false,
+    "reserved": false
+  },
+  {
+    "key": "log_stats_panel",
+    "primary_flag": "--log-stats-panel",
+    "negative_flag": null,
+    "flags": [
+      "--log-stats-panel"
+    ],
+    "value_kind": "scalar",
+    "type": "string",
+    "scalar_type": "string",
+    "default": null,
+    "section_id": "logging",
+    "options": [],
+    "multiple": false,
+    "reserved": false
+  },
+  {
+    "key": "request_log_jsonl",
+    "primary_flag": "--request-log-jsonl",
+    "negative_flag": null,
+    "flags": [
+      "--request-log-jsonl"
+    ],
+    "value_kind": "scalar",
+    "type": "string",
+    "scalar_type": "string",
+    "default": null,
+    "section_id": "logging",
+    "options": [],
+    "multiple": false,
+    "reserved": true
+  },
+  {
+    "key": "request_log_keep",
+    "primary_flag": "--request-log-keep",
+    "negative_flag": null,
+    "flags": [
+      "--request-log-keep"
+    ],
+    "value_kind": "scalar",
+    "type": "int",
+    "scalar_type": "int",
+    "default": 4,
+    "section_id": "logging",
+    "options": [],
+    "multiple": false,
+    "reserved": true
+  },
+  {
+    "key": "request_log_max_mib",
+    "primary_flag": "--request-log-max-mib",
+    "negative_flag": null,
+    "flags": [
+      "--request-log-max-mib"
+    ],
+    "value_kind": "scalar",
+    "type": "int",
+    "scalar_type": "int",
+    "default": 0,
+    "section_id": "logging",
+    "options": [],
+    "multiple": false,
+    "reserved": true
+  },
+  {
+    "key": "chat_template",
+    "primary_flag": "--chat-template",
+    "negative_flag": null,
+    "flags": [
+      "--chat-template"
+    ],
+    "value_kind": "scalar",
+    "type": "string",
+    "scalar_type": "string",
+    "default": null,
+    "section_id": "model_context",
+    "options": [],
+    "multiple": false,
+    "reserved": false
+  },
+  {
+    "key": "context_cost_presets",
+    "primary_flag": "--context-cost-presets",
+    "negative_flag": null,
+    "flags": [
+      "--context-cost-presets"
+    ],
+    "value_kind": "scalar",
+    "type": "string",
+    "scalar_type": "string",
+    "default": null,
+    "section_id": "model_context",
+    "options": [],
+    "multiple": false,
+    "reserved": false
+  },
+  {
+    "key": "copies",
+    "primary_flag": "--copies",
+    "negative_flag": null,
+    "flags": [
+      "--copies"
+    ],
+    "value_kind": "repeatable",
+    "type": "list",
+    "scalar_type": "string",
+    "default": null,
+    "section_id": "model_context",
+    "options": [],
+    "multiple": true,
+    "reserved": false
+  },
+  {
+    "key": "cuda_graph",
+    "primary_flag": "--cuda-graph",
+    "negative_flag": null,
+    "flags": [
+      "--cuda-graph"
+    ],
+    "value_kind": "flag",
+    "type": "bool",
+    "scalar_type": "string",
+    "default": null,
+    "section_id": "model_context",
+    "options": [],
+    "multiple": false,
+    "reserved": false
+  },
+  {
+    "key": "cuda_graph_allowance_mib",
+    "primary_flag": "--cuda-graph-allowance-mib",
+    "negative_flag": null,
+    "flags": [
+      "--cuda-graph-allowance-mib"
+    ],
+    "value_kind": "scalar",
+    "type": "int",
+    "scalar_type": "int",
+    "default": 0,
+    "section_id": "model_context",
+    "options": [],
+    "multiple": false,
+    "reserved": false
+  },
+  {
+    "key": "decode_rounds_per_prefill",
+    "primary_flag": "--decode-rounds-per-prefill",
+    "negative_flag": null,
+    "flags": [
+      "--decode-rounds-per-prefill"
+    ],
+    "value_kind": "scalar",
+    "type": "int",
+    "scalar_type": "int",
+    "default": null,
+    "section_id": "model_context",
+    "options": [],
+    "multiple": false,
+    "reserved": false
+  },
+  {
+    "key": "default_max_tokens",
+    "primary_flag": "--default-max-tokens",
+    "negative_flag": null,
+    "flags": [
+      "--default-max-tokens"
+    ],
+    "value_kind": "scalar",
+    "type": "int",
+    "scalar_type": "int",
+    "default": "the largest budget that still lets every lane be admitted at once, the remaining context with one lane",
+    "section_id": "model_context",
+    "options": [],
+    "multiple": false,
+    "reserved": false
+  },
+  {
+    "key": "device",
+    "primary_flag": "--device",
+    "negative_flag": null,
+    "flags": [
+      "--device"
+    ],
+    "value_kind": "scalar",
+    "type": "int",
+    "scalar_type": "int",
+    "default": 0,
+    "section_id": "model_context",
+    "options": [],
+    "multiple": false,
+    "reserved": false
+  },
+  {
+    "key": "device_profile",
+    "primary_flag": "--device-profile",
+    "negative_flag": null,
+    "flags": [
+      "--device-profile"
+    ],
+    "value_kind": "scalar",
+    "type": "string",
+    "scalar_type": "string",
+    "default": null,
+    "section_id": "model_context",
+    "options": [],
+    "multiple": false,
+    "reserved": false
+  },
+  {
+    "key": "device_profile_path",
+    "primary_flag": "--device-profile-path",
+    "negative_flag": null,
+    "flags": [
+      "--device-profile-path"
+    ],
+    "value_kind": "scalar",
+    "type": "string",
+    "scalar_type": "string",
+    "default": null,
+    "section_id": "model_context",
+    "options": [],
+    "multiple": false,
+    "reserved": false
+  },
+  {
+    "key": "devices",
+    "primary_flag": "--devices",
+    "negative_flag": null,
+    "flags": [
+      "--devices"
+    ],
+    "value_kind": "scalar",
+    "type": "string",
+    "scalar_type": "string",
+    "default": null,
+    "section_id": "model_context",
+    "options": [],
+    "multiple": false,
+    "reserved": false
+  },
+  {
+    "key": "embedding_residency",
+    "primary_flag": "--embedding-residency",
+    "negative_flag": null,
+    "flags": [
+      "--embedding-residency"
+    ],
+    "value_kind": "scalar",
+    "type": "string",
+    "scalar_type": "string",
+    "default": null,
+    "section_id": "model_context",
+    "options": [],
+    "multiple": false,
+    "reserved": false
+  },
+  {
+    "key": "expert_cache_adaptive",
+    "primary_flag": "--expert-cache-adaptive",
+    "negative_flag": null,
+    "flags": [
+      "--expert-cache-adaptive"
+    ],
+    "value_kind": "flag",
+    "type": "bool",
+    "scalar_type": "string",
+    "default": null,
+    "section_id": "model_context",
+    "options": [],
+    "multiple": false,
+    "reserved": false
+  },
+  {
+    "key": "expert_cache_mib",
+    "primary_flag": "--expert-cache-mib",
+    "negative_flag": null,
+    "flags": [
+      "--expert-cache-mib"
+    ],
+    "value_kind": "scalar",
+    "type": "int",
+    "scalar_type": "int",
+    "default": null,
+    "section_id": "model_context",
+    "options": [],
+    "multiple": false,
+    "reserved": false
+  },
+  {
+    "key": "expert_cpu_threads",
+    "primary_flag": "--expert-cpu-threads",
+    "negative_flag": null,
+    "flags": [
+      "--expert-cpu-threads"
+    ],
+    "value_kind": "scalar",
+    "type": "int",
+    "scalar_type": "int",
+    "default": null,
+    "section_id": "model_context",
+    "options": [],
+    "multiple": false,
+    "reserved": false
+  },
+  {
+    "key": "expert_direct",
+    "primary_flag": "--expert-direct",
+    "negative_flag": null,
+    "flags": [
+      "--expert-direct"
+    ],
+    "value_kind": "scalar",
+    "type": "string",
+    "scalar_type": "string",
+    "default": "when they are loaded and a self-test read passes",
+    "section_id": "model_context",
+    "options": [],
+    "multiple": false,
+    "reserved": false
+  },
+  {
+    "key": "expert_dma_share",
+    "primary_flag": "--expert-dma-share",
+    "negative_flag": null,
+    "flags": [
+      "--expert-dma-share"
+    ],
+    "value_kind": "scalar",
+    "type": "string",
+    "scalar_type": "string",
+    "default": null,
+    "section_id": "model_context",
+    "options": [],
+    "multiple": false,
+    "reserved": false
+  },
+  {
+    "key": "expert_host_mib",
+    "primary_flag": "--expert-host-mib",
+    "negative_flag": null,
+    "flags": [
+      "--expert-host-mib"
+    ],
+    "value_kind": "scalar",
+    "type": "int",
+    "scalar_type": "int",
+    "default": "as many as the host can pin; on Windows and WSL2 within the GPU's shared memory budget less 4 GiB, which N replaces",
+    "section_id": "model_context",
+    "options": [],
+    "multiple": false,
+    "reserved": false
+  },
+  {
+    "key": "expert_locked_mib",
+    "primary_flag": "--expert-locked-mib",
+    "negative_flag": null,
+    "flags": [
+      "--expert-locked-mib"
+    ],
+    "value_kind": "scalar",
+    "type": "int",
+    "scalar_type": "int",
+    "default": "what the available memory past the pinned block less 4 GiB holds; 0: none",
+    "section_id": "model_context",
+    "options": [],
+    "multiple": false,
+    "reserved": false
+  },
+  {
+    "key": "expert_mirror",
+    "primary_flag": "--expert-mirror",
+    "negative_flag": null,
+    "flags": [
+      "--expert-mirror"
+    ],
+    "value_kind": "scalar",
+    "type": "string",
+    "scalar_type": "string",
+    "default": null,
+    "section_id": "model_context",
+    "options": [],
+    "multiple": false,
+    "reserved": false
+  },
+  {
+    "key": "expert_misses",
+    "primary_flag": "--expert-misses",
+    "negative_flag": null,
+    "flags": [
+      "--expert-misses"
+    ],
+    "value_kind": "scalar",
+    "type": "string",
+    "scalar_type": "string",
+    "default": null,
+    "section_id": "model_context",
+    "options": [],
+    "multiple": false,
+    "reserved": false
+  },
+  {
+    "key": "expert_placement",
+    "primary_flag": "--expert-placement",
+    "negative_flag": null,
+    "flags": [
+      "--expert-placement"
+    ],
+    "value_kind": "scalar",
+    "type": "string",
+    "scalar_type": "string",
+    "default": null,
+    "section_id": "model_context",
+    "options": [],
+    "multiple": false,
+    "reserved": false
+  },
+  {
+    "key": "expert_prefill_buffers",
+    "primary_flag": "--expert-prefill-buffers",
+    "negative_flag": null,
+    "flags": [
+      "--expert-prefill-buffers"
+    ],
+    "value_kind": "scalar",
+    "type": "int",
+    "scalar_type": "int",
+    "default": 2,
+    "section_id": "model_context",
+    "options": [],
+    "multiple": false,
+    "reserved": false
+  },
+  {
+    "key": "expert_profile",
+    "primary_flag": "--expert-profile",
+    "negative_flag": null,
+    "flags": [
+      "--expert-profile"
+    ],
+    "value_kind": "scalar",
+    "type": "string",
+    "scalar_type": "string",
+    "default": "embedded v4 counts, then the family profile if available",
+    "section_id": "model_context",
+    "options": [],
+    "multiple": false,
+    "reserved": false
+  },
+  {
+    "key": "expert_profile_out",
+    "primary_flag": "--expert-profile-out",
+    "negative_flag": null,
+    "flags": [
+      "--expert-profile-out"
+    ],
+    "value_kind": "scalar",
+    "type": "string",
+    "scalar_type": "string",
+    "default": null,
+    "section_id": "model_context",
+    "options": [],
+    "multiple": false,
+    "reserved": false
+  },
+  {
+    "key": "expert_residency",
+    "primary_flag": "--expert-residency",
+    "negative_flag": null,
+    "flags": [
+      "--expert-residency"
+    ],
+    "value_kind": "scalar",
+    "type": "string",
+    "scalar_type": "string",
+    "default": null,
+    "section_id": "model_context",
+    "options": [],
+    "multiple": false,
+    "reserved": false
+  },
+  {
+    "key": "expert_route_bias",
+    "primary_flag": "--expert-route-bias",
+    "negative_flag": null,
+    "flags": [
+      "--expert-route-bias"
+    ],
+    "value_kind": "scalar",
+    "type": "int",
+    "scalar_type": "int",
+    "default": 0,
+    "section_id": "model_context",
+    "options": [],
+    "multiple": false,
+    "reserved": false
+  },
+  {
+    "key": "expert_tail_skip",
+    "primary_flag": "--expert-tail-skip",
+    "negative_flag": null,
+    "flags": [
+      "--expert-tail-skip"
+    ],
+    "value_kind": "scalar",
+    "type": "int",
+    "scalar_type": "int",
+    "default": null,
+    "section_id": "model_context",
+    "options": [],
+    "multiple": false,
+    "reserved": false
+  },
+  {
+    "key": "expert_token_alpha",
+    "primary_flag": "--expert-token-alpha",
+    "negative_flag": null,
+    "flags": [
+      "--expert-token-alpha"
+    ],
+    "value_kind": "flag",
+    "type": "bool",
+    "scalar_type": "string",
+    "default": null,
+    "section_id": "model_context",
+    "options": [],
+    "multiple": false,
+    "reserved": false
+  },
+  {
+    "key": "experts_per_token",
+    "primary_flag": "--experts-per-token",
+    "negative_flag": null,
+    "flags": [
+      "--experts-per-token"
+    ],
+    "value_kind": "scalar",
+    "type": "int",
+    "scalar_type": "int",
+    "default": "model setting",
+    "section_id": "model_context",
+    "options": [],
+    "multiple": false,
+    "reserved": false
+  },
+  {
+    "key": "gpu_clock_floor",
+    "primary_flag": "--gpu-clock-floor",
+    "negative_flag": null,
+    "flags": [
+      "--gpu-clock-floor"
+    ],
+    "value_kind": "scalar",
+    "type": "string",
+    "scalar_type": "string",
+    "default": null,
+    "section_id": "model_context",
+    "options": [],
+    "multiple": false,
+    "reserved": false
+  },
+  {
+    "key": "invariant_attention",
+    "primary_flag": "--invariant-attention",
+    "negative_flag": null,
+    "flags": [
+      "--invariant-attention"
+    ],
+    "value_kind": "flag",
+    "type": "bool",
+    "scalar_type": "string",
+    "default": null,
+    "section_id": "model_context",
+    "options": [],
+    "multiple": false,
+    "reserved": false
+  },
+  {
+    "key": "iq1m_experts",
+    "primary_flag": "--iq1m-experts",
+    "negative_flag": null,
+    "flags": [
+      "--iq1m-experts"
+    ],
+    "value_kind": "scalar",
+    "type": "string",
+    "scalar_type": "string",
+    "default": null,
+    "section_id": "model_context",
+    "options": [],
+    "multiple": false,
+    "reserved": false
+  },
+  {
+    "key": "max_concurrency",
+    "primary_flag": "--max-concurrency",
+    "negative_flag": null,
+    "flags": [
+      "--max-concurrency"
+    ],
+    "value_kind": "scalar",
+    "type": "int",
+    "scalar_type": "int",
+    "default": 1,
+    "section_id": "model_context",
+    "options": [],
+    "multiple": false,
+    "reserved": false
+  },
+  {
+    "key": "max_context",
+    "primary_flag": "--max-context",
+    "negative_flag": null,
+    "flags": [
+      "--max-context"
+    ],
+    "value_kind": "scalar",
+    "type": "int",
+    "scalar_type": "int",
+    "default": 8192,
+    "section_id": "model_context",
+    "options": [],
+    "multiple": false,
+    "reserved": false
+  },
+  {
+    "key": "memory_plan",
+    "primary_flag": "--memory-plan",
+    "negative_flag": null,
+    "flags": [
+      "--memory-plan"
+    ],
+    "value_kind": "flag",
+    "type": "bool",
+    "scalar_type": "string",
+    "default": null,
+    "section_id": "model_context",
+    "options": [],
+    "multiple": false,
+    "reserved": false
+  },
+  {
+    "key": "model_id",
+    "primary_flag": "--model-id",
+    "negative_flag": null,
+    "flags": [
+      "--model-id"
+    ],
+    "value_kind": "scalar",
+    "type": "int",
+    "scalar_type": "int",
+    "default": null,
+    "section_id": "model_context",
+    "options": [],
+    "multiple": false,
+    "reserved": true
+  },
+  {
+    "key": "ngram_dedupe",
+    "primary_flag": "--ngram-dedupe",
+    "negative_flag": null,
+    "flags": [
+      "--ngram-dedupe"
+    ],
+    "value_kind": "scalar",
+    "type": "string",
+    "scalar_type": "string",
+    "default": null,
+    "section_id": "model_context",
+    "options": [],
+    "multiple": false,
+    "reserved": false
+  },
+  {
+    "key": "ngram_hot_profile",
+    "primary_flag": "--ngram-hot-profile",
+    "negative_flag": null,
+    "flags": [
+      "--ngram-hot-profile"
+    ],
+    "value_kind": "scalar",
+    "type": "string",
+    "scalar_type": "string",
+    "default": null,
+    "section_id": "model_context",
+    "options": [],
+    "multiple": false,
+    "reserved": false
+  },
+  {
+    "key": "ngram_io",
+    "primary_flag": "--ngram-io",
+    "negative_flag": null,
+    "flags": [
+      "--ngram-io"
+    ],
+    "value_kind": "scalar",
+    "type": "string",
+    "scalar_type": "string",
+    "default": null,
+    "section_id": "model_context",
+    "options": [],
+    "multiple": false,
+    "reserved": false
+  },
+  {
+    "key": "ngram_io_depth",
+    "primary_flag": "--ngram-io-depth",
+    "negative_flag": null,
+    "flags": [
+      "--ngram-io-depth"
+    ],
+    "value_kind": "scalar",
+    "type": "int",
+    "scalar_type": "int",
+    "default": 64,
+    "section_id": "model_context",
+    "options": [],
+    "multiple": false,
+    "reserved": false
+  },
+  {
+    "key": "ngram_lock",
+    "primary_flag": "--ngram-lock",
+    "negative_flag": null,
+    "flags": [
+      "--ngram-lock"
+    ],
+    "value_kind": "flag",
+    "type": "bool",
+    "scalar_type": "string",
+    "default": null,
+    "section_id": "model_context",
+    "options": [],
+    "multiple": false,
+    "reserved": false
+  },
+  {
+    "key": "ngram_ram_mib",
+    "primary_flag": "--ngram-ram-mib",
+    "negative_flag": null,
+    "flags": [
+      "--ngram-ram-mib"
+    ],
+    "value_kind": "scalar",
+    "type": "int",
+    "scalar_type": "int",
+    "default": 0,
+    "section_id": "model_context",
+    "options": [],
+    "multiple": false,
+    "reserved": false
+  },
+  {
+    "key": "ngram_read_ahead",
+    "primary_flag": "--ngram-read-ahead",
+    "negative_flag": null,
+    "flags": [
+      "--ngram-read-ahead"
+    ],
+    "value_kind": "scalar",
+    "type": "string",
+    "scalar_type": "string",
+    "default": null,
+    "section_id": "model_context",
+    "options": [],
+    "multiple": false,
+    "reserved": false
+  },
+  {
+    "key": "ngram_residency",
+    "primary_flag": "--ngram-residency",
+    "negative_flag": null,
+    "flags": [
+      "--ngram-residency"
+    ],
+    "value_kind": "scalar",
+    "type": "string",
+    "scalar_type": "string",
+    "default": null,
+    "section_id": "model_context",
+    "options": [],
+    "multiple": false,
+    "reserved": false
+  },
+  {
+    "key": "ngram_table",
+    "primary_flag": "--ngram-table",
+    "negative_flag": null,
+    "flags": [
+      "--ngram-table"
+    ],
+    "value_kind": "scalar",
+    "type": "string",
+    "scalar_type": "string",
+    "default": null,
+    "section_id": "model_context",
+    "options": [],
+    "multiple": false,
+    "reserved": true
+  },
+  {
+    "key": "no_cuda_graph",
+    "primary_flag": "--no-cuda-graph",
+    "negative_flag": null,
+    "flags": [
+      "--no-cuda-graph"
+    ],
+    "value_kind": "flag",
+    "type": "bool",
+    "scalar_type": "string",
+    "default": null,
+    "section_id": "model_context",
+    "options": [],
+    "multiple": false,
+    "reserved": false
+  },
+  {
+    "key": "no_ngram_table",
+    "primary_flag": "--no-ngram-table",
+    "negative_flag": null,
+    "flags": [
+      "--no-ngram-table"
+    ],
+    "value_kind": "flag",
+    "type": "bool",
+    "scalar_type": "string",
+    "default": null,
+    "section_id": "model_context",
+    "options": [],
+    "multiple": false,
+    "reserved": false
+  },
+  {
+    "key": "peer_prefill_span_chunks",
+    "primary_flag": "--peer-prefill-span-chunks",
+    "negative_flag": null,
+    "flags": [
+      "--peer-prefill-span-chunks"
+    ],
+    "value_kind": "scalar",
+    "type": "int",
+    "scalar_type": "int",
+    "default": null,
+    "section_id": "model_context",
+    "options": [],
+    "multiple": false,
+    "reserved": false
+  },
+  {
+    "key": "prefill_chunk",
+    "primary_flag": "--prefill-chunk",
+    "negative_flag": null,
+    "flags": [
+      "--prefill-chunk"
+    ],
+    "value_kind": "scalar",
+    "type": "int",
+    "scalar_type": "int",
+    "default": 1024,
+    "section_id": "model_context",
+    "options": [],
+    "multiple": false,
+    "reserved": false
+  },
+  {
+    "key": "prefill_stall_budget_ms",
+    "primary_flag": "--prefill-stall-budget-ms",
+    "negative_flag": null,
+    "flags": [
+      "--prefill-stall-budget-ms"
+    ],
+    "value_kind": "scalar",
+    "type": "int",
+    "scalar_type": "int",
+    "default": null,
+    "section_id": "model_context",
+    "options": [],
+    "multiple": false,
+    "reserved": false
+  },
+  {
+    "key": "prefill_tail",
+    "primary_flag": "--prefill-tail",
+    "negative_flag": null,
+    "flags": [
+      "--prefill-tail"
+    ],
+    "value_kind": "scalar",
+    "type": "int",
+    "scalar_type": "int",
+    "default": null,
+    "section_id": "model_context",
+    "options": [],
+    "multiple": false,
+    "reserved": false
+  },
+  {
+    "key": "stage_layers",
+    "primary_flag": "--stage-layers",
+    "negative_flag": null,
+    "flags": [
+      "--stage-layers"
+    ],
+    "value_kind": "scalar",
+    "type": "string",
+    "scalar_type": "string",
+    "default": "split by free memory",
+    "section_id": "model_context",
+    "options": [],
+    "multiple": false,
+    "reserved": false
+  },
+  {
+    "key": "tensor_attention",
+    "primary_flag": "--tensor-attention",
+    "negative_flag": null,
+    "flags": [
+      "--tensor-attention"
+    ],
+    "value_kind": "scalar",
+    "type": "string",
+    "scalar_type": "string",
+    "default": null,
+    "section_id": "model_context",
+    "options": [],
+    "multiple": false,
+    "reserved": false
+  },
+  {
+    "key": "tensor_parallel",
+    "primary_flag": "--tensor-parallel",
+    "negative_flag": null,
+    "flags": [
+      "--tensor-parallel"
+    ],
+    "value_kind": "flag",
+    "type": "bool",
+    "scalar_type": "string",
+    "default": null,
+    "section_id": "model_context",
+    "options": [],
+    "multiple": false,
+    "reserved": false
+  },
+  {
+    "key": "tensor_parallel_prompt_partials",
+    "primary_flag": "--tensor-parallel-prompt-partials",
+    "negative_flag": null,
+    "flags": [
+      "--tensor-parallel-prompt-partials"
+    ],
+    "value_kind": "scalar",
+    "type": "string",
+    "scalar_type": "string",
+    "default": "fp32",
+    "section_id": "model_context",
+    "options": [],
+    "multiple": false,
+    "reserved": false
+  },
+  {
+    "key": "tensor_parallel_transport",
+    "primary_flag": "--tensor-parallel-transport",
+    "negative_flag": null,
+    "flags": [
+      "--tensor-parallel-transport"
+    ],
+    "value_kind": "scalar",
+    "type": "string",
+    "scalar_type": "string",
+    "default": "auto",
+    "section_id": "model_context",
+    "options": [],
+    "multiple": false,
+    "reserved": false
+  },
+  {
+    "key": "tensor_split",
+    "primary_flag": "--tensor-split",
+    "negative_flag": null,
+    "flags": [
+      "--tensor-split"
+    ],
+    "value_kind": "scalar",
+    "type": "string",
+    "scalar_type": "string",
+    "default": "by each card's measured bandwidth and free memory",
+    "section_id": "model_context",
+    "options": [],
+    "multiple": false,
+    "reserved": false
+  },
+  {
+    "key": "model_suspend",
+    "primary_flag": "--model-suspend",
+    "negative_flag": null,
+    "flags": [
+      "--model-suspend"
+    ],
+    "value_kind": "enum",
+    "type": "select",
+    "scalar_type": "string",
+    "default": null,
+    "section_id": "model_suspend",
+    "options": [
+      "id"
+    ],
+    "multiple": false,
+    "reserved": false
+  },
+  {
+    "key": "no_auto_resume",
+    "primary_flag": "--no-auto-resume",
+    "negative_flag": null,
+    "flags": [
+      "--no-auto-resume"
+    ],
+    "value_kind": "flag",
+    "type": "bool",
+    "scalar_type": "string",
+    "default": null,
+    "section_id": "model_suspend",
+    "options": [],
+    "multiple": false,
+    "reserved": false
+  },
+  {
+    "key": "suspend_snapshot",
+    "primary_flag": "--suspend-snapshot",
+    "negative_flag": null,
+    "flags": [
+      "--suspend-snapshot"
+    ],
+    "value_kind": "scalar",
+    "type": "string",
+    "scalar_type": "string",
+    "default": null,
+    "section_id": "model_suspend",
+    "options": [],
+    "multiple": false,
+    "reserved": false
+  },
+  {
+    "key": "suspend_weights",
+    "primary_flag": "--suspend-weights",
+    "negative_flag": null,
+    "flags": [
+      "--suspend-weights"
+    ],
+    "value_kind": "scalar",
+    "type": "string",
+    "scalar_type": "string",
+    "default": null,
+    "section_id": "model_suspend",
+    "options": [],
+    "multiple": false,
+    "reserved": false
+  },
+  {
+    "key": "admin_token",
+    "primary_flag": "--admin-token",
+    "negative_flag": null,
+    "flags": [
+      "--admin-token"
+    ],
+    "value_kind": "scalar",
+    "type": "string",
+    "scalar_type": "string",
+    "default": "off",
+    "section_id": "network_limits",
+    "options": [],
+    "multiple": false,
+    "reserved": false
+  },
+  {
+    "key": "api_key",
+    "primary_flag": "--api-key",
+    "negative_flag": null,
+    "flags": [
+      "--api-key"
+    ],
+    "value_kind": "scalar",
+    "type": "string",
+    "scalar_type": "string",
+    "default": null,
+    "section_id": "network_limits",
+    "options": [],
+    "multiple": false,
+    "reserved": false
+  },
+  {
+    "key": "cors",
+    "primary_flag": "--cors",
+    "negative_flag": null,
+    "flags": [
+      "--cors"
+    ],
+    "value_kind": "flag",
+    "type": "bool",
+    "scalar_type": "string",
+    "default": null,
+    "section_id": "network_limits",
+    "options": [],
+    "multiple": false,
+    "reserved": false
+  },
+  {
+    "key": "host",
+    "primary_flag": "--host",
+    "negative_flag": null,
+    "flags": [
+      "--host"
+    ],
+    "value_kind": "scalar",
+    "type": "float",
+    "scalar_type": "float",
+    "default": 127.0,
+    "section_id": "network_limits",
+    "options": [],
+    "multiple": false,
+    "reserved": true
+  },
+  {
+    "key": "max_pending_requests",
+    "primary_flag": "--max-pending-requests",
+    "negative_flag": null,
+    "flags": [
+      "--max-pending-requests"
+    ],
+    "value_kind": "scalar",
+    "type": "int",
+    "scalar_type": "int",
+    "default": null,
+    "section_id": "network_limits",
+    "options": [],
+    "multiple": false,
+    "reserved": false
+  },
+  {
+    "key": "max_request_mib",
+    "primary_flag": "--max-request-mib",
+    "negative_flag": null,
+    "flags": [
+      "--max-request-mib"
+    ],
+    "value_kind": "scalar",
+    "type": "int",
+    "scalar_type": "int",
+    "default": 384,
+    "section_id": "network_limits",
+    "options": [],
+    "multiple": false,
+    "reserved": false
+  },
+  {
+    "key": "no_webui",
+    "primary_flag": "--no-webui",
+    "negative_flag": null,
+    "flags": [
+      "--no-webui"
+    ],
+    "value_kind": "flag",
+    "type": "bool",
+    "scalar_type": "string",
+    "default": null,
+    "section_id": "network_limits",
+    "options": [],
+    "multiple": false,
+    "reserved": false
+  },
+  {
+    "key": "pending_timeout_ms",
+    "primary_flag": "--pending-timeout-ms",
+    "negative_flag": null,
+    "flags": [
+      "--pending-timeout-ms"
+    ],
+    "value_kind": "scalar",
+    "type": "int",
+    "scalar_type": "int",
+    "default": 600000,
+    "section_id": "network_limits",
+    "options": [],
+    "multiple": false,
+    "reserved": false
+  },
+  {
+    "key": "port",
+    "primary_flag": "--port",
+    "negative_flag": null,
+    "flags": [
+      "--port"
+    ],
+    "value_kind": "scalar",
+    "type": "int",
+    "scalar_type": "int",
+    "default": 8080,
+    "section_id": "network_limits",
+    "options": [],
+    "multiple": false,
+    "reserved": true
+  },
+  {
+    "key": "recover_invariant_failures",
+    "primary_flag": "--recover-invariant-failures",
+    "negative_flag": null,
+    "flags": [
+      "--recover-invariant-failures"
+    ],
+    "value_kind": "flag",
+    "type": "bool",
+    "scalar_type": "string",
+    "default": null,
+    "section_id": "network_limits",
+    "options": [],
+    "multiple": false,
+    "reserved": false
+  },
+  {
+    "key": "response_store_max_mib",
+    "primary_flag": "--response-store-max-mib",
+    "negative_flag": null,
+    "flags": [
+      "--response-store-max-mib"
+    ],
+    "value_kind": "scalar",
+    "type": "int",
+    "scalar_type": "int",
+    "default": 256,
+    "section_id": "network_limits",
+    "options": [],
+    "multiple": false,
+    "reserved": false
+  },
+  {
+    "key": "response_store_max_records",
+    "primary_flag": "--response-store-max-records",
+    "negative_flag": null,
+    "flags": [
+      "--response-store-max-records"
+    ],
+    "value_kind": "scalar",
+    "type": "int",
+    "scalar_type": "int",
+    "default": 1024,
+    "section_id": "network_limits",
+    "options": [],
+    "multiple": false,
+    "reserved": false
+  },
+  {
+    "key": "stats_port",
+    "primary_flag": "--stats-port",
+    "negative_flag": null,
+    "flags": [
+      "--stats-port"
+    ],
+    "value_kind": "scalar",
+    "type": "int",
+    "scalar_type": "int",
+    "default": null,
+    "section_id": "network_limits",
+    "options": [],
+    "multiple": false,
+    "reserved": false
+  },
+  {
+    "key": "ui_config_file",
+    "primary_flag": "--ui-config-file",
+    "negative_flag": null,
+    "flags": [
+      "--ui-config-file"
+    ],
+    "value_kind": "scalar",
+    "type": "string",
+    "scalar_type": "string",
+    "default": null,
+    "section_id": "network_limits",
+    "options": [],
+    "multiple": false,
+    "reserved": false
+  },
+  {
+    "key": "webui_mcp_proxy",
+    "primary_flag": "--webui-mcp-proxy",
+    "negative_flag": null,
+    "flags": [
+      "--webui-mcp-proxy"
+    ],
+    "value_kind": "flag",
+    "type": "bool",
+    "scalar_type": "string",
+    "default": null,
+    "section_id": "network_limits",
+    "options": [],
+    "multiple": false,
+    "reserved": false
+  },
+  {
+    "key": "ada_fp8",
+    "primary_flag": "--ada-fp8",
+    "negative_flag": null,
+    "flags": [
+      "--ada-fp8"
+    ],
+    "value_kind": "flag",
+    "type": "bool",
+    "scalar_type": "string",
+    "default": null,
+    "section_id": "precision_kernels",
+    "options": [],
+    "multiple": false,
+    "reserved": false
+  },
+  {
+    "key": "embedding_q4",
+    "primary_flag": "--embedding-q4",
+    "negative_flag": null,
+    "flags": [
+      "--embedding-q4",
+      "--embedding-q6"
+    ],
+    "value_kind": "scalar",
+    "type": "string",
+    "scalar_type": "string",
+    "default": null,
+    "section_id": "precision_kernels",
+    "options": [],
+    "multiple": false,
+    "reserved": false
+  },
+  {
+    "key": "fast_prefill",
+    "primary_flag": "--fast-prefill",
+    "negative_flag": null,
+    "flags": [
+      "--fast-prefill"
+    ],
+    "value_kind": "flag",
+    "type": "bool",
+    "scalar_type": "string",
+    "default": null,
+    "section_id": "precision_kernels",
+    "options": [],
+    "multiple": false,
+    "reserved": false
+  },
+  {
+    "key": "fast_prefill_kernel",
+    "primary_flag": "--fast-prefill-kernel",
+    "negative_flag": null,
+    "flags": [
+      "--fast-prefill-kernel"
+    ],
+    "value_kind": "flag",
+    "type": "bool",
+    "scalar_type": "string",
+    "default": null,
+    "section_id": "precision_kernels",
+    "options": [],
+    "multiple": false,
+    "reserved": false
+  },
+  {
+    "key": "fp8_fuse_gated_norm",
+    "primary_flag": "--fp8-fuse-gated-norm",
+    "negative_flag": null,
+    "flags": [
+      "--fp8-fuse-gated-norm"
+    ],
+    "value_kind": "flag",
+    "type": "bool",
+    "scalar_type": "string",
+    "default": null,
+    "section_id": "precision_kernels",
+    "options": [],
+    "multiple": false,
+    "reserved": false
+  },
+  {
+    "key": "fp8_fuse_rmsnorm",
+    "primary_flag": "--fp8-fuse-rmsnorm",
+    "negative_flag": null,
+    "flags": [
+      "--fp8-fuse-rmsnorm"
+    ],
+    "value_kind": "flag",
+    "type": "bool",
+    "scalar_type": "string",
+    "default": null,
+    "section_id": "precision_kernels",
+    "options": [],
+    "multiple": false,
+    "reserved": false
+  },
+  {
+    "key": "gdn_state_fp16",
+    "primary_flag": "--gdn-state-fp16",
+    "negative_flag": null,
+    "flags": [
+      "--gdn-state-fp16"
+    ],
+    "value_kind": "flag",
+    "type": "bool",
+    "scalar_type": "string",
+    "default": null,
+    "section_id": "precision_kernels",
+    "options": [],
+    "multiple": false,
+    "reserved": false
+  },
+  {
+    "key": "lm_head_q4",
+    "primary_flag": "--lm-head-q4",
+    "negative_flag": null,
+    "flags": [
+      "--lm-head-q4",
+      "--lm-head-q6"
+    ],
+    "value_kind": "scalar",
+    "type": "string",
+    "scalar_type": "string",
+    "default": null,
+    "section_id": "precision_kernels",
+    "options": [],
+    "multiple": false,
+    "reserved": false
+  },
+  {
+    "key": "mlp_a8_decode",
+    "primary_flag": "--mlp-a8-decode",
+    "negative_flag": null,
+    "flags": [
+      "--mlp-a8-decode"
+    ],
+    "value_kind": "flag",
+    "type": "bool",
+    "scalar_type": "string",
+    "default": null,
+    "section_id": "precision_kernels",
+    "options": [],
+    "multiple": false,
+    "reserved": false
+  },
+  {
+    "key": "mtp_experts_q4",
+    "primary_flag": "--mtp-experts-q4",
+    "negative_flag": null,
+    "flags": [
+      "--mtp-experts-q4"
+    ],
+    "value_kind": "flag",
+    "type": "bool",
+    "scalar_type": "string",
+    "default": null,
+    "section_id": "precision_kernels",
+    "options": [],
+    "multiple": false,
+    "reserved": false
+  },
+  {
+    "key": "no_prefill_a8",
+    "primary_flag": "--no-prefill-a8",
+    "negative_flag": null,
+    "flags": [
+      "--no-prefill-a8"
+    ],
+    "value_kind": "flag",
+    "type": "bool",
+    "scalar_type": "string",
+    "default": null,
+    "section_id": "precision_kernels",
+    "options": [],
+    "multiple": false,
+    "reserved": false
+  },
+  {
+    "key": "no_prefill_cublas_projections",
+    "primary_flag": "--no-prefill-cublas-projections",
+    "negative_flag": null,
+    "flags": [
+      "--no-prefill-cublas-projections"
+    ],
+    "value_kind": "flag",
+    "type": "bool",
+    "scalar_type": "string",
+    "default": null,
+    "section_id": "precision_kernels",
+    "options": [],
+    "multiple": false,
+    "reserved": false
+  },
+  {
+    "key": "nvfp4_w4a16",
+    "primary_flag": "--nvfp4-w4a16",
+    "negative_flag": null,
+    "flags": [
+      "--nvfp4-w4a16"
+    ],
+    "value_kind": "flag",
+    "type": "bool",
+    "scalar_type": "string",
+    "default": null,
+    "section_id": "precision_kernels",
+    "options": [],
+    "multiple": false,
+    "reserved": false
+  },
+  {
+    "key": "nvfp4_w4a8_int",
+    "primary_flag": "--nvfp4-w4a8-int",
+    "negative_flag": null,
+    "flags": [
+      "--nvfp4-w4a8-int"
+    ],
+    "value_kind": "flag",
+    "type": "bool",
+    "scalar_type": "string",
+    "default": null,
+    "section_id": "precision_kernels",
+    "options": [],
+    "multiple": false,
+    "reserved": false
+  },
+  {
+    "key": "prefill_cublas",
+    "primary_flag": "--prefill-cublas",
+    "negative_flag": null,
+    "flags": [
+      "--prefill-cublas"
+    ],
+    "value_kind": "flag",
+    "type": "bool",
+    "scalar_type": "string",
+    "default": null,
+    "section_id": "precision_kernels",
+    "options": [],
+    "multiple": false,
+    "reserved": false
+  },
+  {
+    "key": "rope_scaling_factor",
+    "primary_flag": "--rope-scaling-factor",
+    "negative_flag": null,
+    "flags": [
+      "--rope-scaling-factor"
+    ],
+    "value_kind": "scalar",
+    "type": "int",
+    "scalar_type": "int",
+    "default": 1,
+    "section_id": "precision_kernels",
+    "options": [],
+    "multiple": false,
+    "reserved": false
+  },
+  {
+    "key": "rope_scaling_original_context",
+    "primary_flag": "--rope-scaling-original-context",
+    "negative_flag": null,
+    "flags": [
+      "--rope-scaling-original-context"
+    ],
+    "value_kind": "scalar",
+    "type": "int",
+    "scalar_type": "int",
+    "default": "the model's native window",
+    "section_id": "precision_kernels",
+    "options": [],
+    "multiple": false,
+    "reserved": false
+  },
+  {
+    "key": "rope_yarn",
+    "primary_flag": "--rope-yarn",
+    "negative_flag": null,
+    "flags": [
+      "--rope-yarn"
+    ],
+    "value_kind": "flag",
+    "type": "bool",
+    "scalar_type": "string",
+    "default": null,
+    "section_id": "precision_kernels",
+    "options": [],
+    "multiple": false,
+    "reserved": false
+  },
+  {
+    "key": "rope_yarn_factor",
+    "primary_flag": "--rope-yarn-factor",
+    "negative_flag": null,
+    "flags": [
+      "--rope-yarn-factor"
+    ],
+    "value_kind": "scalar",
+    "type": "int",
+    "scalar_type": "int",
+    "default": 1,
+    "section_id": "precision_kernels",
+    "options": [],
+    "multiple": false,
+    "reserved": false
+  },
+  {
+    "key": "wddm_evictable_budget",
+    "primary_flag": "--wddm-evictable-budget",
+    "negative_flag": null,
+    "flags": [
+      "--wddm-evictable-budget"
+    ],
+    "value_kind": "flag",
+    "type": "bool",
+    "scalar_type": "string",
+    "default": null,
+    "section_id": "precision_kernels",
+    "options": [],
+    "multiple": false,
+    "reserved": false
+  },
+  {
+    "key": "default_graft",
+    "primary_flag": "--default-graft",
+    "negative_flag": null,
+    "flags": [
+      "--default-graft"
+    ],
+    "value_kind": "scalar",
+    "type": "string",
+    "scalar_type": "string",
+    "default": null,
+    "section_id": "prompt_grafts",
+    "options": [],
+    "multiple": false,
+    "reserved": false
+  },
+  {
+    "key": "models_dir",
+    "primary_flag": "--models-dir",
+    "negative_flag": null,
+    "flags": [
+      "--models-dir"
+    ],
+    "value_kind": "scalar",
+    "type": "string",
+    "scalar_type": "string",
+    "default": null,
+    "section_id": "router_several_models_llama_cpp_compatible_give_no_artifact_path",
+    "options": [],
+    "multiple": false,
+    "reserved": false
+  },
+  {
+    "key": "models_hold_seconds",
+    "primary_flag": "--models-hold-seconds",
+    "negative_flag": null,
+    "flags": [
+      "--models-hold-seconds"
+    ],
+    "value_kind": "scalar",
+    "type": "int",
+    "scalar_type": "int",
+    "default": 60,
+    "section_id": "router_several_models_llama_cpp_compatible_give_no_artifact_path",
+    "options": [],
+    "multiple": false,
+    "reserved": false
+  },
+  {
+    "key": "models_max",
+    "primary_flag": "--models-max",
+    "negative_flag": null,
+    "flags": [
+      "--models-max"
+    ],
+    "value_kind": "scalar",
+    "type": "int",
+    "scalar_type": "int",
+    "default": 1,
+    "section_id": "router_several_models_llama_cpp_compatible_give_no_artifact_path",
+    "options": [],
+    "multiple": false,
+    "reserved": false
+  },
+  {
+    "key": "models_preset",
+    "primary_flag": "--models-preset",
+    "negative_flag": null,
+    "flags": [
+      "--models-preset"
+    ],
+    "value_kind": "scalar",
+    "type": "string",
+    "scalar_type": "string",
+    "default": null,
+    "section_id": "router_several_models_llama_cpp_compatible_give_no_artifact_path",
+    "options": [],
+    "multiple": false,
+    "reserved": false
+  },
+  {
+    "key": "models_switch_seconds",
+    "primary_flag": "--models-switch-seconds",
+    "negative_flag": null,
+    "flags": [
+      "--models-switch-seconds"
+    ],
+    "value_kind": "scalar",
+    "type": "int",
+    "scalar_type": "int",
+    "default": 30,
+    "section_id": "router_several_models_llama_cpp_compatible_give_no_artifact_path",
+    "options": [],
+    "multiple": false,
+    "reserved": false
+  },
+  {
+    "key": "no_models_autoload",
+    "primary_flag": "--no-models-autoload",
+    "negative_flag": null,
+    "flags": [
+      "--no-models-autoload"
+    ],
+    "value_kind": "flag",
+    "type": "bool",
+    "scalar_type": "string",
+    "default": null,
+    "section_id": "router_several_models_llama_cpp_compatible_give_no_artifact_path",
+    "options": [],
+    "multiple": false,
+    "reserved": false
+  },
+  {
+    "key": "sleep_idle_seconds",
+    "primary_flag": "--sleep-idle-seconds",
+    "negative_flag": null,
+    "flags": [
+      "--sleep-idle-seconds"
+    ],
+    "value_kind": "scalar",
+    "type": "int",
+    "scalar_type": "int",
+    "default": null,
+    "section_id": "router_several_models_llama_cpp_compatible_give_no_artifact_path",
+    "options": [],
+    "multiple": false,
+    "reserved": false
+  },
+  {
+    "key": "unload_idle_seconds",
+    "primary_flag": "--unload-idle-seconds",
+    "negative_flag": null,
+    "flags": [
+      "--unload-idle-seconds"
+    ],
+    "value_kind": "scalar",
+    "type": "int",
+    "scalar_type": "int",
+    "default": null,
+    "section_id": "router_several_models_llama_cpp_compatible_give_no_artifact_path",
+    "options": [],
+    "multiple": false,
+    "reserved": false
+  },
+  {
+    "key": "default_reasoning_effort",
+    "primary_flag": "--default-reasoning-effort",
+    "negative_flag": null,
+    "flags": [
+      "--default-reasoning-effort"
+    ],
+    "value_kind": "scalar",
+    "type": "string",
+    "scalar_type": "string",
+    "default": null,
+    "section_id": "sampling_thinking",
+    "options": [],
+    "multiple": false,
+    "reserved": false
+  },
+  {
+    "key": "default_thinking_budget",
+    "primary_flag": "--default-thinking-budget",
+    "negative_flag": null,
+    "flags": [
+      "--default-thinking-budget"
+    ],
+    "value_kind": "scalar",
+    "type": "int",
+    "scalar_type": "int",
+    "default": null,
+    "section_id": "sampling_thinking",
+    "options": [],
+    "multiple": false,
+    "reserved": false
+  },
+  {
+    "key": "frequency_penalty",
+    "primary_flag": "--frequency-penalty",
+    "negative_flag": null,
+    "flags": [
+      "--frequency-penalty"
+    ],
+    "value_kind": "scalar",
+    "type": "string",
+    "scalar_type": "string",
+    "default": null,
+    "section_id": "sampling_thinking",
+    "options": [],
+    "multiple": false,
+    "reserved": false
+  },
+  {
+    "key": "greedy",
+    "primary_flag": "--greedy",
+    "negative_flag": null,
+    "flags": [
+      "--greedy"
+    ],
+    "value_kind": "flag",
+    "type": "bool",
+    "scalar_type": "string",
+    "default": null,
+    "section_id": "sampling_thinking",
+    "options": [],
+    "multiple": false,
+    "reserved": false
+  },
+  {
+    "key": "gumbel_sampling",
+    "primary_flag": "--gumbel-sampling",
+    "negative_flag": null,
+    "flags": [
+      "--gumbel-sampling"
+    ],
+    "value_kind": "flag",
+    "type": "bool",
+    "scalar_type": "string",
+    "default": null,
+    "section_id": "sampling_thinking",
+    "options": [],
+    "multiple": false,
+    "reserved": false
+  },
+  {
+    "key": "min_p",
+    "primary_flag": "--min-p",
+    "negative_flag": null,
+    "flags": [
+      "--min-p"
+    ],
+    "value_kind": "scalar",
+    "type": "string",
+    "scalar_type": "string",
+    "default": null,
+    "section_id": "sampling_thinking",
+    "options": [],
+    "multiple": false,
+    "reserved": false
+  },
+  {
+    "key": "no_thinking",
+    "primary_flag": "--no-thinking",
+    "negative_flag": null,
+    "flags": [
+      "--no-thinking"
+    ],
+    "value_kind": "flag",
+    "type": "bool",
+    "scalar_type": "string",
+    "default": null,
+    "section_id": "sampling_thinking",
+    "options": [],
+    "multiple": false,
+    "reserved": false
+  },
+  {
+    "key": "post_thinking",
+    "primary_flag": "--post-thinking",
+    "negative_flag": null,
+    "flags": [
+      "--post-thinking"
+    ],
+    "value_kind": "flag",
+    "type": "bool",
+    "scalar_type": "string",
+    "default": null,
+    "section_id": "sampling_thinking",
+    "options": [],
+    "multiple": false,
+    "reserved": false
+  },
+  {
+    "key": "post_thinking_sampler",
+    "primary_flag": "--post-thinking-sampler",
+    "negative_flag": null,
+    "flags": [
+      "--post-thinking-sampler"
+    ],
+    "value_kind": "scalar",
+    "type": "int",
+    "scalar_type": "int",
+    "default": null,
+    "section_id": "sampling_thinking",
+    "options": [],
+    "multiple": false,
+    "reserved": false
+  },
+  {
+    "key": "post_thinking_temperature",
+    "primary_flag": "--post-thinking-temperature",
+    "negative_flag": null,
+    "flags": [
+      "--post-thinking-temperature",
+      "--post-thinking"
+    ],
+    "value_kind": "scalar",
+    "type": "string",
+    "scalar_type": "string",
+    "default": null,
+    "section_id": "sampling_thinking",
+    "options": [],
+    "multiple": false,
+    "reserved": false
+  },
+  {
+    "key": "post_thinking_top_k",
+    "primary_flag": "--post-thinking-top-k",
+    "negative_flag": null,
+    "flags": [
+      "--post-thinking-top-k"
+    ],
+    "value_kind": "scalar",
+    "type": "int",
+    "scalar_type": "int",
+    "default": null,
+    "section_id": "sampling_thinking",
+    "options": [],
+    "multiple": false,
+    "reserved": false
+  },
+  {
+    "key": "post_thinking_top_p",
+    "primary_flag": "--post-thinking-top-p",
+    "negative_flag": null,
+    "flags": [
+      "--post-thinking-top-p"
+    ],
+    "value_kind": "scalar",
+    "type": "string",
+    "scalar_type": "string",
+    "default": null,
+    "section_id": "sampling_thinking",
+    "options": [],
+    "multiple": false,
+    "reserved": false
+  },
+  {
+    "key": "presence_penalty",
+    "primary_flag": "--presence-penalty",
+    "negative_flag": null,
+    "flags": [
+      "--presence-penalty"
+    ],
+    "value_kind": "scalar",
+    "type": "string",
+    "scalar_type": "string",
+    "default": null,
+    "section_id": "sampling_thinking",
+    "options": [],
+    "multiple": false,
+    "reserved": false
+  },
+  {
+    "key": "preserve_thinking",
+    "primary_flag": "--preserve-thinking",
+    "negative_flag": null,
+    "flags": [
+      "--preserve-thinking"
+    ],
+    "value_kind": "flag",
+    "type": "bool",
+    "scalar_type": "string",
+    "default": null,
+    "section_id": "sampling_thinking",
+    "options": [],
+    "multiple": false,
+    "reserved": false
+  },
+  {
+    "key": "reasoning_loop",
+    "primary_flag": "--reasoning-loop",
+    "negative_flag": null,
+    "flags": [
+      "--reasoning-loop"
+    ],
+    "value_kind": "scalar",
+    "type": "string",
+    "scalar_type": "string",
+    "default": null,
+    "section_id": "sampling_thinking",
+    "options": [],
+    "multiple": false,
+    "reserved": false
+  },
+  {
+    "key": "seed",
+    "primary_flag": "--seed",
+    "negative_flag": null,
+    "flags": [
+      "--seed"
+    ],
+    "value_kind": "scalar",
+    "type": "int",
+    "scalar_type": "int",
+    "default": "fresh per request",
+    "section_id": "sampling_thinking",
+    "options": [],
+    "multiple": false,
+    "reserved": false
+  },
+  {
+    "key": "temperature",
+    "primary_flag": "--temperature",
+    "negative_flag": null,
+    "flags": [
+      "--temperature"
+    ],
+    "value_kind": "scalar",
+    "type": "string",
+    "scalar_type": "string",
+    "default": null,
+    "section_id": "sampling_thinking",
+    "options": [],
+    "multiple": false,
+    "reserved": false
+  },
+  {
+    "key": "thinking_answer_reserve",
+    "primary_flag": "--thinking-answer-reserve",
+    "negative_flag": null,
+    "flags": [
+      "--thinking-answer-reserve"
+    ],
+    "value_kind": "scalar",
+    "type": "int",
+    "scalar_type": "int",
+    "default": 512,
+    "section_id": "sampling_thinking",
+    "options": [],
+    "multiple": false,
+    "reserved": false
+  },
+  {
+    "key": "thinking_budget_message",
+    "primary_flag": "--thinking-budget-message",
+    "negative_flag": null,
+    "flags": [
+      "--thinking-budget-message"
+    ],
+    "value_kind": "scalar",
+    "type": "string",
+    "scalar_type": "string",
+    "default": null,
+    "section_id": "sampling_thinking",
+    "options": [],
+    "multiple": false,
+    "reserved": false
+  },
+  {
+    "key": "top_k",
+    "primary_flag": "--top-k",
+    "negative_flag": null,
+    "flags": [
+      "--top-k"
+    ],
+    "value_kind": "scalar",
+    "type": "int",
+    "scalar_type": "int",
+    "default": null,
+    "section_id": "sampling_thinking",
+    "options": [],
+    "multiple": false,
+    "reserved": false
+  },
+  {
+    "key": "top_p",
+    "primary_flag": "--top-p",
+    "negative_flag": null,
+    "flags": [
+      "--top-p"
+    ],
+    "value_kind": "scalar",
+    "type": "string",
+    "scalar_type": "string",
+    "default": null,
+    "section_id": "sampling_thinking",
+    "options": [],
+    "multiple": false,
+    "reserved": false
+  },
+  {
+    "key": "adaptive_mtp",
+    "primary_flag": "--adaptive-mtp",
+    "negative_flag": null,
+    "flags": [
+      "--adaptive-mtp"
+    ],
+    "value_kind": "flag",
+    "type": "bool",
+    "scalar_type": "string",
+    "default": null,
+    "section_id": "speculative_decoding",
+    "options": [],
+    "multiple": false,
+    "reserved": false
+  },
+  {
+    "key": "draft_confidence",
+    "primary_flag": "--draft-confidence",
+    "negative_flag": null,
+    "flags": [
+      "--draft-confidence"
+    ],
+    "value_kind": "scalar",
+    "type": "float",
+    "scalar_type": "float",
+    "default": 0.5,
+    "section_id": "speculative_decoding",
+    "options": [],
+    "multiple": false,
+    "reserved": false
+  },
+  {
+    "key": "draft_experts",
+    "primary_flag": "--draft-experts",
+    "negative_flag": null,
+    "flags": [
+      "--draft-experts"
+    ],
+    "value_kind": "scalar",
+    "type": "int",
+    "scalar_type": "int",
+    "default": 64,
+    "section_id": "speculative_decoding",
+    "options": [],
+    "multiple": false,
+    "reserved": false
+  },
+  {
+    "key": "draft_min_p",
+    "primary_flag": "--draft-min-p",
+    "negative_flag": null,
+    "flags": [
+      "--draft-min-p"
+    ],
+    "value_kind": "scalar",
+    "type": "int",
+    "scalar_type": "int",
+    "default": 0,
+    "section_id": "speculative_decoding",
+    "options": [],
+    "multiple": false,
+    "reserved": false
+  },
+  {
+    "key": "draft_model",
+    "primary_flag": "--draft-model",
+    "negative_flag": null,
+    "flags": [
+      "--draft-model"
+    ],
+    "value_kind": "scalar",
+    "type": "string",
+    "scalar_type": "string",
+    "default": null,
+    "section_id": "speculative_decoding",
+    "options": [],
+    "multiple": false,
+    "reserved": true
+  },
+  {
+    "key": "draft_tokens",
+    "primary_flag": "--draft-tokens",
+    "negative_flag": null,
+    "flags": [
+      "--draft-tokens"
+    ],
+    "value_kind": "scalar",
+    "type": "int",
+    "scalar_type": "int",
+    "default": null,
+    "section_id": "speculative_decoding",
+    "options": [],
+    "multiple": false,
+    "reserved": false
+  },
+  {
+    "key": "full_draft_head",
+    "primary_flag": "--full-draft-head",
+    "negative_flag": null,
+    "flags": [
+      "--full-draft-head"
+    ],
+    "value_kind": "flag",
+    "type": "bool",
+    "scalar_type": "string",
+    "default": null,
+    "section_id": "speculative_decoding",
+    "options": [],
+    "multiple": false,
+    "reserved": false
+  },
+  {
+    "key": "lm_head_draft",
+    "primary_flag": "--lm-head-draft",
+    "negative_flag": null,
+    "flags": [
+      "--lm-head-draft"
+    ],
+    "value_kind": "flag",
+    "type": "bool",
+    "scalar_type": "string",
+    "default": null,
+    "section_id": "speculative_decoding",
+    "options": [],
+    "multiple": false,
+    "reserved": false
+  },
+  {
+    "key": "lookup_draft_tokens",
+    "primary_flag": "--lookup-draft-tokens",
+    "negative_flag": null,
+    "flags": [
+      "--lookup-draft-tokens"
+    ],
+    "value_kind": "scalar",
+    "type": "int",
+    "scalar_type": "int",
+    "default": 31,
+    "section_id": "speculative_decoding",
+    "options": [],
+    "multiple": false,
+    "reserved": false
+  },
+  {
+    "key": "lookup_ngram",
+    "primary_flag": "--lookup-ngram",
+    "negative_flag": null,
+    "flags": [
+      "--lookup-ngram"
+    ],
+    "value_kind": "scalar",
+    "type": "int",
+    "scalar_type": "int",
+    "default": 0,
+    "section_id": "speculative_decoding",
+    "options": [],
+    "multiple": false,
+    "reserved": false
+  },
+  {
+    "key": "mtp_attention_window",
+    "primary_flag": "--mtp-attention-window",
+    "negative_flag": null,
+    "flags": [
+      "--mtp-attention-window"
+    ],
+    "value_kind": "scalar",
+    "type": "int",
+    "scalar_type": "int",
+    "default": null,
+    "section_id": "speculative_decoding",
+    "options": [],
+    "multiple": false,
+    "reserved": false
+  },
+  {
+    "key": "ngram_archive_mib",
+    "primary_flag": "--ngram-archive-mib",
+    "negative_flag": null,
+    "flags": [
+      "--ngram-archive-mib"
+    ],
+    "value_kind": "scalar",
+    "type": "int",
+    "scalar_type": "int",
+    "default": 0,
+    "section_id": "speculative_decoding",
+    "options": [],
+    "multiple": false,
+    "reserved": false
+  },
+  {
+    "key": "ngram_draft_tokens",
+    "primary_flag": "--ngram-draft-tokens",
+    "negative_flag": null,
+    "flags": [
+      "--ngram-draft-tokens"
+    ],
+    "value_kind": "scalar",
+    "type": "int",
+    "scalar_type": "int",
+    "default": null,
+    "section_id": "speculative_decoding",
+    "options": [],
+    "multiple": false,
+    "reserved": false
+  },
+  {
+    "key": "ngram_min_match",
+    "primary_flag": "--ngram-min-match",
+    "negative_flag": null,
+    "flags": [
+      "--ngram-min-match"
+    ],
+    "value_kind": "scalar",
+    "type": "int",
+    "scalar_type": "int",
+    "default": 12,
+    "section_id": "speculative_decoding",
+    "options": [],
+    "multiple": false,
+    "reserved": false
+  },
+  {
+    "key": "ngram_native_sessions",
+    "primary_flag": "--ngram-native-sessions",
+    "negative_flag": null,
+    "flags": [
+      "--ngram-native-sessions"
+    ],
+    "value_kind": "flag",
+    "type": "bool",
+    "scalar_type": "string",
+    "default": null,
+    "section_id": "speculative_decoding",
+    "options": [],
+    "multiple": false,
+    "reserved": false
+  },
+  {
+    "key": "ngram_session_mib",
+    "primary_flag": "--ngram-session-mib",
+    "negative_flag": null,
+    "flags": [
+      "--ngram-session-mib"
+    ],
+    "value_kind": "scalar",
+    "type": "int",
+    "scalar_type": "int",
+    "default": 128,
+    "section_id": "speculative_decoding",
+    "options": [],
+    "multiple": false,
+    "reserved": false
+  },
+  {
+    "key": "spec",
+    "primary_flag": "--spec",
+    "negative_flag": null,
+    "flags": [
+      "--spec"
+    ],
+    "value_kind": "scalar",
+    "type": "string",
+    "scalar_type": "string",
+    "default": "dflash2 with 4 drafts for Flash-Next host experts on one device whose artifact has that drafter, mtp with 3 for those over pipeline stages or with only the MTP block, for Edge0 device experts serving one request at a time and for Gemma 4 host or disk experts whose artifact has the drafter, dspark with 3 adapting for Inkling 2 serving one request at a time whose artifact has its drafter, dflash2 for Muse Glimmer with its drafter up to 2 slots (7 drafts for one slot on a single Ampere or newer GPU, 4 otherwise), else none; dspark: the release's DSpark drafter (DeepSeek-V4.1, Inkling 2); dflash2 on Inkling 2: incoai's DFlash2 drafter; dflash and dspark on the Gemma 4 31B: the artifact's DFlash or DSpark drafter; dmtp: Qwen4-35B-A3B MTP and 1..6 more drafts (7 total by default); dspine: DSpine",
+    "section_id": "speculative_decoding",
+    "options": [],
+    "multiple": false,
+    "reserved": false
+  },
+  {
+    "key": "control_vector",
+    "primary_flag": "--control-vector",
+    "negative_flag": null,
+    "flags": [
+      "--control-vector"
+    ],
+    "value_kind": "repeatable",
+    "type": "list",
+    "scalar_type": "string",
+    "default": null,
+    "section_id": "steering_a_request_s_lora_id_n_scale_s_sets_its_scales",
+    "options": [],
+    "multiple": true,
+    "reserved": false
+  },
+  {
+    "key": "control_vector_layer_range",
+    "primary_flag": "--control-vector-layer-range",
+    "negative_flag": null,
+    "flags": [
+      "--control-vector-layer-range"
+    ],
+    "value_kind": "scalar",
+    "type": "string",
+    "scalar_type": "string",
+    "default": null,
+    "section_id": "steering_a_request_s_lora_id_n_scale_s_sets_its_scales",
+    "options": [],
+    "multiple": false,
+    "reserved": false
+  },
+  {
+    "key": "control_vector_scaled",
+    "primary_flag": "--control-vector-scaled",
+    "negative_flag": null,
+    "flags": [
+      "--control-vector-scaled"
+    ],
+    "value_kind": "repeatable",
+    "type": "list",
+    "scalar_type": "string",
+    "default": null,
+    "section_id": "steering_a_request_s_lora_id_n_scale_s_sets_its_scales",
+    "options": [],
+    "multiple": true,
+    "reserved": false
+  },
+  {
+    "key": "lora",
+    "primary_flag": "--lora",
+    "negative_flag": null,
+    "flags": [
+      "--lora"
+    ],
+    "value_kind": "repeatable",
+    "type": "list",
+    "scalar_type": "string",
+    "default": null,
+    "section_id": "steering_a_request_s_lora_id_n_scale_s_sets_its_scales",
+    "options": [],
+    "multiple": true,
+    "reserved": false
+  },
+  {
+    "key": "lora_init_without_apply",
+    "primary_flag": "--lora-init-without-apply",
+    "negative_flag": null,
+    "flags": [
+      "--lora-init-without-apply"
+    ],
+    "value_kind": "flag",
+    "type": "bool",
+    "scalar_type": "string",
+    "default": null,
+    "section_id": "steering_a_request_s_lora_id_n_scale_s_sets_its_scales",
+    "options": [],
+    "multiple": false,
+    "reserved": false
+  },
+  {
+    "key": "lora_scaled",
+    "primary_flag": "--lora-scaled",
+    "negative_flag": null,
+    "flags": [
+      "--lora-scaled"
+    ],
+    "value_kind": "repeatable",
+    "type": "list",
+    "scalar_type": "string",
+    "default": null,
+    "section_id": "steering_a_request_s_lora_id_n_scale_s_sets_its_scales",
+    "options": [],
+    "multiple": true,
+    "reserved": false
+  },
+  {
+    "key": "media_cache_mib",
+    "primary_flag": "--media-cache-mib",
+    "negative_flag": null,
+    "flags": [
+      "--media-cache-mib"
+    ],
+    "value_kind": "scalar",
+    "type": "int",
+    "scalar_type": "int",
+    "default": 1024,
+    "section_id": "vision_off_by_default",
+    "options": [],
+    "multiple": false,
+    "reserved": false
+  },
+  {
+    "key": "media_live_mib",
+    "primary_flag": "--media-live-mib",
+    "negative_flag": null,
+    "flags": [
+      "--media-live-mib"
+    ],
+    "value_kind": "scalar",
+    "type": "int",
+    "scalar_type": "int",
+    "default": 2048,
+    "section_id": "vision_off_by_default",
+    "options": [],
+    "multiple": false,
+    "reserved": false
+  },
+  {
+    "key": "media_preprocess_threads",
+    "primary_flag": "--media-preprocess-threads",
+    "negative_flag": null,
+    "flags": [
+      "--media-preprocess-threads"
+    ],
+    "value_kind": "scalar",
+    "type": "int",
+    "scalar_type": "int",
+    "default": 0,
+    "section_id": "vision_off_by_default",
+    "options": [],
+    "multiple": false,
+    "reserved": false
+  },
+  {
+    "key": "media_urls",
+    "primary_flag": "--media-urls",
+    "negative_flag": null,
+    "flags": [
+      "--media-urls"
+    ],
+    "value_kind": "scalar",
+    "type": "int",
+    "scalar_type": "int",
+    "default": 0,
+    "section_id": "vision_off_by_default",
+    "options": [],
+    "multiple": false,
+    "reserved": false
+  },
+  {
+    "key": "no_vision_embedding_cache",
+    "primary_flag": "--no-vision-embedding-cache",
+    "negative_flag": null,
+    "flags": [
+      "--no-vision-embedding-cache"
+    ],
+    "value_kind": "repeatable",
+    "type": "list",
+    "scalar_type": "string",
+    "default": null,
+    "section_id": "vision_off_by_default",
+    "options": [],
+    "multiple": true,
+    "reserved": false
+  },
+  {
+    "key": "vision",
+    "primary_flag": "--vision",
+    "negative_flag": null,
+    "flags": [
+      "--vision"
+    ],
+    "value_kind": "flag",
+    "type": "bool",
+    "scalar_type": "string",
+    "default": null,
+    "section_id": "vision_off_by_default",
+    "options": [],
+    "multiple": false,
+    "reserved": false
+  },
+  {
+    "key": "vision_adaptive_video",
+    "primary_flag": "--vision-adaptive-video",
+    "negative_flag": null,
+    "flags": [
+      "--vision-adaptive-video"
+    ],
+    "value_kind": "flag",
+    "type": "bool",
+    "scalar_type": "string",
+    "default": null,
+    "section_id": "vision_off_by_default",
+    "options": [],
+    "multiple": false,
+    "reserved": false
+  },
+  {
+    "key": "vision_cpu",
+    "primary_flag": "--vision-cpu",
+    "negative_flag": null,
+    "flags": [
+      "--vision-cpu"
+    ],
+    "value_kind": "flag",
+    "type": "bool",
+    "scalar_type": "string",
+    "default": null,
+    "section_id": "vision_off_by_default",
+    "options": [],
+    "multiple": false,
+    "reserved": false
+  },
+  {
+    "key": "vision_max_merged",
+    "primary_flag": "--vision-max-merged",
+    "negative_flag": null,
+    "flags": [
+      "--vision-max-merged"
+    ],
+    "value_kind": "scalar",
+    "type": "int",
+    "scalar_type": "int",
+    "default": 16384,
+    "section_id": "vision_off_by_default",
+    "options": [],
+    "multiple": false,
+    "reserved": false
+  },
+  {
+    "key": "vision_residency",
+    "primary_flag": "--vision-residency",
+    "negative_flag": null,
+    "flags": [
+      "--vision-residency"
+    ],
+    "value_kind": "scalar",
+    "type": "string",
+    "scalar_type": "string",
+    "default": null,
+    "section_id": "vision_off_by_default",
+    "options": [],
+    "multiple": false,
+    "reserved": false
+  }
+]

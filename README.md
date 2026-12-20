@@ -93,7 +93,8 @@ The npm backend scripts invoke `python`, so activate the environment first. Use
 | ik_llama.cpp      | `ik_llama`      | GGUF                                                     | Source/CMake build.                                      |
 | Unsloth llama.cpp | `unsloth_llama` | GGUF                                                     | Published prebuilt distribution.                         |
 | LMDeploy          | `lmdeploy`      | safetensors snapshots                                    | Managed Python environment.                              |
-| 1Cat-vLLM         | `1cat_vllm`     | safetensors snapshots                                    | Managed Python environment.                              |
+| 1Cat-vLLM (legacy)| `1cat_vllm`     | safetensors snapshots                                    | Managed Python environment on upstream `release/v1.6`.   |
+| 1CatRT            | `1catrt`        | safetensors snapshots and GGUF                           | Published Linux x86_64 SM70 archive or CMake+Cargo source build; Rust server. |
 | vLLM              | `vllm`          | safetensors snapshots                                    | Managed Python environment.                              |
 | SGLang            | `sglang`        | safetensors snapshots                                    | Managed Python environment.                              |
 | SGLang V100       | `sglang_v100`   | safetensors snapshots                                    | Dedicated source/build workflow and managed Python/CUDA. |
@@ -344,7 +345,7 @@ inference origin (`:2000/v1/audio/...`). See the
 | `config/proxy-accounting.sqlite3` and associated WAL files                                                  | Client usage, reservations, request metadata, and statistics state.                         |
 | `runtime/models/`                                                                                           | Immutable launch generations, published pointers, runtime receipts, journals, and sidecars. |
 | `models/`, `hf-cache/`                                                                                      | Model artifacts and provider cache.                                                         |
-| `llama-cpp/`, `unsloth-llama/`, `ninfer-all/`, `lmdeploy/`, `1cat-vllm/`, `vllm/`, `sglang/`, `sglang-v100/`, `audio-cpp/` | Engine sources, builds, environments, distributions, and their per-version `caches/` compile/JIT trees. |
+| `llama-cpp/`, `unsloth-llama/`, `ninfer-all/`, `lmdeploy/`, `1cat-vllm/`, `1catrt/`, `vllm/`, `sglang/`, `sglang-v100/`, `audio-cpp/` | Engine sources, builds, environments, distributions, and their per-version `caches/` compile/JIT trees. |
 | `model-catalog/`                                                                                            | Content-addressed files installed from definition-declared model catalogs (for example `.ninfer` artifacts). |
 | `cuda/`                                                                                                     | Managed CUDA toolkit installations and active path.                                         |
 | `logs/`, `temp/`                                                                                            | Background/install logs and temporary work.                                                 |
@@ -428,6 +429,7 @@ ownership, recovery boundaries, and environment-dependent checks.
 | [Audio contract and discovery](docs/audio-cpp-discovery.md)      | Engine/model metadata, task routing, typed options, voices, and audio transport.                                 |
 | [Audio codec shim](docs/audio-codec-shim.md)                     | Engine-agnostic codec negotiation, live Opus/MP3/AAC/FLAC/WebM transcoding, streaming, and limits.               |
 | [NInfer-All engine](docs/ninfer-all-engine.md)                   | `.ninfer` installation, pinned model catalog, companion artifacts, launch profile, parameter discovery, limits.  |
+| [1CatRT engine](docs/1catrt-engine.md)                           | Rust `onecat` release archive, launch/tokenization contract, clap help scan, managed caches, legacy `1cat_vllm` handling. |
 | [Engineering reference](docs/current-engineering-status.md)      | Persistence, authorization boundaries, operations, source modules, and quality checks.                           |
 | [Documentation index](docs/README.md)                            | Navigation across all reference documentation.                                                                   |
 

@@ -5,6 +5,12 @@
 # discovery are declared here. The remaining Python class supplies the wheel /
 # release / Rust mechanisms through recipe handlers (priority-2 boundary work);
 # it must not own data that lives in this file.
+#
+# Upstream renamed 1Cat-vLLM -> 1CatRT and rewrote `main` as a pure-Rust engine
+# (v2.0.0, see 1catrt.yaml). This definition tracks the archived Python line:
+# branch `release/v1.6`, with the last wheel published as v1.6.1. Every release
+# lookup is filtered to the `v1.` tag prefix so upstream's v2+ releases (which
+# carry no Python wheels) are never chosen as "latest".
 schema_version: 2
 id: 1cat_vllm
 extends:
@@ -309,7 +315,8 @@ recipes:
     - release_tag
     - wheel_urls
     with:
-      repository: 1CatAI/1Cat-vLLM
+      repository: 1CatAI/1CatRT
+      tag_prefix: v1.
       wheel_groups:
       - prefixes:
         - 1cat_vllm
@@ -410,12 +417,15 @@ lifecycle:
   - vllm
   root_name: 1cat-vllm
   log_name: onecat_vllm_install.log
-  default_repo_url: https://github.com/1CatAI/1Cat-vLLM.git
-  default_branch: main
+  default_repo_url: https://github.com/1CatAI/1CatRT.git
+  # The Python/PyTorch implementation lives on the archived legacy branch; the
+  # renamed repository's `main` is the Rust 1CatRT source tree.
+  default_branch: release/v1.6
   version_setting_key: release_version
   update_source:
     kind: github_releases
-    repo: 1CatAI/1Cat-vLLM
+    repo: 1CatAI/1CatRT
+    tag_prefix: v1.
   status_fallback:
     installed_at: null
     removed_at: null
@@ -503,10 +513,10 @@ catalog:
   providers:
   - huggingface
 upstream:
-  repository_url: https://github.com/1CatAI/1Cat-vLLM.git
+  repository_url: https://github.com/1CatAI/1CatRT.git
 settings_defaults:
-  source_repo: https://github.com/1CatAI/1Cat-vLLM.git
-  source_branch: main
+  source_repo: https://github.com/1CatAI/1CatRT.git
+  source_branch: release/v1.6
   release_version: ''
 data_dirs:
 - 1cat-vllm
