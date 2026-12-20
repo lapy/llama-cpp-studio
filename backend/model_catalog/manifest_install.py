@@ -8,6 +8,7 @@ tables and base models shared by several model entries are fetched once.
 
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import os
 import re
@@ -122,7 +123,7 @@ async def _download_to_file(
                 f"Downloaded {os.path.basename(dest)} is {actual_size} bytes; "
                 f"catalog expects {expected_size}"
             )
-        actual_sha = _sha256_file(part)
+        actual_sha = await asyncio.to_thread(_sha256_file, part)
         if expected_sha256 and actual_sha.lower() != str(expected_sha256).lower():
             raise RuntimeError(
                 f"Checksum mismatch for {os.path.basename(dest)}: "
@@ -222,7 +223,7 @@ async def install_manifest_variant(
             shutil.copy2(source, dest)
             final_path = dest
             size = os.path.getsize(dest)
-            sha256 = _sha256_file(dest)
+            sha256 = await asyncio.to_thread(_sha256_file, dest)
             completed += size
             advance(0)
         else:
@@ -234,7 +235,7 @@ async def install_manifest_variant(
             if not repository or not revision or not sha256:
                 raise RuntimeError(f"Catalog file {filename!r} is missing pin metadata")
             dest = os.path.join(blobs_root, sha256[:2], sha256, filename)
-            if not _valid_file(dest, size=size, sha256=sha256):
+            if not await asyncio.to_thread(_valid_file, dest, size=size, sha256=sha256):
                 url = str(entry.get("revision_url") or "")
                 if not url:
                     url = f"https://huggingface.co/{repository}/resolve/{revision}/{filename}"
