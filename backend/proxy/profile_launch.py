@@ -116,6 +116,10 @@ def profile_owned_flags(definition: EngineDefinition) -> frozenset:
         text = str(token)
         if text.startswith("-"):
             owned.add(text.split("=", 1)[0])
+    for entry in spec.get("companion_args") or ():
+        flag = str((entry or {}).get("flag") or "")
+        if flag:
+            owned.add(flag)
     return frozenset(owned)
 
 
@@ -311,6 +315,19 @@ def compile_profile_launch(
         argv_tokens.append(str(model_ref))
     else:
         argv_tokens.extend([str(binding.get("flag") or ""), str(model_ref)])
+    artifact = model.get("artifact") if isinstance(model, Mapping) else None
+    companions = artifact.get("companions") if isinstance(artifact, Mapping) else None
+    companions = companions if isinstance(companions, Mapping) else {}
+    for entry in spec.get("companion_args") or ():
+        key = str((entry or {}).get("key") or "")
+        value = companions.get(key)
+        if value:
+            argv_tokens.extend([str(entry["flag"]), str(value)])
+        elif entry.get("required"):
+            raise LaunchCompileError(
+                f"{engine} model is missing required companion {key}",
+                field=key,
+            )
     argv_tokens.extend([str(port_binding.get("flag") or ""), PORT_SENTINEL])
     argv_tokens.extend(structured)
     argv: List[Any] = [
@@ -366,6 +383,17 @@ def compile_profile_launch(
         engine_defaults.update(
             {key: value for key, value in cuda_env.items() if key not in _COMPOSITIONAL_KEYS}
         )
+        # CUDA 12 rejects the distro's unversioned GCC 15. Runtime JIT invokes
+        # bare nvcc, so pin the host compiler in the launched process too;
+        # explicit profile defaults (the SGLang SM70 forks) still win.
+        cuda_root = str(cuda_env.get("CUDA_HOME") or cuda_env.get("CUDA_PATH") or "")
+        if cuda_root:
+            from backend.cuda_host_compiler import cuda12_runtime_host_compiler_env
+
+            for name, value in cuda12_runtime_host_compiler_env(
+                cuda_root, cuda_version or None
+            ).items():
+                engine_defaults.setdefault(name, value)
 
     env = _compile_env(
         dict(config),

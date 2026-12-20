@@ -11,10 +11,15 @@ from typing import Any, Dict, List, Tuple
 
 from backend.data_store import get_store
 from backend.engines.audio_cpp.identity import audio_engine_ids, default_audio_engine_id
-from backend.engines.registry import get_engine_spec
+from backend.engines.registry import ENGINE_REGISTRY, get_engine_spec
 from backend.model_catalog.audio_cpp_provider import AudioCppCatalogProvider
 from backend.model_catalog.base import item_matches_filters, unique_strings
 from backend.model_catalog.huggingface_provider import HuggingFaceCatalogProvider
+from backend.model_catalog.manifest import (
+    ManifestCatalogProvider,
+    find_manifest_provider,
+    manifest_provider_ids,
+)
 
 
 SORTS = frozenset(
@@ -173,7 +178,15 @@ class ModelCatalogService:
     @staticmethod
     def _provider_ids(filters: dict) -> List[str]:
         requested = str(filters.get("provider") or filters.get("source") or "")
-        if requested in {*audio_engine_ids(), "huggingface"}:
+        declared = {
+            *audio_engine_ids(),
+            "huggingface",
+            *manifest_provider_ids(),
+        }
+        for spec in ENGINE_REGISTRY.values():
+            catalog = getattr(spec, "catalog", None) or {}
+            declared.update(str(item) for item in (dict(catalog).get("providers") or ()))
+        if requested in declared:
             return [requested]
         engine = str(filters.get("engine") or "")
         # R71: the engine's catalog surface declares which providers serve it.
@@ -181,7 +194,7 @@ class ModelCatalogService:
         declared = list(dict(spec.catalog).get("providers") or ()) if spec is not None else []
         if declared:
             return declared
-        return [default_audio_engine_id(), "huggingface"]
+        return [default_audio_engine_id(), "huggingface", *manifest_provider_ids()]
 
     @staticmethod
     def _facets(items: List[dict]) -> dict:
@@ -238,6 +251,12 @@ class ModelCatalogService:
                 providers[provider_id] = AudioCppCatalogProvider(self.store, engine_id=provider_id)
         if "huggingface" in provider_ids:
             providers["huggingface"] = HuggingFaceCatalogProvider()
+        for provider_id in provider_ids:
+            if provider_id in providers:
+                continue
+            manifest = find_manifest_provider(provider_id)
+            if manifest is not None:
+                providers[provider_id] = ManifestCatalogProvider(manifest)
 
         # One extra row reveals whether another page exists inside the fetch cap.
         window_end = min(100, page * page_size)

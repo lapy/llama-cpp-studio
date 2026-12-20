@@ -4,7 +4,11 @@ audio.cpp publishes its server surface as an OpenAPI 3.1 document at
 ``GET /openapi.json`` (source ``app/server/server_contract.json``, embedded in
 the binary; 0xShug0/audio.cpp#1486). OpenAPI is the only contract format Studio
 accepts: the product does not support legacy audio.cpp versions or a hand
-written ``{"operations": [...]}`` document.
+written ``{"operations": [...]}`` document. The machine-readable-contract issue
+audio.cpp#852 was closed by #1486 plus #1722, which adds per-model discovery
+flags to ``GET /v1/models`` and build identity to ``GET /health``.
+:func:`fetch_upstream_models` and :func:`fetch_upstream_health` are the typed
+readers for that live-server surface.
 
 :func:`fetch_upstream_contract` reads the embedded source from the recorded
 checkout/install roots (``app/server/server_contract.json``, or a release
@@ -66,6 +70,14 @@ _COMPONENT_SCHEMA_REF_PREFIX = "#/components/schemas/"
 
 #: ``/health`` fields Studio is allowed to expose from the upstream server.
 _HEALTH_FIELDS = ("version", "git", "git_date", "backend", "models", "ui", "ui_management")
+
+#: Query audio.cpp#1722 added to ``GET /v1/models``. Every flag is independent;
+#: Studio requests all four so a live server returns configured session options,
+#: declared request/session option metadata, and the resolved model spec when
+#: its build supports them. Older servers ignore unknown flags.
+_MODEL_DISCOVERY_QUERY = (
+    "include_session_options=true&include_params=true&include_session_params=true&include_spec=true"
+)
 
 
 def fetch_upstream_contract(
@@ -180,6 +192,33 @@ def fetch_upstream_health(base_url: Optional[str]) -> Optional[Dict[str, Any]]:
     if not isinstance(payload, dict):
         return None
     return {field: payload[field] for field in _HEALTH_FIELDS if field in payload}
+
+
+def fetch_upstream_models(base_url: Optional[str]) -> Optional[List[Dict[str, Any]]]:
+    """Read audio.cpp's live model discovery entries, or ``None``.
+
+    Calls ``GET {base_url}/v1/models`` with the four discovery flags introduced
+    by audio.cpp#1722 (the final piece of audio.cpp#852): configured
+    ``session_options``, declared ``params``/``session_params`` (enum presets
+    expanded by the server), and the complete resolved ``spec`` when available.
+    A server predating #1722 ignores the unknown flags and returns its basic
+    entries, so callers must treat the optional fields as additive.
+
+    Entries are returned as the server sent them (unknown fields preserved,
+    non-object rows skipped); ``None`` means the URL was empty or the request,
+    JSON decoding, or ``{"data": [...]}`` envelope failed. This function never
+    raises. Intended for live-server discovery and validation: Studio's offline
+    scans run without a server process and read the installed ``model_specs``
+    tree (or the configured ``model_spec_override``), which is the same v1 spec
+    the server resolves.
+    """
+    text = str(base_url or "").strip()
+    if not text:
+        return None
+    payload = _http_get_json(f"{text.rstrip('/')}/v1/models?{_MODEL_DISCOVERY_QUERY}")
+    if not isinstance(payload, dict) or not isinstance(payload.get("data"), list):
+        return None
+    return [dict(item) for item in payload["data"] if isinstance(item, dict)]
 
 
 def _fetch_openapi_over_http(base_url: Any) -> Optional[Dict[str, Any]]:
@@ -487,5 +526,6 @@ __all__ = [
     "UPSTREAM_CONTRACT_FILE_CANDIDATES",
     "fetch_upstream_contract",
     "fetch_upstream_health",
+    "fetch_upstream_models",
     "normalize_openapi_contract",
 ]

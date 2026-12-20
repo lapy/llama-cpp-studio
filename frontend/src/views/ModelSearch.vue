@@ -651,6 +651,7 @@ import {
   getProjectorOptions,
   pipelineTagSeverity,
 } from '@/utils/modelSearchPresentation'
+import { findCatalogDownloadedModelIn } from '@/utils/catalogDownloads'
 import { useModelStore } from '@/stores/models'
 import { ENGINE_DESCRIPTORS, engineLabel } from '@/engines/registry'
 import { useEnginesStore } from '@/stores/engines'
@@ -727,6 +728,7 @@ const formatOptions = [
   { label: 'All packages', value: 'all' },
   { label: 'GGUF', value: 'gguf' },
   { label: 'Safetensors', value: 'safetensors' },
+  { label: 'NInfer', value: 'ninfer' },
   { label: 'Prepared audio', value: 'mixed' },
 ]
 
@@ -1125,28 +1127,7 @@ function resultMatchesHfId(result, hfId) {
 }
 
 function findCatalogDownloadedModel(result, variant) {
-  if (!result || !variant) return null
-  if (result.provider === 'huggingface') {
-    const hfId = catalogHfId(result)
-    if (!hfId) return null
-    if (result.artifact_format === 'safetensors') {
-      return findDownloadedSafetensorsBundle(hfId) || null
-    }
-    return (
-      modelStore.allQuantizations.find(
-        (model) =>
-          model.huggingface_id === hfId &&
-          (model.quantization === variant.id ||
-            model.quantization === variant.label ||
-            (Array.isArray(variant.files) &&
-              variant.files.some((file) => {
-                const name = typeof file === 'string' ? file : file?.filename
-                return name && model.filename === name
-              }))),
-      ) || null
-    )
-  }
-  if (result.provider === 'audio_cpp') {
+  if (result?.provider === 'audio_cpp') {
     const packageId = catalogAudioPackageId(result, variant)
     const safePackageId =
       packageId
@@ -1169,7 +1150,12 @@ function findCatalogDownloadedModel(result, variant) {
       ) || null
     )
   }
-  return null
+  return findCatalogDownloadedModelIn(
+    modelStore.allQuantizations,
+    modelStore.safetensorsModels,
+    result,
+    variant,
+  )
 }
 
 function catalogNeedsInstallOptions(variant, result) {
@@ -2851,7 +2837,7 @@ function handleDownloadTaskEvent(task) {
 }
 
 function catalogInstallKeysForTask(task) {
-  if (task?.type !== 'audio_model_install') return []
+  if (!['audio_model_install', 'model_catalog_install'].includes(task?.type)) return []
   const taskId = task.task_id ? String(task.task_id) : ''
   const keys = new Set()
   for (const [key, rememberedTaskId] of catalogInstallTaskIds.value) {
@@ -2871,7 +2857,7 @@ function catalogInstallKeysForTask(task) {
 }
 
 async function handleCatalogInstallTaskEvent(task) {
-  if (task?.type !== 'audio_model_install') return
+  if (!['audio_model_install', 'model_catalog_install'].includes(task?.type)) return
   const keys = catalogInstallKeysForTask(task)
   if (!keys.length) return
   const status = String(task.status || '')

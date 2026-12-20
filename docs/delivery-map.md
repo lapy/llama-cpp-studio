@@ -121,9 +121,12 @@ documents remain as historical evidence, not as the statement of what ships.
   from upstream, all `/v1` operations are proxy-served by prefix, and tasks
   execute through the generic endpoint using upstream model metadata. There is
   no v0 registry fallback or custom #852/CLI compatibility: versions without a
-  usable OpenAPI document fail with an explicit unsupported error. `/health`
-  build identity and `/v1/models?include_params=true` are available to
-  integration code.
+  usable OpenAPI document fail with an explicit unsupported error. Upstream
+  closed #852 with #1486 plus #1722, so `/health` build identity and
+  `/v1/models` model discovery (`include_session_options`, `include_params`,
+  `include_session_params`, `include_spec`) are available to integration code
+  through `fetch_upstream_health` and `fetch_upstream_models`, while Studio's
+  offline scans keep reading the installed v1 model specs.
 
 - **The generic engine UI is refined and audited.** One card/dialog structure,
   header = reload, install/manage actions in one install section (build options,

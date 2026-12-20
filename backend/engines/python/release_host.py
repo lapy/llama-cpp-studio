@@ -325,7 +325,10 @@ class GenericReleaseInstaller(GenericNativeInstaller):
         if parsed.scheme not in {"http", "https"}:
             raise RuntimeError("Refusing download from a non-HTTP URL")
         os.makedirs(os.path.dirname(dest), exist_ok=True)
-        async with httpx.AsyncClient(timeout=None, follow_redirects=True) as client:
+        # Connect/read bounded; no cap on streaming the full body (multi-GB
+        # archives legitimately take minutes with data flowing).
+        timeout = httpx.Timeout(connect=15.0, read=60.0, write=15.0, pool=15.0)
+        async with httpx.AsyncClient(timeout=timeout, follow_redirects=True) as client:
             async with client.stream("GET", url, headers=self._headers()) as response:
                 response.raise_for_status()
                 with open(dest, "wb") as handle:
@@ -563,7 +566,13 @@ def get_release_installer(engine_id: str) -> GenericReleaseInstaller:
         definition = load_default_engine_definitions().definitions.get(key)
         if definition is None or not definition.release_assets:
             raise RuntimeError(f"{key!r} has no release_assets definition")
-        installer = GenericReleaseInstaller(definition)
+        policy = dict(definition.release_assets or ())
+        if str(policy.get("asset_pattern") or "").strip():
+            from backend.engines.python.release_archive import ReleaseArchiveInstaller
+
+            installer = ReleaseArchiveInstaller(definition)
+        else:
+            installer = GenericReleaseInstaller(definition)
         _RELEASE_INSTALLERS[key] = installer
     return installer
 

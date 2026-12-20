@@ -110,6 +110,7 @@
           @click="emit('configure')"
         />
         <Button
+          v-if="!result.metadata?.catalog"
           label="Refresh"
           icon="pi pi-refresh"
           size="small"

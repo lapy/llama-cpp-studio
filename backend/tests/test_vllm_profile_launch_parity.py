@@ -125,6 +125,26 @@ def test_missing_environment_fails(tmp_path, monkeypatch):
         profile_launch.compile_profile_launch(model, {}, "model-stable", engine)
 
 
+def test_cuda12_profile_pins_a_supported_host_compiler(tmp_path, monkeypatch):
+    from backend import cuda_glibc_compat, cuda_host_compiler
+
+    engine, _install, _exe = _setup(tmp_path, monkeypatch)
+    monkeypatch.setattr(
+        cuda_host_compiler,
+        "_select_host_compiler_for",
+        lambda _version: "/usr/bin/g++-14",
+    )
+    monkeypatch.setattr(cuda_glibc_compat, "needs_cuda_c23_shim", lambda **_kwargs: True)
+
+    spec = _compiled(engine, {"huggingface_id": "org/model"}, {})
+
+    assert spec.env.set["CUDAHOSTCXX"] == "/usr/bin/g++-14"
+    assert spec.env.set["CC"] == "/usr/bin/gcc-14"
+    assert spec.env.set["CXX"] == "/usr/bin/g++-14"
+    assert spec.env.set["NVCC_PREPEND_FLAGS"].startswith("-ccbin /usr/bin/g++-14")
+    assert "glibc_c23_math_compat.h" in spec.env.set["NVCC_PREPEND_FLAGS"]
+
+
 def test_missing_huggingface_id_fails(tmp_path, monkeypatch):
     engine, _install, _exe = _setup(tmp_path, monkeypatch)
     with pytest.raises(launch_spec.LaunchCompileError):

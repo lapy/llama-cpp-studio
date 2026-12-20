@@ -24,6 +24,7 @@ from backend.engines.scan.help_parsers import (
     vllm_params_to_sections,
     sglang_params_to_sections,
 )
+from backend.engines.scan.ninfer_help import parse_ninfer_serve_help_to_sections
 from backend.engines.params import (
     get_model_profile_entry,
     get_version_entry,
@@ -1145,6 +1146,7 @@ DEFINITION_HELP_PARSERS = {
     "sglang_diffusion_help": lambda text, engine: sglang_params_to_sections(
         parse_sglang_diffusion_help(text)
     ),
+    "ninfer_help": parse_ninfer_serve_help_to_sections,
 }
 
 

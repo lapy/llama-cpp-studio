@@ -502,4 +502,4 @@ def test_catalog_service_reads_the_declared_providers(monkeypatch):
     assert ModelCatalogService._provider_ids(
         {"engine": "audio_cpp", "provider": "huggingface"}
     ) == ["huggingface"]
-    assert ModelCatalogService._provider_ids({}) == ["audio_cpp", "huggingface"]
+    assert ModelCatalogService._provider_ids({}) == ["audio_cpp", "huggingface", "ninfer_all"]

@@ -120,6 +120,9 @@ def test_default_shadow_registry_untouched_by_reference_directory():
         # characterization pins as the preservation gate.
         "llama_cpp": {"source", "remove_version"},
         "ik_llama": {"source", "remove_version"},
+        # NInfer-All installs a prebuilt release archive and uses the
+        # generic active-install removal flow.
+        "ninfer_all": {"release", "remove", "remove_version"},
     }
     for definition in registry.all():
         # Only engines whose Phase 3 cutover has shipped carry v2 recipes;

@@ -1,5 +1,14 @@
 # Third-party notices
 
+## NInfer-All model catalog snapshot
+
+The bundled NInfer-All model catalog and launch-config snapshot under
+`backend/engines/definitions/assets/ninfer_all/` comes from
+<https://github.com/iamwavecut/ninfer-all> at commit
+`30d5c900cb3663d665ff5e10b824300837c0aaa6`, copyright its contributors, and is
+redistributed under the Apache License, Version 2.0. A copy of the license is
+included in that directory.
+
 ## llama-swap
 
 The native Studio proxy's process, readiness, log-ring, streaming, and request

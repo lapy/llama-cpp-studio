@@ -779,7 +779,10 @@ async def stream_release_download(url: str, dest_path: str, *, expected_sha256: 
     expected = parse_sha256_digest(expected_sha256)
     os.makedirs(os.path.dirname(dest_path) or ".", exist_ok=True)
     hasher = hashlib.sha256()
-    async with httpx.AsyncClient(timeout=None, follow_redirects=True) as client:
+    # Connect/read bounded; no cap on streaming the full body (multi-GB
+    # archives legitimately take minutes with data flowing).
+    timeout = httpx.Timeout(connect=15.0, read=60.0, write=15.0, pool=15.0)
+    async with httpx.AsyncClient(timeout=timeout, follow_redirects=True) as client:
         async with client.stream("GET", url, headers=_headers()) as response:
             response.raise_for_status()
             with open(dest_path, "wb") as handle:

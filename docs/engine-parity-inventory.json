@@ -1,5 +1,5 @@
 {
-  "engine_count": 11,
+  "engine_count": 12,
   "engine_id_literals": {
     "1cat_vllm": {
       "engines_home": [
@@ -115,10 +115,10 @@
           "file": "scripts/parity-inventory.py",
           "lines": [
             52,
-            61,
-            209,
-            292,
-            376
+            62,
+            222,
+            305,
+            389
           ]
         },
         {
@@ -159,22 +159,22 @@
           "count": 16,
           "file": "backend/engines/scan/scanner.py",
           "lines": [
-            344,
-            466,
-            519,
-            528,
-            549,
-            555,
-            783,
-            930,
-            955,
-            964,
-            978,
-            1004,
-            1011,
-            1018,
-            1081,
-            1126
+            345,
+            467,
+            520,
+            529,
+            550,
+            556,
+            784,
+            931,
+            956,
+            965,
+            979,
+            1005,
+            1012,
+            1019,
+            1082,
+            1127
           ]
         },
         {
@@ -248,8 +248,8 @@
           "file": "backend/engines/audio_cpp/integration/composer.py",
           "lines": [
             6,
-            46,
-            48
+            47,
+            49
           ]
         },
         {
@@ -280,7 +280,7 @@
           "count": 1,
           "file": "backend/engines/adapters.py",
           "lines": [
-            89
+            95
           ]
         },
         {
@@ -329,7 +329,7 @@
           "count": 1,
           "file": "backend/engines/audio_cpp/integration/upstream_adapter.py",
           "lines": [
-            40
+            44
           ]
         },
         {
@@ -478,10 +478,10 @@
           "count": 4,
           "file": "frontend/src/views/ModelSearch.vue",
           "lines": [
-            787,
-            1149,
-            1178,
-            2863
+            789,
+            1130,
+            1164,
+            2849
           ]
         },
         {
@@ -499,9 +499,9 @@
           "file": "scripts/parity-inventory.py",
           "lines": [
             55,
-            63,
-            183,
-            185
+            64,
+            185,
+            187
           ]
         },
         {
@@ -526,9 +526,9 @@
           "count": 3,
           "file": "frontend/src/composables/useTaskCancelEndpoint.test.js",
           "lines": [
-            21,
-            23,
-            24
+            27,
+            29,
+            30
           ]
         },
         {
@@ -584,8 +584,8 @@
           "count": 2,
           "file": "backend/routes/model_catalog.py",
           "lines": [
-            117,
-            161
+            133,
+            181
           ]
         },
         {
@@ -674,7 +674,7 @@
           "count": 1,
           "file": "frontend/src/utils/modelPresentation.js",
           "lines": [
-            120
+            121
           ]
         }
       ]
@@ -825,8 +825,8 @@
           "count": 2,
           "file": "backend/engines/scan/scanner.py",
           "lines": [
-            75,
-            205
+            76,
+            206
           ]
         },
         {
@@ -881,8 +881,8 @@
             104,
             108,
             115,
-            698,
-            720
+            705,
+            727
           ]
         },
         {
@@ -892,8 +892,8 @@
             44,
             45,
             48,
-            59,
-            178
+            60,
+            180
           ]
         },
         {
@@ -1215,9 +1215,16 @@
         },
         {
           "count": 1,
+          "file": "backend/engines/scan/ninfer_help.py",
+          "lines": [
+            5
+          ]
+        },
+        {
+          "count": 1,
           "file": "backend/engines/scan/scanner.py",
           "lines": [
-            205
+            206
           ]
         }
       ],
@@ -1335,9 +1342,9 @@
             44,
             45,
             48,
-            59,
-            178,
-            180
+            60,
+            180,
+            182
           ]
         },
         {
@@ -1359,7 +1366,7 @@
             63,
             71,
             137,
-            691
+            698
           ]
         },
         {
@@ -1450,8 +1457,8 @@
           "count": 2,
           "file": "frontend/src/composables/useTaskCancelEndpoint.test.js",
           "lines": [
-            29,
-            32
+            35,
+            38
           ]
         },
         {
@@ -1518,7 +1525,7 @@
           "count": 1,
           "file": "backend/routes/models.py",
           "lines": [
-            662
+            571
           ]
         },
         {
@@ -1625,8 +1632,8 @@
           "count": 2,
           "file": "backend/engines/scan/scanner.py",
           "lines": [
-            69,
-            71
+            70,
+            72
           ]
         },
         {
@@ -1770,7 +1777,7 @@
           "file": "scripts/parity-inventory.py",
           "lines": [
             50,
-            60
+            61
           ]
         },
         {
@@ -1820,6 +1827,28 @@
           "file": "frontend/e2e/fixtures/payloads.mjs",
           "lines": [
             154
+          ]
+        }
+      ]
+    },
+    "ninfer_all": {
+      "outside_engines": [
+        {
+          "count": 4,
+          "file": "frontend/src/utils/catalogDownloads.test.js",
+          "lines": [
+            17,
+            20,
+            27,
+            61
+          ]
+        },
+        {
+          "count": 2,
+          "file": "scripts/parity-inventory.py",
+          "lines": [
+            56,
+            65
           ]
         }
       ]
@@ -1949,9 +1978,9 @@
           "lines": [
             53,
             54,
-            62,
-            291,
-            376
+            63,
+            304,
+            389
           ]
         },
         {
@@ -2121,9 +2150,9 @@
           "lines": [
             53,
             54,
-            62,
-            291,
-            375
+            63,
+            304,
+            388
           ]
         },
         {
@@ -2244,7 +2273,7 @@
           "count": 1,
           "file": "backend/engines/scan/scanner.py",
           "lines": [
-            205
+            206
           ]
         }
       ],
@@ -2280,8 +2309,8 @@
             142,
             143,
             146,
-            705,
-            721
+            712,
+            728
           ]
         },
         {
@@ -2323,7 +2352,7 @@
           "file": "scripts/parity-inventory.py",
           "lines": [
             49,
-            59
+            60
           ]
         },
         {
@@ -2485,10 +2514,10 @@
           "file": "scripts/parity-inventory.py",
           "lines": [
             51,
-            61,
-            209,
-            292,
-            376
+            62,
+            222,
+            305,
+            389
           ]
         },
         {
@@ -2520,7 +2549,7 @@
           "count": 1,
           "file": "backend/models/schema.py",
           "lines": [
-            136
+            138
           ]
         },
         {
@@ -2833,6 +2862,14 @@
         "source_repo": "https://github.com/InternLM/lmdeploy.git"
       }
     },
+    "ninfer_all": {
+      "source": "definition settings_defaults + lifecycle",
+      "values": {
+        "release_version": "",
+        "source_branch": "main",
+        "source_repo": "https://github.com/iamwavecut/ninfer-all.git"
+      }
+    },
     "revolta": {
       "source": "backend/venv_install_settings.py:default_install_settings",
       "values": {
@@ -2883,6 +2920,7 @@
     "ik_llama": {},
     "llama_cpp": {},
     "lmdeploy": {},
+    "ninfer_all": {},
     "revolta": {},
     "sglang": {},
     "sglang_sxm2": {},
@@ -3108,6 +3146,48 @@
         "text2text-generation"
       ],
       "ui_kind": "venv"
+    },
+    "ninfer_all": {
+      "active_path_fields": [
+        "server_binary_path"
+      ],
+      "artifact_formats": [
+        "ninfer"
+      ],
+      "cpu_supported": false,
+      "experimental": false,
+      "gpu_archs": [
+        "sm120a",
+        "sm60",
+        "sm61",
+        "sm70",
+        "sm75",
+        "sm80",
+        "sm86",
+        "sm89"
+      ],
+      "id": "ninfer_all",
+      "input_modalities": [
+        "image",
+        "text"
+      ],
+      "install_kind": "prebuilt",
+      "label": "NInfer-All",
+      "maturity_surfaces": {},
+      "output_modalities": [
+        "text"
+      ],
+      "package_kinds": [
+        "single_file"
+      ],
+      "repository_source": "NInfer-All",
+      "runtime_kind": "ninfer",
+      "scanner_kind": "ninfer_help",
+      "supports_embeddings": false,
+      "tasks": [
+        "text-generation"
+      ],
+      "ui_kind": "ninfer"
     },
     "revolta": {
       "active_path_fields": [
@@ -3374,6 +3454,7 @@
     "ik_llama": {},
     "llama_cpp": {},
     "lmdeploy": {},
+    "ninfer_all": {},
     "revolta": {},
     "sglang": {},
     "sglang_sxm2": {},
@@ -4710,6 +4791,7 @@
     "ik_llama",
     "llama_cpp",
     "lmdeploy",
+    "ninfer_all",
     "revolta",
     "sglang",
     "sglang_sxm2",

@@ -82,12 +82,19 @@ def _release_assets_host(engine_id: str) -> object:
     return get_release_installer(engine_id)
 
 
+def _release_archive_host(engine_id: str) -> object:
+    from backend.engines.python.release_host import get_release_installer
+
+    return get_release_installer(engine_id)
+
+
 # Host mechanisms are selected by the definition's `native_host`, not by
 # engine id. Adding a new engine that uses an existing host needs YAML only.
 _NATIVE_HOST_FACTORIES: Dict[str, Callable[[str], object]] = {
     "cmake_source": _cmake_source_host,
     "audio_cpp": _audio_cpp_host,
     "release_assets": _release_assets_host,
+    "release_archive": _release_archive_host,
 }
 
 

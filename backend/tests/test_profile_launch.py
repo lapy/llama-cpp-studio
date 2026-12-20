@@ -252,13 +252,23 @@ def test_every_declared_cache_resolves_inside_the_install(
 
     definition = load_default_engine_definitions().get(engine_id)
     profile = dict(definition.runtime_profiles)[profile_name]
-    bin_dir = tmp_path / "venv" / "bin"
-    bin_dir.mkdir(parents=True)
-    exe = bin_dir / str((profile.get("executable") or {}).get("name") or "python")
-    exe.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
-    exe.chmod(exe.stat().st_mode | stat.S_IEXEC | stat.S_IXGRP)
+    executable = profile.get("executable") or {}
+    active_extra = {}
+    if str(executable.get("kind") or "") == "native_artifact":
+        bin_dir = tmp_path / "install" / "bin"
+        bin_dir.mkdir(parents=True)
+        exe = bin_dir / str(executable.get("name") or "server")
+        exe.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
+        exe.chmod(exe.stat().st_mode | stat.S_IEXEC | stat.S_IXGRP)
+        active_extra[str(executable.get("name"))] = str(exe)
+    else:
+        bin_dir = tmp_path / "venv" / "bin"
+        bin_dir.mkdir(parents=True)
+        exe = bin_dir / str(executable.get("name") or "python")
+        exe.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
+        exe.chmod(exe.stat().st_mode | stat.S_IEXEC | stat.S_IXGRP)
     install = tmp_path / "install"
-    install.mkdir()
+    install.mkdir(exist_ok=True)
 
     class FakeCudaInstaller:
         def get_cuda_env(self, version=None):
@@ -277,11 +287,15 @@ def test_every_declared_cache_resolves_inside_the_install(
             "venv_path": str(tmp_path / "venv"),
             "install_dir": str(install),
             "cuda_version": "12.9",
+            **active_extra,
         },
     )
 
     spec = profile_launch.compile_profile_launch(
-        {"huggingface_id": "org/model"}, {}, "model-stable", engine_id
+        {"huggingface_id": "org/model", "local_path": str(tmp_path / "model.ninfer")},
+        {},
+        "model-stable",
+        engine_id,
     )
 
     for name in caches:

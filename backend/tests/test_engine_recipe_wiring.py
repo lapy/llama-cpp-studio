@@ -68,3 +68,34 @@ def test_recipe_references_resolve(engine_id, recipe, plan):
                 f"is not produced or an input"
             )
         produced.update(str(name) for name in step.produces)
+
+
+def test_artifact_locate_output_names_its_declared_label():
+    """A shared ``artifact.locate`` step must declare the key it actually emits.
+
+    The primitive returns ``{with.label or "binary": found}``, so a ``produces``
+    entry with any other name fails at install time ("step did not produce
+    declared outputs ['server']"). Keep the label and the declared output in
+    lockstep without running an install. ``cmake_source`` hosts replace
+    ``artifact.locate`` with an engine handler that emits ``server_path``.
+    """
+    lookup = dict(_definitions())
+    for engine_id, recipe, plan in _plans():
+        definition = lookup[engine_id]
+        for step in plan.steps:
+            if step.primitive != "artifact.locate":
+                continue
+            declared = tuple(str(name) for name in step.produces)
+            if str(definition.native_host or "") == "cmake_source":
+                # Engine override: `_locate_binary` always emits `server_path`.
+                assert declared in {(), ("server_path",)}, (
+                    f"{engine_id}/{recipe}: cmake_source artifact.locate declares {declared!r}"
+                )
+                continue
+            if not declared:
+                continue  # located path is not consumed; nothing to check
+            label = str((step.with_ or {}).get("label") or "binary")
+            assert declared == (label,), (
+                f"{engine_id}/{recipe}: step {step.id!r} artifact.locate emits "
+                f"with.label={label!r}, but declares produces={list(declared)!r}"
+            )

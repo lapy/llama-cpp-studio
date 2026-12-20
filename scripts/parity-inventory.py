@@ -53,6 +53,7 @@ ENGINE_TOKENS: dict = {
     "sglang": ["sglang", "sglangV100"],
     "sglang_v100": ["sglang_v100", "sglangV100", "v100"],
     "audio_cpp": ["audio_cpp", "audioCpp", "audio-cpp"],
+    "ninfer_all": ["ninfer_all", "ninfer-all"],
 }
 
 SCAN_KIND_ATTRIBUTION = {
@@ -61,6 +62,7 @@ SCAN_KIND_ATTRIBUTION = {
     "vllm_help": ["vllm", "1cat_vllm"],
     "sglang_help": ["sglang", "sglang_v100"],
     "audio_cpp": ["audio_cpp"],
+    "ninfer_help": ["ninfer_all"],
 }
 
 # The per-engine lifecycle operations the adapter must reproduce (plan's
@@ -187,6 +189,17 @@ def collect_defaults() -> dict:
                         "build_settings": audio_defaults(),
                         "source_ref_default": AUDIO_CPP_DEFAULT_REF,
                     },
+                }
+            elif spec.install_kind == "prebuilt" and spec.lifecycle:
+                from backend.engines.definitions.loader import load_default_engine_definitions
+                from backend.routes.engine_versions import definition_install_defaults
+
+                definition = load_default_engine_definitions().get(engine_id)
+                entry = {
+                    "source": "definition settings_defaults + lifecycle",
+                    "values": (
+                        definition_install_defaults(definition) if definition is not None else {}
+                    ),
                 }
             else:
                 entry = {

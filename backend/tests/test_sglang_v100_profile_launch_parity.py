@@ -110,6 +110,26 @@ def test_cuda_version_falls_back_to_12_8(tmp_path, monkeypatch):
     assert cuda.seen and all(version == "12.8" for version in cuda.seen)
 
 
+def test_dynamic_cuda12_pin_does_not_override_the_profile_pin(tmp_path, monkeypatch):
+    from backend import cuda_host_compiler
+
+    engine, _install, _exe, _cuda = _setup(
+        tmp_path,
+        monkeypatch,
+        cuda_env={"CUDA_HOME": "/cuda-12.8.2", "PATH": "/cuda/bin", "LD_LIBRARY_PATH": "/cuda/lib"},
+    )
+    monkeypatch.setattr(
+        cuda_host_compiler,
+        "_select_host_compiler_for",
+        lambda _version: "/usr/bin/g++-14",
+    )
+    spec = _compiled(engine, {"huggingface_id": "org/model"}, {})
+    assert spec.env.set["CUDAHOSTCXX"] == "/usr/bin/g++-12"
+    assert spec.env.set["CC"] == "/usr/bin/gcc-12"
+    assert spec.env.set["CXX"] == "/usr/bin/g++-12"
+    assert spec.env.set["NVCC_PREPEND_FLAGS"].startswith("-ccbin /usr/bin/g++-12")
+
+
 def test_missing_cuda_home_error_is_pinned(tmp_path, monkeypatch):
     engine, _install, _exe, _cuda = _setup(tmp_path, monkeypatch, cuda_env={})
     monkeypatch.delenv("CUDA_HOME", raising=False)
