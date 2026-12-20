@@ -34,7 +34,7 @@ With `schema_version: 2`, these sections are also accepted and validated
 | `runtime_profiles` | Launch profiles (`executable`, `model_binding`, `port_binding`, `alias_binding`, `managed_args`, `argv_prefix`, `companion_args`, `env`) compiled by the shared launch path |
 | `recipes` | Install/source/sync/remove plans over the shared `INSTALL_PRIMITIVES` vocabulary, executed by `GenericVenvInstaller` / native hosts |
 | `discovery` | Declared help-probe argv/cwd/env and parser kind for parameter discovery |
-| `launch_policy` | CPU support, GPU architectures, GPU-only env invariants, runtime-context key |
+| `launch_policy` | CPU support, GPU architectures, GPU-only env invariants, runtime-context key, optional input-modality config flags |
 | `build_options` / `build_defaults` | Native build-option catalog and per-engine defaults |
 | `protocol`, `extensions`, `request_defaults` | Engine protocol flags, declared extension endpoints, request-default vocabularies |
 | `catalog`, `model_compat`, `model_sources` | Model-catalog providers, format defaults, accepted model sources |
@@ -305,7 +305,54 @@ that adds the definition, with the guarding tests beside them.
   supplies the list. Live check: the engine log shows every selected GPU in
   use, not just device 0; change the selection and confirm the list follows.
 
-### 6.6 Recipes and runtime paths
+### 6.6 Capability metadata and optional input modalities
+
+The compiled capability block is what proxy discovery exposes:
+`/api/proxy` shows it as `catalog[].capabilities`; Ollama-compatible
+`/api/show` turns an `image` input into a `vision` capability (and `audio` into
+`audio`); LM Studio-compatible `/api/v1/models` maps `image` input to
+`type: vlm`. The top-level `tasks`, `input_modalities` and `output_modalities`
+on an engine definition describe the engine family. They do not by themselves
+mark every loaded model with those modalities: the per-model block is compiled
+by `model_capabilities()` in `backend/proxy/commands.py` from the normalized
+model record, projectors, the embedding setting, the declared runtime-context
+key, and the declarations below.
+
+- If an engine-native model-config flag enables an optional input modality,
+  declare it in `launch_policy.input_modality_params` as a
+  `modality: config_key` mapping. NInfer-All's `--vision` flag is the reference:
+
+  ```yaml
+  launch_policy:
+    input_modality_params:
+      image: vision
+  ```
+
+- Keys must be one of `text`, `image`, `audio` or `video`. The value is the
+  model-config **parameter key** from the scanned catalog, not a CLI flag. The
+  capability builder reads the effective flat config and uses the shared
+  boolean coercion (`true`/`false`, `1`/`0`, `yes`/`no`, `on`/`off`, including
+  their string forms). An enabled value adds the modality; absent or false
+  leaves the model without it. Capabilities are static metadata from saved
+  configuration: they do not start the engine or verify that it loads.
+- Keep the declaration in YAML and read it generically from the engine spec.
+  Do not add an engine-ID branch or allowlist to the proxy. Engine-level
+  `input_modalities` alone is not enough: a flag-gated modality must be declared
+  here so it is only advertised for models whose saved configuration enables
+  it.
+- The stored model record's `tasks` / `input_modalities` remain distinct from
+  the compiled capability block. Studio's model configuration header task
+  label and the `/api/models` payload come from that record;
+  `model_capabilities()` adds declared flag-enabled modalities on top.
+- Tests: add a definition round-trip and invalid-mapping test beside the other
+  `launch_policy` tests in `backend/tests/test_engine_launch_policy.py`. Add a
+  capability test for the shipped flag that asserts the emitted
+  `capabilities.in`, Ollama `/api/show` capabilities and LM Studio `type` with
+  the flag enabled (boolean and string) and absent/false. Capability metadata is
+  not proof of inference: exercise an actual image request in the hardware
+  smoke.
+
+### 6.7 Recipes and runtime paths
 
 - Every step's `produces` must be the **exact key the primitive emits**.
   `artifact.locate` emits `{with.label or "binary": path}` — set `label` to the
@@ -333,7 +380,7 @@ that adds the definition, with the guarding tests beside them.
   (`python scripts/parity-inventory.py`) and run the literal/module-size
   ratchets before opening the PR.
 
-### 6.7 Hardware smoke before merge
+### 6.8 Hardware smoke before merge
 
 Unit tests, mocked toolchains and CI establish software behavior only. On the
 target GPU host (otherwise record the exact caveat in the PR and report):
@@ -348,6 +395,8 @@ target GPU host (otherwise record the exact caveat in the PR and report):
 6. the engine log shows the expected model name and all selected devices, with
    no unknown-flag errors;
 7. restart after changing the GPU selection and confirm `--devices` follows it.
+8. for a vision-capable model, send an image request with the modality flag on
+   and confirm the engine accepts it; capability discovery alone is not proof.
 
 ## 7. Verification boundary
 
