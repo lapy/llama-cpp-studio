@@ -1,7 +1,7 @@
 <template>
   <Select
     v-if="options.length"
-    :id="id"
+    :input-id="id"
     :model-value="modelValue"
     :options="options"
     optionLabel="label"
@@ -14,7 +14,7 @@
   />
   <InputNumber
     v-else-if="param.type === 'int' || param.type === 'float'"
-    :id="id"
+    :input-id="id"
     :model-value="modelValue"
     :min="param.minimum"
     :max="param.maximum"
@@ -33,7 +33,7 @@
   />
   <InputTags
     v-else-if="param.type === 'list' || param.value_kind === 'repeatable'"
-    :id="id"
+    :input-id="id"
     :model-value="modelValue || []"
     delimiter=","
     class="param-input"

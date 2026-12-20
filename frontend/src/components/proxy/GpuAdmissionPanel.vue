@@ -37,7 +37,10 @@
             emit('update:margin', $event.target.value === '' ? null : Number($event.target.value))
           "
         />
-        <small class="page-form__hint">Reserved headroom subtracted on every selected GPU.</small>
+        <small class="page-form__hint"
+          >Reserved headroom subtracted on every selected GPU. Leave blank for the 1024 MiB default;
+          enter 0 only to disable it.</small
+        >
       </label>
     </div>
 

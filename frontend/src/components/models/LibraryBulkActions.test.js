@@ -86,7 +86,9 @@ describe('LibraryBulkActions', () => {
       done: 1,
       failed: 0,
     })
-    expect(wrapper.get('.library-bulk__result').text()).toContain('Stopped 1 of 1 selected model.')
+    expect(wrapper.get('.library-bulk__result').text()).toContain(
+      'Stop requested for 1 of 1 selected model.',
+    )
   })
 
   it('runs sequentially and reports progress and final counts', async () => {
@@ -101,6 +103,11 @@ describe('LibraryBulkActions', () => {
 
     expect(modelStore.startModel).toHaveBeenCalledTimes(1)
     expect(modelStore.startModel).toHaveBeenNthCalledWith(1, 'a')
+    expect(wrapper.emitted('transition')?.[0][0]).toEqual({
+      id: 'a',
+      action: 'start',
+      active: true,
+    })
     expect(wrapper.get('.library-bulk__progress').text()).toBe('Starting 1 of 2…')
 
     first.resolve()
@@ -110,6 +117,11 @@ describe('LibraryBulkActions', () => {
 
     second.resolve()
     await flushPromises()
+    expect(wrapper.emitted('transition')?.at(-1)[0]).toEqual({
+      id: 'b',
+      action: 'start',
+      active: false,
+    })
 
     expect(wrapper.emitted('complete')?.at(-1)[0]).toEqual({
       action: 'start',
@@ -118,9 +130,11 @@ describe('LibraryBulkActions', () => {
       failed: 0,
       skipped: 0,
     })
-    expect(wrapper.get('.library-bulk__result').text()).toContain('Started 2 of 2 selected models.')
+    expect(wrapper.get('.library-bulk__result').text()).toContain(
+      'Start requested for 2 of 2 selected models.',
+    )
     expect(toastAdd).toHaveBeenLastCalledWith(
-      expect.objectContaining({ severity: 'success', summary: 'Bulk start finished' }),
+      expect.objectContaining({ severity: 'success', summary: 'Bulk start requested' }),
     )
   })
 

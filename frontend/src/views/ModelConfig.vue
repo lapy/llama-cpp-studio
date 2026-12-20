@@ -891,6 +891,7 @@ import ModelConfigRuntimeEmpty from '@/components/models/ModelConfigRuntimeEmpty
 import ModelConfigRuntimeNotices from '@/components/models/ModelConfigRuntimeNotices.vue'
 import { useRuntimeEmptyState } from '@/composables/useRuntimeEmptyState'
 import { useConfigChangeGroups } from '@/composables/useConfigChangeGroups'
+import { useConfigDirty } from '@/composables/useConfigDirty'
 import AudioModelConfig from '@/components/audio/AudioModelConfig.vue'
 import ConfigChangeReview from '@/components/ConfigChangeReview.vue'
 import ParseCommandDialog from '@/components/ParseCommandDialog.vue'
@@ -1417,15 +1418,11 @@ const unrecognizedSavedKeys = computed(() => {
   return Object.keys(currentEngineSection.value || {}).filter((key) => !known.has(key))
 })
 
-const hasUnsavedChanges = computed(() => {
-  try {
-    return (
-      !requestAliasesValid.value ||
-      JSON.stringify(config.value) !== JSON.stringify(savedConfig.value)
-    )
-  } catch {
-    return false
-  }
+const hasUnsavedChanges = useConfigDirty({
+  requestAliasesValid,
+  audioModelConfig,
+  config,
+  savedConfig,
 })
 
 const configChangeGroups = useConfigChangeGroups({

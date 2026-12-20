@@ -17,6 +17,19 @@ export function vramEstimatePairs(rows) {
   return estimates
 }
 
+export const DEFAULT_VRAM_SAFETY_MARGIN_MIB = 1024
+
+/** A cleared margin field falls back to the default; only an explicit 0 disables headroom. */
+export function normalizeSafetyMargin(value) {
+  if (value === null || value === undefined || value === '') {
+    return DEFAULT_VRAM_SAFETY_MARGIN_MIB
+  }
+  const numeric = Number(value)
+  return Number.isFinite(numeric) && numeric >= 0
+    ? Math.round(numeric)
+    : DEFAULT_VRAM_SAFETY_MARGIN_MIB
+}
+
 export function vramSummary(vram, formatNumber = (value) => Number(value).toLocaleString()) {
   if (!vram) return 'Not observed'
   const bits = []

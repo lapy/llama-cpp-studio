@@ -55,6 +55,7 @@
               <button
                 type="button"
                 class="task-toast__body"
+                :disabled="!hasTaskLogs(task)"
                 :aria-expanded="logsExpanded(task) ? 'true' : 'false'"
                 :aria-label="logLabel(task)"
                 @click="toggleLogs(task)"
@@ -442,10 +443,11 @@ function isTaskLogsLoading(taskId) {
 }
 
 function logLabel(task) {
-  if (!hasTaskLogs(task)) return task.description || 'Activity'
+  const status = statusLabel(task)
+  if (!hasTaskLogs(task)) return `${task.description || 'Activity'}, ${status}`
   return logsExpanded(task)
-    ? `Hide logs for ${task.description}`
-    : `Show logs for ${task.description}`
+    ? `Hide logs for ${task.description}, ${status}`
+    : `Show logs for ${task.description}, ${status}`
 }
 
 function toggleLogs(task) {

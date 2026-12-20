@@ -2,11 +2,15 @@
   <article class="catalog-card">
     <div class="catalog-card__head">
       <div>
-        <a v-if="sourceUrl" :href="sourceUrl" target="_blank" class="model-link">
-          {{ result.display_name }}
-        </a>
-        <span v-else class="model-link">{{ result.display_name }}</span>
-        <div class="catalog-card__id">{{ catalogCardSubtitle(result) }}</div>
+        <h3 class="catalog-card__title">
+          <a v-if="sourceUrl" :href="sourceUrl" target="_blank" class="model-link">
+            {{ result.display_name }}
+          </a>
+          <span v-else class="model-link">{{ result.display_name }}</span>
+        </h3>
+        <div v-if="catalogCardSubtitle(result)" class="catalog-card__id">
+          {{ catalogCardSubtitle(result) }}
+        </div>
         <div v-if="meta.length" class="catalog-card__meta">
           <span v-for="item in meta" :key="item.key" class="meta-item">
             <i :class="item.icon" /> {{ item.label }}
@@ -159,6 +163,7 @@
         </div>
         <Button
           :label="catalogVariantsBrowseLabel(result)"
+          :aria-label="`${catalogVariantsBrowseLabel(result)} for ${result.display_name}`"
           icon="pi pi-list"
           size="small"
           severity="success"
@@ -251,6 +256,11 @@ const downloadedCount = computed(
   color: var(--text-secondary);
   font-size: var(--text-xs);
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}
+
+.catalog-card__title {
+  margin: 0;
+  font: inherit;
 }
 
 .catalog-card__meta {

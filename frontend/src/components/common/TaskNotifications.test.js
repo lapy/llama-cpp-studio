@@ -165,6 +165,26 @@ describe('TaskNotifications', () => {
     expect(wrapper.find('.activity-panel--alert').exists()).toBe(true)
   })
 
+  it('disables the task body without logs and includes the status in its name', async () => {
+    seedTask({
+      task_id: 'done',
+      type: 'build',
+      status: 'completed',
+      progress: 100,
+      description: 'Build finished',
+    })
+    const wrapper = mountTray()
+    await flushPromises()
+
+    await wrapper.get('.activity-toggle').trigger('click')
+    await flushPromises()
+    const body = wrapper.get('.task-toast__body')
+    expect(body.element.disabled).toBe(true)
+    expect(body.attributes('aria-label')).toContain('Build finished')
+    expect(body.attributes('aria-label')).toContain('Done')
+    wrapper.unmount()
+  })
+
   it('reopens the activity panel when another task starts or one fails', async () => {
     const store = useProgressStore()
     const wrapper = mountTray()

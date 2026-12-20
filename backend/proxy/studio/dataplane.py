@@ -59,6 +59,10 @@ from backend.proxy.studio.responses import (
     send_response_start as _send_response_start,
 )
 from backend.proxy.studio.registry import ProcessRegistry, RegistryError
+from backend.proxy.studio.request_query import (
+    recorded_request_path,
+    strip_credential_pairs as _strip_credential_pairs,
+)
 
 ModelResolver = Callable[[str], Optional["ResolvedModel"]]
 CatalogProvider = Callable[[], list[dict]]
@@ -243,7 +247,7 @@ class StudioDataPlane:
             "started_at": time.time(),
             "state": "received",
             "method": scope.get("method"),
-            "path": path[:4096],
+            "path": recorded_request_path(path, scope.get("query_string", b"")),
             "input_bytes": 0,
             "output_bytes": 0,
             "input_tokens": None,
@@ -2029,15 +2033,6 @@ def _query_key(scope: dict[str, Any]) -> str:
         if key.lower() in ("key", "api_key") and values:
             return values[0].strip()
     return ""
-
-
-def _strip_credential_pairs(query: str) -> str:
-    """Drop key/api_key pairs from a raw query string, keeping the rest intact."""
-    return "&".join(
-        pair
-        for pair in query.split("&")
-        if pair and pair.partition("=")[0].lower() not in ("key", "api_key")
-    )
 
 
 def _ui_cookie_value(request_headers: dict[str, str]) -> str:

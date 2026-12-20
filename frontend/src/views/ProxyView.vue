@@ -21,21 +21,31 @@
     <UnsavedChangesDialog
       :visible="leavePromptVisible"
       :saving="saving"
+      :error="saveError"
       @stay="finishLeave(false)"
       @discard="finishLeave(true)"
       @save="saveBeforeLeaving"
     />
-    <FreshnessStatus :updated="lastUpdated" :failed="Boolean(error)" :offline="offline" />
+    <FreshnessStatus :updated="lastUpdated" :failed="Boolean(loadError)" :offline="offline" />
     <StateBanner v-if="error" severity="error" role="status">
       {{ error }}
       <template #actions>
         <Button
+          v-if="loadError"
           label="Retry"
           size="small"
           severity="secondary"
           outlined
           :loading="loading"
           @click="refresh()"
+        />
+        <Button
+          v-if="saveError"
+          label="Dismiss"
+          size="small"
+          severity="secondary"
+          outlined
+          @click="saveError = ''"
         />
       </template>
     </StateBanner>
@@ -76,6 +86,7 @@
       />
       <div
         :id="`proxy-panel-${activeTab}`"
+        ref="panels"
         class="proxy-panels"
         role="tabpanel"
         :aria-labelledby="`proxy-tab-${activeTab}`"
@@ -367,6 +378,7 @@
           :keys="keys"
           :states="requestStates"
           :selected-request="selectedRequest"
+          :inference-origin="network.public_url || ''"
           :semantics="metricSemantics"
           @update:filter="(key, value) => (requestFilters[key] = value)"
           @apply="loadRequests(true)"
@@ -406,15 +418,13 @@ import ProxyCaptureToggle from '@/components/proxy/ProxyCaptureToggle.vue'
 import ProxyOverviewPanel from '@/components/proxy/ProxyOverviewPanel.vue'
 import ProxyRequestsPanel from '@/components/proxy/ProxyRequestsPanel.vue'
 import { MAX_ENGINE_LOG_LINES } from '@/utils/proxyLogLevels'
-import { vramEstimatePairs } from '@/utils/vramAdmission'
-
-const tabs = [
-  { id: 'overview', label: 'Overview', icon: 'pi-chart-bar' },
-  { id: 'requests', label: 'Requests', icon: 'pi-list' },
-  { id: 'events', label: 'Events', icon: 'pi-bolt' },
-  { id: 'keys', label: 'Access keys', icon: 'pi-key' },
-  { id: 'settings', label: 'Settings & routing', icon: 'pi-sliders-h' },
-]
+import { vramEstimatePairs, normalizeSafetyMargin } from '@/utils/vramAdmission'
+import { validateProxyDraftRows } from '@/utils/proxySettingsValidation'
+import {
+  PROXY_TABS as tabs,
+  PROXY_REQUEST_STATES as requestStates,
+  PROXY_PERFORMANCE_FIELDS as performanceFields,
+} from '@/utils/proxyViewOptions'
 
 const activeTab = ref('overview')
 const requests = ref([])
@@ -436,74 +446,16 @@ const requestFilters = reactive({
   status: '',
   outcome: '',
 })
-const requestStates = [
-  'received',
-  'queued',
-  'loading',
-  'forwarding',
-  'counting',
-  'streaming',
-  'completed',
-  'rejected',
-  'failed',
-  'cancelled',
-]
-const performanceFields = [
-  {
-    name: 'max_queue_size',
-    label: 'Maximum queued requests',
-    hint: 'Excess requests receive HTTP 429.',
-  },
-  {
-    name: 'stream_idle_timeout_seconds',
-    label: 'Stream inactivity timeout (seconds)',
-    step: 0.1,
-    min: 0.1,
-    placeholder: 'Unlimited',
-    hint: 'Maximum wait between upstream chunks.',
-  },
-  {
-    name: 'pool_timeout_seconds',
-    label: 'Connection pool wait (seconds)',
-    step: 0.1,
-    min: 0.1,
-    hint: 'Bounds the wait for an upstream connection.',
-  },
-  {
-    name: 'max_connections',
-    label: 'Maximum upstream connections',
-    hint: 'Shared across running engines.',
-  },
-  {
-    name: 'max_keepalive_connections',
-    label: 'Idle keepalive connections',
-    hint: 'Must not exceed total connections.',
-  },
-  {
-    name: 'history_retention_days',
-    label: 'Request history retention (days)',
-    hint: 'Metadata only; older entries are removed automatically.',
-  },
-  {
-    name: 'history_max_rows',
-    label: 'Maximum retained request records',
-    min: 100,
-    hint: 'A second bound on history disk usage.',
-  },
-  {
-    name: 'default_output_tokens',
-    label: 'Reserved output tokens when unspecified',
-    hint: 'Applied to text requests made with token-budgeted keys.',
-  },
-]
-
 const toast = useToast()
 const confirm = useConfirm()
 const loading = ref(false)
 const saving = ref(false)
 const lifecycleBusy = ref(false)
 const loaded = ref(false)
-const error = ref('')
+const loadError = ref('')
+const saveError = ref('')
+const error = computed(() => saveError.value || loadError.value)
+const panels = ref(null)
 const restartRequired = ref(false)
 const keys = ref([])
 const running = ref([])
@@ -620,6 +572,7 @@ function changeRequestPage(delta) {
 watch(
   () => activeTab.value,
   (tab) => {
+    panels.value?.scrollTo?.({ top: 0, left: 0 })
     if (tab === 'requests' && loaded.value) loadRequests()
   },
 )
@@ -678,14 +631,19 @@ function vramPairs() {
   return vramEstimatePairs(vramRows.value)
 }
 function snapshot() {
-  return JSON.stringify({ settings: { ...draft }, aliases: aliasPairs(), vram: vramPairs() })
+  return JSON.stringify({
+    settings: { ...draft },
+    aliases: aliasPairs(),
+    vram: vramPairs(),
+    aliasRows: aliasRows.value,
+    vramRows: vramRows.value,
+  })
 }
 const dirty = computed(() => loaded.value && snapshot() !== baseline.value)
 
 const { leavePromptVisible, finishLeave, confirmDiscard } = useDraftGuard(() => dirty.value)
 async function saveBeforeLeaving() {
-  await saveSettings()
-  if (!dirty.value && !error.value) finishLeave(true)
+  if (await saveSettings()) finishLeave(true)
 }
 const lastUpdated = ref(0)
 const offline = ref(navigator.onLine === false)
@@ -763,7 +721,7 @@ async function performRefresh({ quiet = false, discardDraft = false } = {}, sign
     activeBackend.value = data.active_backend || ''
     if (data.restart_required !== undefined) restartRequired.value = Boolean(data.restart_required)
     keys.value = keyResponse.data?.keys || []
-    error.value = ''
+    loadError.value = ''
     lastUpdated.value = Date.now()
     failures = 0
     loaded.value = true
@@ -776,32 +734,34 @@ async function performRefresh({ quiet = false, discardDraft = false } = {}, sign
   } catch (err) {
     if (signal.aborted || disposed) return
     failures++
-    error.value = err?.response?.data?.detail || err.message || 'Could not load proxy status.'
+    loadError.value = err?.response?.data?.detail || err.message || 'Could not load proxy status.'
   } finally {
     loading.value = false
   }
 }
 
 async function resetDraft() {
-  if (await confirmDiscard()) await refresh({ quiet: true, discardDraft: true })
+  if (await confirmDiscard()) {
+    saveError.value = ''
+    await refresh({ quiet: true, discardDraft: true })
+  }
 }
 
 async function saveSettings() {
-  const rows = aliasRows.value.filter((row) => row.alias.trim())
-  if (new Set(rows.map((row) => row.alias.trim().toLowerCase())).size !== rows.length) {
-    error.value = 'Alias names must be unique.'
-    return
+  const rowError = validateProxyDraftRows(aliasRows.value, vramRows.value)
+  if (rowError) {
+    saveError.value = rowError
+    return false
   }
   saving.value = true
+  saveError.value = ''
   try {
     const { data } = await axios.put(
       '/api/proxy/settings',
       Object.fromEntries(
         Object.entries({
           ...draft,
-          vram_safety_margin_mib: Number.isFinite(Number(draft.vram_safety_margin_mib))
-            ? Number(draft.vram_safety_margin_mib)
-            : 1024,
+          vram_safety_margin_mib: normalizeSafetyMargin(draft.vram_safety_margin_mib),
           routing_aliases: aliasPairs(),
           vram_estimates: vramPairs(),
         }).map(([key, value]) => [key, value === '' ? null : value]),
@@ -816,9 +776,11 @@ async function saveSettings() {
         : undefined,
       life: 3500,
     })
-    await refresh({ quiet: true, discardDraft: true })
+    await refresh({ quiet: true, discardDraft: true }).catch(() => {})
+    return true
   } catch (err) {
-    error.value = err?.response?.data?.detail || err.message
+    saveError.value = err?.response?.data?.detail || err.message
+    return false
   } finally {
     saving.value = false
   }

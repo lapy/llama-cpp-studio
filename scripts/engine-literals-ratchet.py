@@ -77,7 +77,7 @@ AREA_CAPS: Dict[str, int] = {
     # the audio engine id from engines/registry.js instead of restating it.
     # 2026-12-06: 58 -> 53. Native build UI extraction and the generic routes
     # removed the remaining per-engine literal call sites.
-    "frontend/src/composables/": 53,
+    "frontend/src/composables/": 46,
     # R95 raised this 42 -> 44: the frontend descriptors now declare the
     # build-options catalog endpoint (one per catalog-bearing engine) instead of
     # the views branching on engine ids — reviewed diff.

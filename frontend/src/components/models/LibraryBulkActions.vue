@@ -54,7 +54,7 @@ const props = defineProps({
   /** Model ids with a single-model start/stop already in flight. */
   busyIds: { type: Array, default: () => [] },
 })
-const emit = defineEmits(['complete', 'clear'])
+const emit = defineEmits(['complete', 'clear', 'transition'])
 
 const modelStore = useModelStore()
 const toast = useToast()
@@ -100,9 +100,9 @@ function modelLabel(model) {
 }
 
 function describeResult(result) {
-  const verb = result.action === 'start' ? 'Started' : 'Stopped'
+  const requested = result.action === 'start' ? 'Start requested for' : 'Stop requested for'
   const parts = [
-    `${verb} ${result.done} of ${result.total} selected model${result.total === 1 ? '' : 's'}`,
+    `${requested} ${result.done} of ${result.total} selected model${result.total === 1 ? '' : 's'}`,
   ]
   if (result.failed) parts.push(`${result.failed} failed`)
   if (result.skipped) parts.push(`${result.skipped} skipped`)
@@ -132,7 +132,9 @@ async function run(action) {
       progress.value.skipped += 1
       continue
     }
+    const targetId = String(current.id)
     try {
+      emit('transition', { id: targetId, action, active: true })
       if (action === 'start') await modelStore.startModel(current.id)
       else await modelStore.stopModel(current.id)
       progress.value.done += 1
@@ -144,6 +146,8 @@ async function run(action) {
         detail: formatAxiosDetail(error),
         life: 5000,
       })
+    } finally {
+      emit('transition', { id: targetId, action, active: false })
     }
   }
 
@@ -159,7 +163,7 @@ async function run(action) {
   activeAction.value = ''
   toast.add({
     severity: result.failed || result.skipped ? 'warn' : 'success',
-    summary: action === 'start' ? 'Bulk start finished' : 'Bulk stop finished',
+    summary: action === 'start' ? 'Bulk start requested' : 'Bulk stop requested',
     detail: describeResult(result),
     life: 5000,
   })

@@ -107,10 +107,14 @@ export function catalogProviderLabel(result) {
 }
 
 export function catalogCardSubtitle(result) {
+  let subtitle
   if (result?.provider === 'huggingface') {
-    return result.source?.id || String(result.provider_item_id || '').split(':')[0] || ''
+    subtitle = result.source?.id || String(result.provider_item_id || '').split(':')[0] || ''
+  } else {
+    subtitle = result?.provider_item_id || result?.id || ''
   }
-  return result?.provider_item_id || result?.id || ''
+  const display = String(result?.display_name || '').trim()
+  return display && subtitle.trim().toLowerCase() === display.toLowerCase() ? '' : subtitle
 }
 
 // Use decimal (1000) so MB/GB match Hugging Face's display

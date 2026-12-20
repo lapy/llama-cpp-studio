@@ -16,6 +16,7 @@
           severity="secondary"
           size="small"
           aria-label="Reload CUDA status"
+          :loading="cudaReloading"
           v-tooltip.top="'Reload CUDA status'"
           @click="reloadStatus"
         />
@@ -52,6 +53,7 @@
           <Button
             v-else
             label="Activate"
+            :aria-label="`Activate CUDA ${installed.version}`"
             icon="pi pi-play"
             size="small"
             severity="success"
@@ -189,13 +191,27 @@ const cudaHint = computed(() => {
 })
 
 const cudaInstalling = ref(false)
+const cudaReloading = ref(false)
 const cudaActivating = ref(null)
 const cudaCleaning = ref(false)
 const cudaInstallDialogVisible = ref(false)
 watchDialogFocus(cudaInstallDialogVisible)
 
-function reloadStatus() {
-  void enginesStore.fetchCudaStatus()
+async function reloadStatus() {
+  if (cudaReloading.value) return
+  cudaReloading.value = true
+  try {
+    await enginesStore.fetchCudaStatus()
+  } catch (error) {
+    toast.add({
+      severity: 'error',
+      summary: 'Could not reload CUDA status',
+      detail: cudaErrorDetail(error),
+      life: 4000,
+    })
+  } finally {
+    cudaReloading.value = false
+  }
 }
 
 // Guidance only: an incompatible version can still be installed or activated.

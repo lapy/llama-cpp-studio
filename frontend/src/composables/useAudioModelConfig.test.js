@@ -21,6 +21,7 @@ import {
 } from './useAudioModelConfig.js'
 import { audioContract, resetAudioContract } from './useAudioContract.js'
 import { audioContractFixture } from '@/test-fixtures/audioContract'
+import { DEFAULT_AUDIO_ENGINE_ID } from '@/engines/registry'
 
 describe('useAudioModelConfig pure helpers', () => {
   it('defaultValueForAudioParam handles repeatable, flag, and scalar defaults', () => {
@@ -137,7 +138,9 @@ function makeComposable(overrides = {}) {
     ...overrides.registry,
   })
   const enginesStore = {
-    engineDescriptors: [{ id: 'audio_cpp', available_runtime_backends: ['cpu', 'cuda'] }],
+    engineDescriptors: [
+      { id: DEFAULT_AUDIO_ENGINE_ID, available_runtime_backends: ['cpu', 'cuda'] },
+    ],
   }
   const stableModelId = ref('audio-demo')
   return useAudioModelConfig(config, paramRegistry, enginesStore, stableModelId)
@@ -356,7 +359,7 @@ describe('useAudioModelConfig composable', () => {
     const api = useAudioModelConfig(
       config,
       paramRegistry,
-      { engineDescriptors: [{ id: 'audio_cpp', available_runtime_backends: ['cpu'] }] },
+      { engineDescriptors: [{ id: DEFAULT_AUDIO_ENGINE_ID, available_runtime_backends: ['cpu'] }] },
       ref('audio-qwen3'),
     )
     const keys = api.audioEditableParams.value.map((param) => param.key)
@@ -411,7 +414,7 @@ describe('useAudioModelConfig composable', () => {
     const api = useAudioModelConfig(
       config,
       paramRegistry,
-      { engineDescriptors: [{ id: 'audio_cpp', available_runtime_backends: ['cpu'] }] },
+      { engineDescriptors: [{ id: DEFAULT_AUDIO_ENGINE_ID, available_runtime_backends: ['cpu'] }] },
       ref('audio-demo'),
     )
 
@@ -461,7 +464,7 @@ describe('useAudioModelConfig composable', () => {
     const api = useAudioModelConfig(
       config,
       paramRegistry,
-      { engineDescriptors: [{ id: 'audio_cpp', available_runtime_backends: ['cpu'] }] },
+      { engineDescriptors: [{ id: DEFAULT_AUDIO_ENGINE_ID, available_runtime_backends: ['cpu'] }] },
       ref('audio-demo'),
     )
 
@@ -496,7 +499,7 @@ describe('useAudioModelConfig composable', () => {
     const api = useAudioModelConfig(
       config,
       paramRegistry,
-      { engineDescriptors: [{ id: 'audio_cpp', available_runtime_backends: ['cpu'] }] },
+      { engineDescriptors: [{ id: DEFAULT_AUDIO_ENGINE_ID, available_runtime_backends: ['cpu'] }] },
       ref('audio-demo'),
     )
 
@@ -547,13 +550,50 @@ describe('useAudioModelConfig composable', () => {
         api_endpoint: '/v1/audio/speech',
         inspection: { tasks: [{ task: 'tts', modes: ['offline'] }] },
       }),
-      { engineDescriptors: [{ id: 'audio_cpp', available_runtime_backends: ['cpu'] }] },
+      { engineDescriptors: [{ id: DEFAULT_AUDIO_ENGINE_ID, available_runtime_backends: ['cpu'] }] },
       ref('audio-demo'),
     )
 
     const originalId = api.voicePresetRows.value[0].id
     api.renameVoicePreset('preset-1', 'assistant')
     expect(api.voicePresetRows.value[0]).toMatchObject({ id: originalId, name: 'assistant' })
+  })
+
+  it('keeps invalid preset-name drafts pending and reports why they were not renamed', () => {
+    const config = ref({
+      family: 'omnivoice',
+      task: 'tts',
+      mode: 'offline',
+      backend: 'cuda',
+      speech_defaults: {},
+      voice_presets: { 'preset-1': {}, 'preset-2': {} },
+      default_voice_preset: 'preset-1',
+    })
+    const api = useAudioModelConfig(
+      config,
+      ref({
+        task_profile: { label: 'OmniVoice', workflows: [], summary: 'x' },
+        request_field_groups: [],
+        request_defaults_key: 'speech_defaults',
+        api_endpoint: '/v1/audio/speech',
+        inspection: { tasks: [{ task: 'tts', modes: ['offline'] }] },
+      }),
+      { engineDescriptors: [{ id: DEFAULT_AUDIO_ENGINE_ID, available_runtime_backends: ['cpu'] }] },
+      ref('audio-demo'),
+    )
+
+    api.setVoicePresetNameDraft('preset-2', 'preset-1')
+    expect(api.hasPendingVoicePresetRename.value).toBe(true)
+    api.commitVoicePresetRename('preset-2')
+    expect(api.voicePresetRenameError('preset-2')).toContain('already exists')
+    expect(api.voicePresetNameDraft('preset-2')).toBe('preset-1')
+    expect(config.value.voice_presets['preset-2']).toEqual({})
+
+    api.setVoicePresetNameDraft('preset-2', 'assistant')
+    api.commitVoicePresetRename('preset-2')
+    expect(api.voicePresetRenameError('preset-2')).toBe('')
+    expect(api.hasPendingVoicePresetRename.value).toBe(false)
+    expect(config.value.voice_presets.assistant).toEqual({})
   })
 
   it('setRequestDefaultValue syncs prompt and nested option coercion', () => {
@@ -574,7 +614,7 @@ describe('useAudioModelConfig composable', () => {
         api_endpoint: '/v1/audio/speech',
         inspection: { tasks: [{ task: 'tts', modes: ['offline'] }] },
       }),
-      { engineDescriptors: [{ id: 'audio_cpp', available_runtime_backends: ['cpu'] }] },
+      { engineDescriptors: [{ id: DEFAULT_AUDIO_ENGINE_ID, available_runtime_backends: ['cpu'] }] },
       ref('audio-demo'),
     )
 

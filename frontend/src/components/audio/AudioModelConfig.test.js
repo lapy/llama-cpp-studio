@@ -270,6 +270,22 @@ describe('AudioModelConfig reference audio', () => {
     expect(wrapper.text()).toContain('voice_presets.assistant.voice_ref')
   })
 
+  it('shows a persistent error and retries instead of an empty reference audio state', async () => {
+    listReferenceAudio
+      .mockRejectedValueOnce(new Error('reference store offline'))
+      .mockResolvedValueOnce([libraryItem])
+    const wrapper = mountComponent()
+    await flushPromises()
+
+    expect(wrapper.text()).toContain('Could not load reference audio: reference store offline')
+    expect(wrapper.text()).not.toContain('No reference audio uploaded yet.')
+    const retry = wrapper.findAll('button').find((button) => button.text() === 'Retry')
+    expect(retry).toBeTruthy()
+    await retry.trigger('click')
+    await flushPromises()
+    expect(wrapper.text()).toContain('refs/voice.wav')
+  })
+
   it('orders voice presets before reference audio and puts the default preset first', async () => {
     const wrapper = mountComponent()
     await flushPromises()
@@ -594,7 +610,7 @@ describe('AudioModelConfig reference audio', () => {
     )
   })
 
-  it('deletes a reference clip from the library', async () => {
+  it('requires explicit confirmation before deleting a reference clip', async () => {
     const wrapper = mountComponent()
     await flushPromises()
     await openAssetsTab(wrapper)
@@ -602,18 +618,24 @@ describe('AudioModelConfig reference audio', () => {
 
     const deleteButton = wrapper
       .findAll('button')
-      .find((button) => button.attributes('aria-label') === 'Delete reference audio')
+      .find((button) => button.attributes('aria-label') === 'Delete voice.wav')
     expect(deleteButton).toBeTruthy()
     await deleteButton.trigger('click')
     await flushPromises()
+    expect(deleteReferenceAudio).not.toHaveBeenCalled()
+    expect(wrapper.text()).toContain('Delete voice.wav? This cannot be undone.')
 
+    const confirm = wrapper.findAll('button').find((button) => button.text() === 'Confirm delete')
+    expect(confirm).toBeTruthy()
+    await confirm.trigger('click')
+    await flushPromises()
     expect(deleteReferenceAudio).toHaveBeenCalledWith('audio/demo', 'voice.wav')
     expect(toastAdd).toHaveBeenCalledWith(
       expect.objectContaining({ severity: 'success', summary: 'Reference audio deleted' }),
     )
   })
 
-  it('sets voice_ref on the first preset when Use in preset is clicked', async () => {
+  it('requires choosing a target preset before applying reference audio', async () => {
     const config = makeProps().config
     const wrapper = mountComponent({ config })
     await flushPromises()
@@ -622,6 +644,14 @@ describe('AudioModelConfig reference audio', () => {
 
     const useButton = wrapper.find('button[data-label="Use in preset"]')
     await useButton.trigger('click')
+    await flushPromises()
+    expect(config.voice_presets.assistant.voice_ref).toBe('')
+    const target = wrapper.get('#reference-audio-preset-target')
+    expect(target.element.value).toBe('assistant')
+    const apply = wrapper.findAll('button').find((button) => button.text() === 'Apply to preset')
+    expect(apply).toBeTruthy()
+    await apply.trigger('click')
+    await flushPromises()
 
     expect(config.voice_presets.assistant.voice_ref).toBe(
       '/app/data/models/audio-cpp/reference-audio/audio-demo/refs/voice.wav',
@@ -726,7 +756,7 @@ describe('AudioModelConfig reference audio', () => {
     expect(wrapper.text()).toContain('Temperature')
     const remove = wrapper
       .findAll('button')
-      .find((button) => button.attributes('aria-label') === 'Remove parameter (reset to default)')
+      .find((button) => button.attributes('aria-label')?.startsWith('Remove '))
     expect(remove).toBeTruthy()
     await remove.trigger('click')
     await flushPromises()

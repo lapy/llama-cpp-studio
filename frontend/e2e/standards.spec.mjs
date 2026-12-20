@@ -146,7 +146,7 @@ for (const theme of ['dark', 'light']) {
       await audit(page, testInfo, `${theme}-proxy-${tab}`)
     }
     await page.getByRole('tab', { name: 'Access keys', exact: true }).click()
-    await page.getByRole('button', { name: 'Revoke', exact: true }).click()
+    await page.getByRole('button', { name: 'Revoke Production', exact: true }).click()
     await expect(page.getByRole('alertdialog', { name: /Revoke/ })).toBeVisible()
     await audit(page, testInfo, `${theme}-revoke-confirmation`)
     await page.keyboard.press('Escape')

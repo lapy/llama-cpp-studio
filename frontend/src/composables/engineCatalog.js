@@ -13,8 +13,12 @@ import { ENGINE_DESCRIPTORS, serverBackedEngines } from '@/engines/registry'
 import { engineCardOrder, engineMatchesFilters } from './engineReadiness'
 
 /** True when the server descriptor reports an installed/active engine. */
-export function isGenericEngineInstalled(descriptor) {
-  return Number(descriptor?.installed_versions) > 0 || Boolean(descriptor?.active_version)
+export function isGenericEngineInstalled(descriptor, versions = []) {
+  return (
+    versions.length > 0 ||
+    Number(descriptor?.installed_versions) > 0 ||
+    Boolean(descriptor?.active_version)
+  )
 }
 
 /** Local presentation entries that still render through their pinned card. */
@@ -45,6 +49,7 @@ export function useEngineCatalog({
   hardwareFilter,
   cards,
   visibleCards,
+  versionsByEngine = {},
 }) {
   const descriptors = computed(() =>
     serverBackedEngines(engineDescriptors.value).filter((descriptor) => {
@@ -64,7 +69,9 @@ export function useEngineCatalog({
   const installed = computed(
     () =>
       cards.value.filter((card) => card.count > 0).length +
-      descriptors.value.filter(isGenericEngineInstalled).length,
+      descriptors.value.filter((descriptor) =>
+        isGenericEngineInstalled(descriptor, versionsByEngine?.[descriptor.id] || []),
+      ).length,
   )
   const label = computed(() => `${installed.value} of ${total.value} engines installed`)
   const summary = computed(() => {

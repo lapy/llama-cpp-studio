@@ -202,12 +202,16 @@ export const useModelStore = defineStore('models', () => {
       searchStale.value = false
       return data
     } catch (e) {
-      if (seq === searchCatalogSeq) {
+      const current = seq === searchCatalogSeq
+      if (current) {
         console.error('Failed to search normalized model catalog:', e)
         searchError.value = e?.response?.data?.detail || e?.message || 'Search failed'
         searchStale.value = catalogResults.value.length > 0 || searchResults.value.length > 0
+        throw e
       }
-      throw e
+      // A newer search already owns the UI; a late rejection from this
+      // superseded request must not overwrite or label its result.
+      return null
     } finally {
       if (seq === searchCatalogSeq) {
         searchLoading.value = false
@@ -317,13 +321,15 @@ export const useModelStore = defineStore('models', () => {
       `/api/models/${apiModelSegment(modelId)}/start`,
       confirmation || {},
     )
-    await fetchModels()
+    // The mutation succeeded. A failed follow-up read must not be reported as
+    // a failed start; the store keeps the read error and callers observe state.
+    await fetchModels().catch(() => {})
     return data
   }
 
   async function stopModel(modelId, confirmation = null) {
     await axios.post(`/api/models/${apiModelSegment(modelId)}/stop`, confirmation || {})
-    await fetchModels()
+    await fetchModels().catch(() => {})
   }
 
   // ── Config ────────────────────────────────────────────────

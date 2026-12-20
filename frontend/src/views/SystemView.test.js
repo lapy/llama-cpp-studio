@@ -167,6 +167,20 @@ describe('SystemView', () => {
     expect(section.text()).toContain('Settings writes')
   })
 
+  it('shows a persistent error when manual status refresh fails', async () => {
+    systemStore.fetchSystemStatus.mockRejectedValueOnce(new Error('offline'))
+    const { wrapper } = await mountSystem()
+
+    const refresh = wrapper
+      .get('#service-health .page-section__actions')
+      .findAll('button')
+      .find((button) => button.text() === 'Refresh status')
+    await refresh.trigger('click')
+    await flushPromises()
+
+    expect(wrapper.text()).toContain('Service health could not be refreshed')
+  })
+
   it('renders live-update state, last event age, attempt count, and a retry action', async () => {
     progressStore.isConnected = false
     progressStore.connectionState = 'connecting'

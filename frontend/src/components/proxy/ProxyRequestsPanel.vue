@@ -78,6 +78,7 @@
               <td>
                 <Button
                   label="Details"
+                  :aria-label="`Request details for ${request.id || request.model || 'request'}`"
                   size="small"
                   text
                   @click="$emit('select-request', request)"
@@ -138,6 +139,7 @@
     <RequestInspectorPanel
       :visible="Boolean(selectedRequest)"
       :request="selectedRequest"
+      :inference-origin="inferenceOrigin"
       @update:visible="(value) => (value ? null : $emit('select-request', null))"
     />
   </PageSection>
@@ -173,6 +175,7 @@ const props = defineProps({
   keys: { type: Array, default: () => [] },
   states: { type: Array, default: () => [] },
   selectedRequest: { type: Object, default: null },
+  inferenceOrigin: { type: String, default: '' },
   semantics: { type: Object, default: () => ({}) },
 })
 

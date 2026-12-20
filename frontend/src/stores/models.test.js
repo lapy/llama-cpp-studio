@@ -167,6 +167,38 @@ describe('models store', () => {
     expect(store.searchLoading).toBe(false)
   })
 
+  it('searchCatalog ignores a stale rejection after a newer search succeeds', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    let rejectSlow
+    const slow = new Promise((_resolve, reject) => {
+      rejectSlow = reject
+    })
+    vi.mocked(axios.post)
+      .mockImplementationOnce(() => slow)
+      .mockResolvedValueOnce({ data: { items: [{ id: 'fresh' }], total: 1, page: 1 } })
+
+    const store = useModelStore()
+    const first = store.searchCatalog('old')
+    const second = store.searchCatalog('new')
+    await second
+    rejectSlow(new Error('old request failed'))
+    await expect(first).resolves.toBeNull()
+
+    expect(store.searchError).toBeNull()
+    expect(store.searchResults).toEqual([{ id: 'fresh' }])
+  })
+
+  it('does not report a failed follow-up read as a failed start or stop', async () => {
+    const store = useModelStore()
+    vi.mocked(axios.post).mockResolvedValue({ data: { accepted: true } })
+    vi.mocked(axios.get).mockRejectedValue(new Error('catalog unavailable'))
+
+    await expect(store.startModel('m1')).resolves.toEqual({ accepted: true })
+    expect(store.modelsError).toBe('catalog unavailable')
+    await expect(store.stopModel('m1')).resolves.toBeUndefined()
+    expect(axios.post).toHaveBeenCalledTimes(2)
+  })
+
   it('fetches safetensors models and quantization sizes from live routes', async () => {
     vi.mocked(axios.get).mockImplementation((url) => {
       if (url === '/api/models/safetensors') {

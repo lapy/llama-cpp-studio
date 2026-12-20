@@ -36,7 +36,11 @@ for (const width of [1440, 390]) {
     await expect(page.getByRole('tab', { name: 'Requests', exact: true })).toBeVisible()
     await page.getByRole('tab', { name: 'Requests', exact: true }).click()
     await expect(page.locator('tbody tr')).toHaveCount(100)
-    await page.getByRole('button', { name: 'Details', exact: true }).first().click()
+    await page
+      .locator('.request-table tbody tr')
+      .first()
+      .getByRole('button', { name: /^Request details for / })
+      .click()
     await expect(page.getByRole('dialog')).toContainText('/v1/chat/completions')
     await expect(
       page.getByRole('dialog').getByText('Time to first byte', { exact: true }),
@@ -112,7 +116,7 @@ for (const width of [1440, 390]) {
     await page.getByRole('tab', { name: 'Access keys', exact: true }).click()
     await expect(page.locator('.key-usage')).toContainText('750 remaining')
     await expect(page.locator('.key-usage')).toContainText('1 requests charged by estimate')
-    await page.getByRole('button', { name: 'Edit policy', exact: true }).click()
+    await page.getByRole('button', { name: 'Edit policy for Production', exact: true }).click()
     const dialog = page.getByRole('dialog')
     await dialog.getByLabel('Token accounting', { exact: true }).selectOption('exact')
     await dialog.getByLabel('Daily token budget (UTC)', { exact: true }).fill('2000')

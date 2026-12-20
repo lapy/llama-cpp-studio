@@ -63,6 +63,9 @@
             </dd>
           </div>
         </dl>
+        <StateBanner v-if="statusRefreshError" severity="warning" role="status">
+          {{ statusRefreshError }}
+        </StateBanner>
         <StateBanner v-if="needsAttention" severity="error">
           {{
             persistenceFailureLabel ||
@@ -111,6 +114,7 @@ const systemStore = useEnginesStore()
 const route = useRoute()
 const clock = ref(Date.now())
 const refreshing = ref(false)
+const statusRefreshError = ref('')
 const clearing = ref(false)
 const clearNotice = ref('')
 const activeSection = computed(() =>
@@ -180,11 +184,12 @@ async function clearFinishedActivity() {
 async function refreshStatus() {
   if (refreshing.value) return
   refreshing.value = true
+  statusRefreshError.value = ''
   try {
     await systemStore.fetchSystemStatus()
   } catch {
-    // The banner already reports the persistence failure; a read failure keeps
-    // the last known state on screen.
+    statusRefreshError.value =
+      'Service health could not be refreshed. Showing the last known status; try again.'
   } finally {
     refreshing.value = false
   }

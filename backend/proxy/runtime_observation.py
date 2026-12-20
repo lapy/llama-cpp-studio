@@ -13,6 +13,7 @@ from typing import Any, Dict, Optional
 _lock = threading.Lock()
 _snapshot: Dict[str, Any] = {
     "states": {},
+    "failure_reasons": {},
     "observed_at": None,
     "quality": "unreachable",
 }
@@ -22,11 +23,17 @@ def _now() -> str:
     return datetime.now(timezone.utc).isoformat()
 
 
-def _view(states: Dict[str, str], observed_at: Optional[str], quality: str) -> Dict[str, Any]:
+def _view(
+    states: Dict[str, str],
+    observed_at: Optional[str],
+    quality: str,
+    failure_reasons: Optional[Dict[str, str]] = None,
+) -> Dict[str, Any]:
     return {
         "quality": quality,
         "observed_at": observed_at,
         "states": states,
+        "failure_reasons": dict(failure_reasons or {}),
     }
 
 
@@ -34,6 +41,7 @@ def remember_running_models(payload: Any) -> Dict[str, Any]:
     """Record a successful /running payload and return a verified observation."""
     items = payload if isinstance(payload, list) else (payload or {}).get("running") or []
     states: Dict[str, str] = {}
+    failure_reasons: Dict[str, str] = {}
     for item in items:
         if not isinstance(item, dict):
             continue
@@ -41,12 +49,16 @@ def remember_running_models(payload: Any) -> Dict[str, Any]:
         if not name:
             continue
         states[str(name)] = str(item.get("state") or "").lower()
+        reason = item.get("failure_reason") or item.get("last_error")
+        if reason:
+            failure_reasons[str(name)] = str(reason)[:2048]
     observed_at = _now()
     with _lock:
         _snapshot["states"] = states
+        _snapshot["failure_reasons"] = failure_reasons
         _snapshot["observed_at"] = observed_at
         _snapshot["quality"] = "verified"
-    return _view(dict(states), observed_at, "verified")
+    return _view(dict(states), observed_at, "verified", failure_reasons)
 
 
 def stale_or_unreachable() -> Dict[str, Any]:
@@ -57,13 +69,19 @@ def stale_or_unreachable() -> Dict[str, Any]:
             _snapshot["quality"] = "unreachable"
             return _view({}, None, "unreachable")
         _snapshot["quality"] = "stale"
-        return _view(dict(_snapshot["states"]), observed_at, "stale")
+        return _view(
+            dict(_snapshot["states"]),
+            observed_at,
+            "stale",
+            _snapshot.get("failure_reasons"),
+        )
 
 
 def clear_runtime_observation() -> None:
     """Drop the in-process snapshot. Tests use this so lookups do not leak."""
     with _lock:
         _snapshot["states"] = {}
+        _snapshot["failure_reasons"] = {}
         _snapshot["observed_at"] = None
         _snapshot["quality"] = "unreachable"
 
@@ -74,6 +92,7 @@ def forget_runtime_model(name: str) -> None:
         return
     with _lock:
         _snapshot["states"].pop(str(name), None)
+        _snapshot.get("failure_reasons", {}).pop(str(name), None)
 
 
 def runtime_observation_report(now: Optional[datetime] = None) -> Dict[str, Any]:
@@ -114,14 +133,19 @@ def runtime_fields_for(observation: Dict[str, Any], proxy_name: str) -> Dict[str
             "is_active": False,
             "status": None,
             "run_state": None,
+            "last_error": None,
             "runtime_quality": "unreachable",
             "runtime_observed_at": None,
         }
     raw_state = (observation.get("states") or {}).get(proxy_name) or None
+    failure_reason = (observation.get("failure_reasons") or {}).get(proxy_name) or None
     if raw_state == "loading":
         run_state = "loading"
     elif raw_state in ("running", "ready"):
         run_state = "running"
+    elif raw_state in ("failed", "error"):
+        raw_state = "failed"
+        run_state = None
     else:
         run_state = None
         raw_state = None
@@ -129,6 +153,7 @@ def runtime_fields_for(observation: Dict[str, Any], proxy_name: str) -> Dict[str
         "is_active": run_state is not None,
         "status": raw_state,
         "run_state": run_state,
+        "last_error": failure_reason if raw_state == "failed" else None,
         "runtime_quality": quality,
         "runtime_observed_at": observed_at,
     }

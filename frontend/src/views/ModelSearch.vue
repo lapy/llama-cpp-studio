@@ -160,7 +160,7 @@
         <div class="results-sort">
           <label class="results-sort__label" for="catalog-search-sort">Sort</label>
           <Select
-            id="catalog-search-sort"
+            input-id="catalog-search-sort"
             v-model="sortBy"
             :options="sortOptions"
             optionLabel="label"
@@ -174,6 +174,8 @@
       <div v-if="searching" class="catalog-results__status" aria-live="polite">
         Updating results…
       </div>
+
+      <SearchResultAnnouncer :label="resultCountLabel" />
 
       <div class="catalog-card-grid page-card-grid">
         <ModelSearchResult
@@ -623,6 +625,7 @@ import Button from 'primevue/button'
 import Tag from 'primevue/tag'
 import Select from 'primevue/select'
 import { watchDialogFocus } from '@/composables/useFocusReturn'
+import { refreshDownloadedLibrary, warmLibraries } from '@/composables/useModelSearchRefresh'
 import LoadingState from '@/components/common/LoadingState.vue'
 import EmptyState from '@/components/common/EmptyState.vue'
 import PageHeader from '@/components/common/PageHeader.vue'
@@ -630,6 +633,7 @@ import PageSection from '@/components/common/PageSection.vue'
 import StateBanner from '@/components/common/StateBanner.vue'
 import ModelSearchControls from '@/components/models/ModelSearchControls.vue'
 import ModelSearchResult from '@/components/models/ModelSearchResult.vue'
+import SearchResultAnnouncer from '@/components/models/SearchResultAnnouncer.vue'
 import CatalogVariantPickerDialog from '@/components/models/CatalogVariantPickerDialog.vue'
 import CatalogInstallOptionsDialog from '@/components/models/CatalogInstallOptionsDialog.vue'
 import AudioBundleImportDialog from '@/components/models/AudioBundleImportDialog.vue'
@@ -1527,10 +1531,10 @@ async function downloadHfCatalogVariant(result, variant) {
   catalogActionKey.value = actionKey
   catalogDownloadingKeys.value.add(downloadKey)
   catalogDownloadingKeys.value = new Set(catalogDownloadingKeys.value)
+  const artifactFormat = result.artifact_format || searchFormat.value
   try {
     const raw = result.metadata?.raw || {}
     const pipelineTag = result.metadata?.pipeline_tag || result.tasks?.[0] || null
-    const artifactFormat = result.artifact_format || searchFormat.value
 
     if (artifactFormat === 'safetensors') {
       const files = normalizeVariantFiles(variant.files || raw.safetensors_files || [])
@@ -1574,10 +1578,6 @@ async function downloadHfCatalogVariant(result, variant) {
       detail: 'Track progress in notifications',
       life: 3000,
     })
-    await modelStore.fetchModels()
-    if (artifactFormat === 'safetensors') {
-      await modelStore.fetchSafetensorsModels()
-    }
   } catch (e) {
     catalogDownloadingKeys.value.delete(downloadKey)
     catalogDownloadingKeys.value = new Set(catalogDownloadingKeys.value)
@@ -1587,9 +1587,11 @@ async function downloadHfCatalogVariant(result, variant) {
       detail: e?.response?.data?.detail || e.message,
       life: 4000,
     })
+    return
   } finally {
     catalogActionKey.value = null
   }
+  await refreshDownloadedLibrary(modelStore, artifactFormat)
 }
 
 async function installCatalogVariant(result, variant) {
@@ -2876,6 +2878,19 @@ function handleTaskEvent(task) {
 }
 
 onMounted(async () => {
+  unsubscribeDownloadTaskCreated = progressStore.subscribe('task_created', handleTaskEvent)
+  unsubscribeDownloadTaskUpdated = progressStore.subscribe('task_updated', handleTaskEvent)
+  unsubscribeDownloadComplete = progressStore.subscribeToDownloadComplete(async (payload) => {
+    const hfId = payload?.huggingface_id
+    if (!hfId) return
+    if (!searchResults.value.some((result) => resultMatchesHfId(result, hfId))) return
+    reconcilePendingDownloadsForHfId(hfId)
+    reconcileCatalogDownloadsForHfId(hfId)
+    if (payload?.model_format === 'gguf-bundle') {
+      markDownloadedFromEvent(payload)
+    }
+    await refreshModelSearchState()
+  })
   try {
     await modelStore.fetchHuggingfaceTokenStatus?.()
   } catch {
@@ -2888,8 +2903,7 @@ onMounted(async () => {
   } catch {
     // Engine descriptors are optional for search.
   }
-  if (!modelStore.models.length) await modelStore.fetchModels()
-  if (!modelStore.safetensorsModels.length) await modelStore.fetchSafetensorsModels()
+  await warmLibraries(modelStore)
 
   applySearchFromRoute()
   const hasRouteSearch = Boolean(
@@ -2906,20 +2920,6 @@ onMounted(async () => {
     await search(Number.isFinite(page) && page >= 1 ? page : 1, { syncRoute: false })
     await syncSearchToRoute()
   }
-
-  unsubscribeDownloadTaskCreated = progressStore.subscribe('task_created', handleTaskEvent)
-  unsubscribeDownloadTaskUpdated = progressStore.subscribe('task_updated', handleTaskEvent)
-  unsubscribeDownloadComplete = progressStore.subscribeToDownloadComplete(async (payload) => {
-    const hfId = payload?.huggingface_id
-    if (!hfId) return
-    if (!searchResults.value.some((result) => resultMatchesHfId(result, hfId))) return
-    reconcilePendingDownloadsForHfId(hfId)
-    reconcileCatalogDownloadsForHfId(hfId)
-    if (payload?.model_format === 'gguf-bundle') {
-      markDownloadedFromEvent(payload)
-    }
-    await refreshModelSearchState()
-  })
 })
 
 watch(

@@ -464,6 +464,35 @@ describe('ModelLibrary running glow', () => {
     wrapper.unmount()
   })
 
+  it('announces a stop only after the runtime reports the model inactive', async () => {
+    modelStore.models = [
+      {
+        huggingface_id: 'org/live',
+        quantizations: [{ id: 'q4', quantization: 'Q4_K_M', is_active: true, status: 'ready' }],
+      },
+    ]
+    modelStore.stopModel.mockImplementation(async () => {
+      modelStore.models[0].quantizations[0] = {
+        ...modelStore.models[0].quantizations[0],
+        is_active: false,
+        status: 'stopped',
+      }
+    })
+    const wrapper = mountLibrary()
+    await flushPromises()
+
+    await wrapper.get('button[aria-label="Stop org/live"]').trigger('click')
+    await vi.waitFor(() => {
+      expect(toastAdd).toHaveBeenCalledWith(
+        expect.objectContaining({ severity: 'success', summary: 'Model stopped' }),
+      )
+    })
+    expect(toastAdd).not.toHaveBeenCalledWith(
+      expect.objectContaining({ summary: 'Stop not confirmed' }),
+    )
+    wrapper.unmount()
+  })
+
   it('leads an unreviewed downloaded card with Set up and routes to its configuration', async () => {
     modelStore.models = [
       {
@@ -716,7 +745,7 @@ describe('ModelLibrary running glow', () => {
     ]
     const wrapper = await mountLibraryWithToolbar()
 
-    const selectAll = wrapper.get('input[aria-label="Select all visible models"]')
+    const selectAll = wrapper.get('input[aria-label^="Select all visible models"]')
     await selectAll.setValue(true)
     await flushPromises()
     expect(wrapper.get('input[aria-label="Select Alpha"]').element.checked).toBe(true)
@@ -725,14 +754,14 @@ describe('ModelLibrary running glow', () => {
 
     await wrapper.get('input[aria-label="Select Beta"]').setValue(false)
     await flushPromises()
-    expect(wrapper.get('input[aria-label="Select all visible models"]').element.indeterminate).toBe(
-      true,
-    )
+    expect(
+      wrapper.get('input[aria-label^="Select all visible models"]').element.indeterminate,
+    ).toBe(true)
     expect(wrapper.get('.library-bulk').text()).toContain('1 selected')
 
     await wrapper.get('#library-status').setValue('stopped')
     await flushPromises()
-    const clearedAll = wrapper.get('input[aria-label="Select all visible models"]')
+    const clearedAll = wrapper.get('input[aria-label^="Select all visible models"]')
     expect(clearedAll.element.checked).toBe(false)
     expect(clearedAll.element.indeterminate).toBe(false)
     expect(wrapper.get('input[aria-label="Select Alpha"]').element.checked).toBe(false)
@@ -754,7 +783,7 @@ describe('ModelLibrary running glow', () => {
       },
     ]
     const wrapper = await mountLibraryWithToolbar()
-    await wrapper.get('input[aria-label="Select all visible models"]').setValue(true)
+    await wrapper.get('input[aria-label^="Select all visible models"]').setValue(true)
     await flushPromises()
 
     modelStore.models = modelStore.models.slice(1)
@@ -789,7 +818,7 @@ describe('ModelLibrary running glow', () => {
       () => expect(wrapper.findAll('.library-list__row')).toHaveLength(2),
       ASYNC_UI_WAIT,
     )
-    await wrapper.get('input[aria-label="Select all visible models"]').setValue(true)
+    await wrapper.get('input[aria-label^="Select all visible models"]').setValue(true)
     await flushPromises()
     expect(wrapper.get('input[aria-label="Select Alpha"]').element.checked).toBe(true)
     expect(wrapper.get('input[aria-label="Select Beta"]').element.checked).toBe(true)
@@ -812,7 +841,7 @@ describe('ModelLibrary running glow', () => {
     ]
     modelStore.startModel.mockResolvedValue(undefined)
     const wrapper = await mountLibraryWithToolbar()
-    await wrapper.get('input[aria-label="Select all visible models"]').setValue(true)
+    await wrapper.get('input[aria-label^="Select all visible models"]').setValue(true)
     await flushPromises()
 
     const startButton = wrapper
@@ -824,7 +853,10 @@ describe('ModelLibrary running glow', () => {
     await flushPromises()
 
     expect(modelStore.startModel.mock.calls.map(([modelId]) => modelId)).toEqual(['a', 'b'])
-    expect(wrapper.get('.library-bulk').text()).toContain('Started 2 of 2 selected models')
+    expect(wrapper.get('.library-bulk').text()).toContain(
+      'Start requested for 2 of 2 selected models',
+    )
+    expect(wrapper.get('.library-bulk').text()).not.toContain('Started 2 of 2')
     expect(wrapper.get('input[aria-label="Select Alpha"]').element.checked).toBe(false)
     expect(wrapper.get('input[aria-label="Select Beta"]').element.checked).toBe(false)
     wrapper.unmount()

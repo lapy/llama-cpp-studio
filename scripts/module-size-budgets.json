@@ -6,16 +6,16 @@
   "backend/engines/llama_cpp/build_service.py": 2136,
   "backend/engines/scan/help_parsers.py": 2463,
   "backend/models/hub.py": 2468,
-  "backend/proxy/studio/dataplane.py": 2098,
+  "backend/proxy/studio/dataplane.py": 2093,
   "backend/proxy/studio/manager.py": 447,
-  "backend/routes/models.py": 2674,
-  "frontend/src/components/audio/AudioModelConfig.vue": 1088,
+  "backend/routes/models.py": 2670,
+  "frontend/src/components/audio/AudioModelConfig.vue": 854,
   "frontend/src/components/system/HardwarePanel.vue": 95,
-  "frontend/src/composables/useAudioModelConfig.js": 1318,
+  "frontend/src/composables/useAudioModelConfig.js": 1300,
   "frontend/src/stores/engines.js": 771,
-  "frontend/src/views/EnginesView.vue": 299,
-  "frontend/src/views/ModelConfig.vue": 3699,
+  "frontend/src/views/EnginesView.vue": 284,
+  "frontend/src/views/ModelConfig.vue": 3696,
   "frontend/src/views/ModelLibrary.vue": 1598,
   "frontend/src/views/ModelSearch.vue": 3226,
-  "frontend/src/views/ProxyView.vue": 1212
+  "frontend/src/views/ProxyView.vue": 1174
 }

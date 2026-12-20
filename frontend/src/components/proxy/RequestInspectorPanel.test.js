@@ -54,9 +54,9 @@ function request(overrides = {}) {
   }
 }
 
-function mountPanel(selected = request(), visible = true) {
+function mountPanel(selected = request(), visible = true, props = {}) {
   return mount(RequestInspectorPanel, {
-    props: { request: selected, visible },
+    props: { request: selected, visible, ...props },
     attachTo: document.body,
     global: { stubs: { Dialog, Tag } },
   })
@@ -170,6 +170,47 @@ describe('RequestInspectorPanel export actions', () => {
       expect.objectContaining({ severity: 'success', summary: 'cURL command copied' }),
     )
     expect(wrapper.find('[role="menu"]').exists()).toBe(false)
+    wrapper.unmount()
+  })
+
+  it('uses the proxy inference origin for cURL and HAR instead of the Studio UI origin', async () => {
+    const wrapper = mountPanel(request(), true, { inferenceOrigin: 'http://127.0.0.1:2000' })
+
+    await openExportMenu(wrapper)
+    await wrapper.get('[data-export-action="curl"]').trigger('click')
+    await flushPromises()
+    expect(buildCurlCommand).toHaveBeenCalledWith(expect.objectContaining({ id: 'r1' }), {
+      origin: 'http://127.0.0.1:2000',
+    })
+    expect(copyText).toHaveBeenCalledWith(
+      "curl --request POST 'http://127.0.0.1:2000/v1/chat/completions'",
+    )
+
+    await openExportMenu(wrapper)
+    await wrapper.get('[data-export-action="har"]').trigger('click')
+    await flushPromises()
+    expect(buildHarExport).toHaveBeenCalledWith(expect.objectContaining({ id: 'r1' }), {
+      origin: 'http://127.0.0.1:2000',
+      appVersion: expect.any(String),
+    })
+    wrapper.unmount()
+  })
+
+  it('ignores a replay response after the inspector switches to another request', async () => {
+    let resolveReplay
+    vi.mocked(axios.post).mockReturnValue(
+      new Promise((resolve) => {
+        resolveReplay = resolve
+      }),
+    )
+    const wrapper = mountPanel(request({ replayable: true }))
+    await wrapper.get('[data-request-replay]').trigger('click')
+    await wrapper.setProps({ request: request({ id: 'r2', replayable: true }) })
+    resolveReplay({ data: { status: 200, body: '{"stale":true}', body_truncated: false } })
+    await flushPromises()
+
+    expect(wrapper.find('[data-replay-result]').exists()).toBe(false)
+    expect(wrapper.text()).not.toContain('{"stale":true}')
     wrapper.unmount()
   })
 

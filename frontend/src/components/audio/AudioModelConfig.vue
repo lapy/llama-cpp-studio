@@ -230,7 +230,7 @@
                       rounded
                       severity="secondary"
                       class="param-remove-btn"
-                      aria-label="Remove parameter (reset to default)"
+                      :aria-label="`Remove ${param.label} from custom parameters`"
                       v-tooltip.top="'Remove from pane (reset to default)'"
                       @click="removeAdvancedParam(param)"
                     />
@@ -286,12 +286,13 @@
           </div>
 
           <div class="voice-preset-card voice-preset-defaults param-field">
-            <label class="param-field__label">
+            <label class="param-field__label" for="audio-default-voice-preset">
               {{
                 requiresSessionVoice ? 'Default voice preset (required)' : 'Default voice preset'
               }}
             </label>
             <Select
+              input-id="audio-default-voice-preset"
               :model-value="defaultVoicePresetSelection"
               :options="defaultVoicePresetOptions"
               optionLabel="label"
@@ -312,6 +313,11 @@
             <div class="voice-preset-card__head">
               <InputText
                 :model-value="voicePresetNameDraft(row.name)"
+                :aria-label="`Voice preset name for ${row.name}`"
+                :aria-invalid="Boolean(voicePresetRenameError(row.name))"
+                :aria-describedby="
+                  voicePresetRenameError(row.name) ? `voice-preset-error-${row.id}` : undefined
+                "
                 class="voice-preset-card__name"
                 placeholder="preset-name"
                 @update:model-value="(value) => setVoicePresetNameDraft(row.name, value)"
@@ -323,21 +329,29 @@
                 text
                 rounded
                 type="button"
-                aria-label="Remove preset"
+                :aria-label="`Remove voice preset ${row.name}`"
                 @click="removeVoicePreset(row.name)"
               />
             </div>
+            <small
+              v-if="voicePresetRenameError(row.name)"
+              :id="`voice-preset-error-${row.id}`"
+              class="config-muted-hint"
+              role="alert"
+              >{{ voicePresetRenameError(row.name) }}</small
+            >
             <div class="voice-preset-card__grid">
               <div
                 v-for="field in voicePresetFieldDefs"
                 :key="`${row.id}-${field.key}`"
                 class="param-field"
               >
-                <label class="param-field__label">
+                <label class="param-field__label" :for="presetFieldId(row, field)">
                   {{ field.label }}
                 </label>
                 <div v-if="field.type === 'path'" class="reference-path-field">
                   <Select
+                    :input-id="presetFieldId(row, field)"
                     :model-value="row.preset[field.key] || ''"
                     :options="referenceAudioPathOptions"
                     optionLabel="label"
@@ -351,6 +365,7 @@
                 </div>
                 <Textarea
                   v-else-if="field.type === 'textarea'"
+                  :id="presetFieldId(row, field)"
                   :model-value="row.preset[field.key] || ''"
                   :placeholder="field.placeholder || ''"
                   rows="2"
@@ -359,6 +374,7 @@
                 />
                 <Select
                   v-else-if="fieldSelectOptions(field).length"
+                  :input-id="presetFieldId(row, field)"
                   :model-value="row.preset[field.key] || ''"
                   :options="fieldSelectOptions(field)"
                   optionLabel="label"
@@ -371,6 +387,7 @@
                 />
                 <InputText
                   v-else-if="field.type !== 'path'"
+                  :id="presetFieldId(row, field)"
                   :model-value="row.preset[field.key] || ''"
                   :placeholder="field.placeholder || ''"
                   class="param-input"
@@ -381,87 +398,14 @@
           </div>
         </div>
         <div class="config-card">
-          <div class="tts-subsection__head">
-            <h3 class="page-subheading">Reference audio</h3>
-            <div class="reference-audio-actions">
-              <input
-                ref="referenceUploadInput"
-                type="file"
-                accept=".wav,audio/wav,audio/x-wav"
-                class="reference-audio-upload-input"
-                @change="onReferenceAudioSelected"
-              />
-              <Button
-                label="Upload WAV"
-                icon="pi pi-upload"
-                size="small"
-                severity="secondary"
-                outlined
-                type="button"
-                :loading="referenceAudioUploading"
-                v-tooltip.top="'Max 60 MB per file'"
-                @click="openReferenceAudioUpload"
-              />
-              <Button
-                icon="pi pi-refresh"
-                size="small"
-                severity="secondary"
-                text
-                rounded
-                type="button"
-                aria-label="Refresh reference audio list"
-                :loading="referenceAudioLoading"
-                @click="loadReferenceAudio"
-              />
-            </div>
-          </div>
-
-          <div
-            v-if="referenceAudioLoading && !referenceAudioItems.length"
-            class="config-muted-hint"
-          >
-            Loading reference audio…
-          </div>
-          <div v-else-if="!referenceAudioItems.length" class="config-muted-hint">
-            No reference audio uploaded yet.
-          </div>
-          <div v-else class="reference-audio-list">
-            <div v-for="item in referenceAudioItems" :key="item.path" class="reference-audio-row">
-              <div class="reference-audio-row__meta">
-                <code class="reference-audio-row__path">
-                  {{ item.display_path || item.relative_path || item.path }}
-                </code>
-                <span class="reference-audio-row__size">{{ formatBytes(item.size_bytes) }}</span>
-                <Tag
-                  v-for="usage in item.used_by || []"
-                  :key="`${item.path}-${usage}`"
-                  :value="usage"
-                  severity="info"
-                />
-              </div>
-              <div class="reference-audio-row__actions">
-                <Button
-                  v-if="supportsVoicePresets && voicePresetRows.length"
-                  label="Use in preset"
-                  icon="pi pi-link"
-                  size="small"
-                  text
-                  type="button"
-                  @click="openUseReferenceInPreset(item)"
-                />
-                <Button
-                  icon="pi pi-trash"
-                  severity="danger"
-                  text
-                  rounded
-                  type="button"
-                  aria-label="Delete reference audio"
-                  :loading="referenceAudioDeleting === item.filename"
-                  @click="deleteReferenceAudioItem(item)"
-                />
-              </div>
-            </div>
-          </div>
+          <AudioReferenceAudio
+            ref="referenceAudioRef"
+            v-model:items="referenceAudioItems"
+            :model-id="modelId"
+            :presets="voicePresetRows"
+            :supports-voice-presets="supportsVoicePresets"
+            @use-in-preset="applyReferenceToPreset"
+          />
         </div>
       </PageSection>
     </div>
@@ -500,7 +444,7 @@
 </template>
 
 <script setup>
-import { computed, onMounted, ref, watch, onUnmounted } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { useToast } from 'primevue/usetoast'
 import Button from 'primevue/button'
 import Tag from 'primevue/tag'
@@ -514,6 +458,7 @@ import PageSection from '@/components/common/PageSection.vue'
 import AudioParamField from '@/components/audio/AudioParamField.vue'
 import AudioContractNotice from '@/components/audio/AudioContractNotice.vue'
 import ModelConfigAudioProfiles from '@/components/models/ModelConfigAudioProfiles.vue'
+import AudioReferenceAudio from '@/components/audio/AudioReferenceAudio.vue'
 import {
   useAudioModelConfig,
   paramDescriptionTooltip,
@@ -523,7 +468,6 @@ import {
 import { fetchAudioContract } from '@/composables/useAudioContract'
 import { useEnginesStore } from '@/stores/engines'
 import { isAudioEngineId } from '@/engines/registry'
-import { useModelStore } from '@/stores/models'
 
 const props = defineProps({
   config: {
@@ -556,7 +500,6 @@ const emit = defineEmits(['rescan-complete'])
 
 const toast = useToast()
 const enginesStore = useEnginesStore()
-const modelStore = useModelStore()
 
 const internalTab = ref('server')
 const currentTab = computed(() =>
@@ -567,11 +510,7 @@ const hideUnsupportedParams = ref(true)
 const showAdvancedRuntime = ref(false)
 const rescanLoading = ref(false)
 const referenceAudioItems = ref([])
-const referenceAudioLoading = ref(false)
-const referenceAudioUploading = ref(false)
-const referenceAudioDeleting = ref('')
-const referenceUploadInput = ref(null)
-const REFERENCE_AUDIO_MAX_BYTES = 60 * 1024 * 1024
+const referenceAudioRef = ref(null)
 
 const COMMON_RUNTIME_PARAM_ORDER = [
   'family',
@@ -630,6 +569,7 @@ const {
   voicePresetNameDraft,
   setVoicePresetNameDraft,
   commitVoicePresetRename,
+  voicePresetRenameError,
   defaultVoicePresetOptions,
   defaultVoicePresetSelection,
   requestApiExample,
@@ -676,6 +616,10 @@ const referenceAudioPathOptions = computed(() =>
   })),
 )
 
+function presetFieldId(row, field) {
+  return `audio-preset-${row.id}-${field.key}`
+}
+
 const commonRuntimeParams = computed(() => {
   const chosen = new Map()
   for (const group of audioConfigGroups.value) {
@@ -705,154 +649,27 @@ const commonRuntimeParams = computed(() => {
   })
 })
 
-let referenceAudioEpoch = 0
-let referenceAudioDisposed = false
+function applyReferenceToPreset({ item, presetName }) {
+  setVoicePresetField(presetName, 'voice_ref', item.path)
+  if (item.reference_text) {
+    setVoicePresetField(presetName, 'reference_text', item.reference_text)
+  }
+  toast.add({
+    severity: 'info',
+    summary: 'Preset updated',
+    detail: `Set voice_ref on "${presetName}" to ${item.display_path || item.path}. Save configuration to apply.`,
+    life: 4500,
+  })
+}
 
 onMounted(() => {
   // Shared module-level singleton; concurrent callers share one request.
   void fetchAudioContract()
 })
 
-onUnmounted(() => {
-  referenceAudioDisposed = true
-  referenceAudioEpoch += 1
-})
-
-watch(
-  () => props.modelId,
-  (modelId) => {
-    if (modelId) {
-      void loadReferenceAudio()
-    } else {
-      referenceAudioEpoch += 1
-      referenceAudioItems.value = []
-      referenceAudioLoading.value = false
-    }
-  },
-  { immediate: true },
-)
-
 watch(currentTab, (tab) => {
-  if (tab === 'assets' && props.modelId) {
-    void loadReferenceAudio()
-  }
+  if (tab === 'assets' && props.modelId) void referenceAudioRef.value?.load()
 })
-
-function formatBytes(bytes) {
-  const value = Number(bytes) || 0
-  if (value < 1024) return `${value} B`
-  if (value < 1024 * 1024) return `${(value / 1024).toFixed(1)} KB`
-  return `${(value / (1024 * 1024)).toFixed(1)} MB`
-}
-
-async function loadReferenceAudio() {
-  if (!props.modelId || referenceAudioDisposed) return
-  const epoch = ++referenceAudioEpoch
-  referenceAudioLoading.value = true
-  try {
-    const items = await modelStore.listReferenceAudio(props.modelId)
-    if (epoch !== referenceAudioEpoch || referenceAudioDisposed) return
-    referenceAudioItems.value = Array.isArray(items) ? items : []
-  } catch (error) {
-    if (epoch !== referenceAudioEpoch || referenceAudioDisposed) return
-    toast.add({
-      severity: 'error',
-      summary: 'Failed to load reference audio',
-      detail: error?.response?.data?.detail || error?.message || String(error),
-      life: 5000,
-    })
-  } finally {
-    if (epoch === referenceAudioEpoch && !referenceAudioDisposed) {
-      referenceAudioLoading.value = false
-    }
-  }
-}
-
-function openReferenceAudioUpload() {
-  referenceUploadInput.value?.click()
-}
-
-async function onReferenceAudioSelected(event) {
-  const file = event.target.files?.[0]
-  event.target.value = ''
-  if (!file || !props.modelId) return
-  if (file.size > REFERENCE_AUDIO_MAX_BYTES) {
-    toast.add({
-      severity: 'warn',
-      summary: 'Upload too large',
-      detail: `Reference WAVs must be ${formatBytes(REFERENCE_AUDIO_MAX_BYTES)} or smaller.`,
-      life: 5000,
-    })
-    return
-  }
-  referenceAudioUploading.value = true
-  try {
-    const saved = await modelStore.uploadReferenceAudio(props.modelId, file)
-    if (referenceAudioDisposed) return
-    await loadReferenceAudio()
-    if (referenceAudioDisposed) return
-    toast.add({
-      severity: 'success',
-      summary: 'Reference audio uploaded',
-      detail: saved?.path
-        ? `Saved as ${saved.display_path || saved.relative_path || saved.path}`
-        : undefined,
-      life: 3500,
-    })
-  } catch (error) {
-    if (referenceAudioDisposed) return
-    toast.add({
-      severity: 'error',
-      summary: 'Upload failed',
-      detail: error?.response?.data?.detail || error?.message || String(error),
-      life: 5000,
-    })
-  } finally {
-    if (!referenceAudioDisposed) referenceAudioUploading.value = false
-  }
-}
-
-async function deleteReferenceAudioItem(item) {
-  if (!props.modelId || !item?.filename) return
-  referenceAudioDeleting.value = item.filename
-  try {
-    await modelStore.deleteReferenceAudio(props.modelId, item.filename)
-    if (referenceAudioDisposed) return
-    await loadReferenceAudio()
-    if (referenceAudioDisposed) return
-    toast.add({
-      severity: 'success',
-      summary: 'Reference audio deleted',
-      detail: item.display_path || item.relative_path || item.path,
-      life: 3000,
-    })
-  } catch (error) {
-    if (referenceAudioDisposed) return
-    toast.add({
-      severity: 'error',
-      summary: 'Delete failed',
-      detail: error?.response?.data?.detail || error?.message || String(error),
-      life: 6000,
-    })
-  } finally {
-    if (!referenceAudioDisposed) referenceAudioDeleting.value = ''
-  }
-}
-
-function openUseReferenceInPreset(item) {
-  const firstPreset = voicePresetRows.value[0]?.name
-  if (!firstPreset) return
-  setVoicePresetField(firstPreset, 'voice_ref', item.path)
-  if (item.reference_text) {
-    setVoicePresetField(firstPreset, 'reference_text', item.reference_text)
-  }
-  toast.add({
-    severity: 'info',
-    summary: 'Preset updated',
-    detail: `Set voice_ref on "${firstPreset}" to ${item.display_path || item.path}. Save configuration to apply.`,
-    life: 4500,
-  })
-}
 
 const advancedParamKeys = ref([])
 
@@ -1023,57 +840,6 @@ async function rescanCliParams() {
 .runtime-section .params-grid,
 .runtime-empty-message {
   margin-top: 0.85rem;
-}
-
-.reference-audio-actions {
-  display: flex;
-  align-items: center;
-  gap: 0.35rem;
-}
-
-.reference-audio-upload-input {
-  display: none;
-}
-
-.reference-audio-list {
-  display: flex;
-  flex-direction: column;
-  gap: 0.5rem;
-}
-
-.reference-audio-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.75rem;
-  padding: 0.55rem 0.65rem;
-  border: 1px solid var(--border-primary, #2a2f45);
-  border-radius: var(--radius-md, 0.5rem);
-  background: var(--bg-surface, rgba(255, 255, 255, 0.02));
-}
-
-.reference-audio-row__meta {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.45rem;
-  min-width: 0;
-}
-
-.reference-audio-row__path {
-  font-size: var(--text-xs);
-}
-
-.reference-audio-row__size {
-  font-size: var(--text-xs);
-  color: var(--text-secondary, #9ca3af);
-}
-
-.reference-audio-row__actions {
-  display: flex;
-  align-items: center;
-  gap: 0.25rem;
-  flex-shrink: 0;
 }
 
 .reference-path-field {

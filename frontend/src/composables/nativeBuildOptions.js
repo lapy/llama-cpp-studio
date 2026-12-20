@@ -193,12 +193,8 @@ export function useNativeBuildOptions(engineId) {
   }
 
   async function loadSavedSettings() {
-    try {
-      const saved = await store.fetchBuildSettings(engineKey.value)
-      return saved && typeof saved === 'object' ? { ...saved } : {}
-    } catch {
-      return {}
-    }
+    const saved = await store.fetchBuildSettings(engineKey.value)
+    return saved && typeof saved === 'object' ? { ...saved } : {}
   }
 
   /** Split saved settings into the tracking ref and the CMake option map. */
@@ -303,8 +299,15 @@ export function useNativeBuildOptions(engineId) {
   }
 
   async function openGlobal() {
-    await loadGlobalForm()
-    visible.value = true
+    try {
+      await loadGlobalForm()
+      visible.value = true
+    } catch {
+      notifyError(
+        'Could not load build settings',
+        'No settings were changed. Retry when the Studio API is reachable.',
+      )
+    }
   }
 
   async function openVersion(version) {
@@ -603,6 +606,7 @@ export function useNativeBuildOptions(engineId) {
       await loadGlobalForm()
       notice.value = null
     } catch {
+      // A failed reload leaves the in-progress draft untouched.
       notice.value =
         draftNotice?.committed === true
           ? {
@@ -667,7 +671,12 @@ export function useNativeBuildOptions(engineId) {
 
   /** Prefill for the source-install dialog (repo override + tracked ref). */
   async function sourceDefaults() {
-    const saved = await loadSavedSettings()
+    let saved = {}
+    try {
+      saved = await loadSavedSettings()
+    } catch {
+      // Source install can still proceed; defaults will be shown, not saved.
+    }
     return {
       repoUrl: String(saved.repository_url || ''),
       ref: String(saved.tracking_ref || '').trim() || String(buildUi.value.defaultRef || ''),

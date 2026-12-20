@@ -1,4 +1,4 @@
-import { computed, ref } from 'vue'
+import { computed } from 'vue'
 import {
   coerceAudioParamValue,
   defaultValueForAudioParam,
@@ -12,6 +12,7 @@ import {
   audioTaskEndpoint,
 } from '@/composables/useAudioContract'
 import { isAudioEngineId } from '@/engines/registry'
+import { useVoicePresetNameDrafts } from '@/composables/useVoicePresetNameDrafts'
 
 export const AUDIO_NESTED_SCOPE_KEYS = {
   load_option: 'load_options',
@@ -664,7 +665,6 @@ export function useAudioModelConfig(config, paramRegistry, enginesStore, stableM
 
   let voicePresetIdSeq = 0
   const voicePresetIdByName = new Map()
-  const voicePresetNameDrafts = ref({})
 
   function ensureVoicePresetRowId(name) {
     if (!voicePresetIdByName.has(name)) {
@@ -688,13 +688,6 @@ export function useAudioModelConfig(config, paramRegistry, enginesStore, stableM
     ensureVoicePresetRowId(newName)
   }
 
-  function clearVoicePresetNameDraft(name) {
-    if (!Object.prototype.hasOwnProperty.call(voicePresetNameDrafts.value, name)) return
-    const drafts = { ...voicePresetNameDrafts.value }
-    delete drafts[name]
-    voicePresetNameDrafts.value = drafts
-  }
-
   const voicePresetRows = computed(() => {
     const presets = config.value?.voice_presets
     if (!presets || typeof presets !== 'object' || Array.isArray(presets)) return []
@@ -709,27 +702,14 @@ export function useAudioModelConfig(config, paramRegistry, enginesStore, stableM
     }))
   })
 
-  function voicePresetNameDraft(name) {
-    if (Object.prototype.hasOwnProperty.call(voicePresetNameDrafts.value, name)) {
-      return voicePresetNameDrafts.value[name]
-    }
-    return name
-  }
-
-  function setVoicePresetNameDraft(name, value) {
-    voicePresetNameDrafts.value = {
-      ...voicePresetNameDrafts.value,
-      [name]: value == null ? '' : String(value),
-    }
-  }
-
-  function commitVoicePresetRename(name) {
-    const hasDraft = Object.prototype.hasOwnProperty.call(voicePresetNameDrafts.value, name)
-    const draft = voicePresetNameDrafts.value[name]
-    clearVoicePresetNameDraft(name)
-    if (!hasDraft) return
-    renameVoicePreset(name, draft)
-  }
+  const {
+    clearVoicePresetNameDraft,
+    voicePresetNameDraft,
+    setVoicePresetNameDraft,
+    commitVoicePresetRename,
+    voicePresetRenameError,
+    hasPendingVoicePresetRename,
+  } = useVoicePresetNameDrafts(config, renameVoicePreset)
 
   const defaultVoicePresetOptions = computed(() => {
     const options = voicePresetRows.value.map((row) => ({
@@ -1291,6 +1271,8 @@ export function useAudioModelConfig(config, paramRegistry, enginesStore, stableM
     voicePresetNameDraft,
     setVoicePresetNameDraft,
     commitVoicePresetRename,
+    voicePresetRenameError,
+    hasPendingVoicePresetRename,
     defaultVoicePresetOptions,
     defaultVoicePresetSelection,
     audioInspectionSummary,

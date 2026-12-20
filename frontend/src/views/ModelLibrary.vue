@@ -85,14 +85,17 @@
 
       <PageToolbar plain label="Library selection" class="library-results-summary">
         <template #summary>
-          <span role="status">{{ visibleModelCount }} of {{ totalModels }} models</span>
+          <span role="status">
+            {{ visibleModelCount }} of {{ totalModels }} models ·
+            {{ selectableQuantIds.length }} selectable
+          </span>
           <label class="library-select-all">
             <input
               type="checkbox"
               :checked="selectionSummary.all"
               :indeterminate="selectionSummary.some"
               :disabled="!selectableQuantIds.length"
-              aria-label="Select all visible models"
+              :aria-label="`Select all visible models (${selectableQuantIds.length} selectable)`"
               @change="toggleSelectAll"
             />
             Select all visible
@@ -110,8 +113,9 @@
       <LibraryBulkActions
         :models="selectedModels"
         :busy-ids="transitionIds"
-        @complete="onBulkComplete"
+        @complete="(result) => finishBulk(result, clearSelection, queueCatalogPoll)"
         @clear="clearSelection"
+        @transition="(event) => applyBulkTransition(event, bulkMarkers, modelIdKey)"
       />
       <LibraryTransitionStatus :entries="transitionEntries" />
       <div v-if="hasLibraryFilters" class="search-chips" aria-label="Active library filters">
@@ -404,8 +408,12 @@ import {
   prettyEngine,
   quantStatus,
   groupTotalFileSize,
+  hasActiveLibraryFilters,
+  countGroupModels,
 } from '@/utils/libraryPresentation'
 import { formatAxiosDetail } from '@/utils/apiErrors'
+import { applyBulkTransition, finishBulk, reportStopOutcome } from '@/utils/modelBulkTransitions'
+import { delay } from '@/utils/delay'
 import { useLibrarySelection } from '@/composables/useLibrarySelection'
 import { createDownloadSetupAnnouncer } from '@/composables/useDownloadSetupToast'
 import { useQueryState } from '@/composables/useQueryState'
@@ -495,16 +503,14 @@ const secondaryFilterCount = computed(
     Number(sortBy.value !== 'name'),
 )
 const hasLibraryFilters = computed(() =>
-  Boolean(
-    libraryQuery.value ||
-    statusFilter.value !== 'all' ||
-    engineFilter.value !== 'all' ||
-    taskFilter.value !== 'all',
-  ),
+  hasActiveLibraryFilters({
+    query: libraryQuery.value,
+    status: statusFilter.value,
+    engine: engineFilter.value,
+    task: taskFilter.value,
+  }),
 )
-const visibleModelCount = computed(() =>
-  displayGroups.value.reduce((sum, group) => sum + (group.quantizations?.length || 0), 0),
-)
+const visibleModelCount = computed(() => countGroupModels(displayGroups.value))
 function clearLibraryFilters() {
   libraryQuery.value = ''
   statusFilter.value = engineFilter.value = taskFilter.value = 'all'
@@ -740,6 +746,7 @@ const {
   clearSelection,
 } = useLibrarySelection({ visibleIds: selectableQuantIds, filterKey: libraryFilterKey })
 const transitionIds = computed(() => [...startingModels.value, ...stoppingModels.value])
+const bulkMarkers = { starting: startingModels, stopping: stoppingModels }
 const transitionEntries = computed(() => {
   const entries = []
   for (const id of startingModels.value) {
@@ -759,11 +766,6 @@ const selectedModels = computed(() => {
   const selected = new Set(selectedIds.value)
   return selectableQuants.value.filter((quant) => selected.has(String(quant.id)))
 })
-function onBulkComplete(result) {
-  if (result?.done) clearSelection()
-  queueCatalogPoll()
-}
-
 function setViewMode(mode) {
   viewMode.value = mode
   try {
@@ -773,9 +775,7 @@ function setViewMode(mode) {
   }
 }
 
-const totalModels = computed(() =>
-  sourceGroups.value.reduce((acc, g) => acc + (g.quantizations?.length ?? 0), 0),
-)
+const totalModels = computed(() => countGroupModels(sourceGroups.value))
 
 // ── Group expand/collapse ──────────────────────────────────
 function toggleGroup(hfId) {
@@ -799,10 +799,6 @@ function modelIdKey(id) {
 function openConnect(quant) {
   connectModel.value = quant
   connectVisible.value = true
-}
-
-function sleep(ms) {
-  return new Promise((resolve) => setTimeout(resolve, ms))
 }
 
 function findQuantById(modelId) {
@@ -934,7 +930,7 @@ async function startModel(modelId, confirmation = null) {
         startingNoted = true
         toast.add({ severity: 'info', summary: 'Model is starting', life: 3000 })
       }
-      await sleep(300)
+      await delay(300)
       await refreshCatalogs()
     }
     try {
@@ -990,7 +986,6 @@ async function stopModel(modelId, confirmation = null) {
   let ok = false
   try {
     await modelStore.stopModel(modelId, confirmation)
-    toast.add({ severity: 'info', summary: 'Model stopped', life: 3000 })
     ok = true
   } catch (e) {
     if (!confirmation && confirmWithheldAction(e, 'stop', (pair) => stopModel(modelId, pair))) {
@@ -1004,13 +999,18 @@ async function stopModel(modelId, confirmation = null) {
     })
   } finally {
     if (ok) {
+      let confirmed = false
       const deadline = Date.now() + 30000
       while (Date.now() < deadline && !catalogDisposed) {
         const q = findQuantById(modelId)
-        if (!q || (!q.is_active && quantStatus(q) !== 'loading')) break
-        await sleep(300)
+        if (!q || (!q.is_active && quantStatus(q) !== 'loading')) {
+          confirmed = true
+          break
+        }
+        await delay(300)
         await refreshCatalogs()
       }
+      reportStopOutcome(toast, confirmed)
     }
     stoppingModels.value.delete(k)
     stoppingModels.value = new Set(stoppingModels.value)
