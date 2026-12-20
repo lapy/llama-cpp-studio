@@ -40,6 +40,7 @@ import yaml
 from backend.engines.spec import EngineSpec
 from backend.engines.definitions.primitive_vocabulary import INSTALL_PRIMITIVES
 from backend.engines.definitions.schema_build_options import validate_build_options
+from backend.engines.definitions.schema_kinds import RUNTIME_KINDS, SCANNER_KINDS, UI_KINDS
 
 SCHEMA_VERSION = 1
 SUPPORTED_SCHEMA_VERSIONS = frozenset({1, 2})
@@ -67,6 +68,7 @@ V2_ONLY_KEYS = (
     "data_dirs",
     "build_defaults",
     "model_compat",
+    "model_import",
     # Native source-build policy: repository/artifact naming and build choices.
     "source_build",
     # Prebuilt-archive release policy (repository, manifest/checksum asset
@@ -77,8 +79,6 @@ V2_ONLY_KEYS = (
     # Presentation family consumed by the frontend overlay. Not engine logic.
     "ui_kind",
 )
-
-UI_KINDS = frozenset({"audio", "sglang", "native", "venv", "ninfer", "rust_native"})
 
 # YAML campaign S3: what a generic (data-driven) lifecycle registration and
 # the GenericVenvInstaller need beyond identity/capabilities. Purely optional
@@ -136,6 +136,9 @@ LIFECYCLE_KEYS = frozenset(
         "source_dist_dir",
         # Legacy task-id/manager token used by routes and the UI.
         "manager_name",
+        # Version file relative to the installation venv's parent, for source
+        # packages whose upstream version is not an importable Python metadata.
+        "version_file",
         # Install-row type for GitHub-release wheel installs.
         "release_install_type",
     }
@@ -168,6 +171,7 @@ _LIFECYCLE_STR_KEYS = (
     "python_min",
     "python_max",
     "binary_override_env",
+    "version_file",
 )
 
 
@@ -398,6 +402,13 @@ def _validate_launch_policy(value: Any, where: str) -> Tuple[Tuple[str, Any], ..
     return validate_launch_policy(value, where)
 
 
+def _schema_models():
+    """Load the model-section validator lazily (it imports schema helpers)."""
+    from backend.engines.definitions import schema_models
+
+    return schema_models
+
+
 # Build-option catalog validation lives in its own module: the catalog is one
 # cohesive unit and this module is size-budgeted (scripts/module-size-budgets.json).
 _PROTOCOL_PROBE_KEYS = frozenset(
@@ -558,30 +569,6 @@ def _validate_request_defaults(value: Any, where: str) -> Tuple[Tuple[str, Any],
 # sites (SCANNER_KIND_DISPATCH in engines/scan/scanner.py, the installer
 # adapter map, and proxy runtime kinds) without this module importing them.
 INSTALL_KINDS: FrozenSet[str] = frozenset({"cmake", "prebuilt", "python_venv"})
-RUNTIME_KINDS: FrozenSet[str] = frozenset(
-    {
-        "llama_server",
-        "lmdeploy",
-        "onecat_vllm",
-        "onecat_rt",
-        "vllm",
-        "sglang",
-        "audio_cpp",
-        "ninfer",
-    }
-)
-SCANNER_KINDS: FrozenSet[str] = frozenset(
-    {
-        "llama_help",
-        "lmdeploy_help",
-        "vllm_help",
-        "sglang_help",
-        "sglang_diffusion_help",
-        "audio_cpp",
-        "ninfer_help",
-        "onecat_help",
-    }
-)
 
 MATURITY_STATUSES: FrozenSet[str] = frozenset({"stable", "experimental", "specialized"})
 
@@ -590,9 +577,6 @@ MATURITY_STATUSES: FrozenSet[str] = frozenset({"stable", "experimental", "specia
 _REQUEST_DEFAULTS_SECTIONS = ("task", "transcription", "speech")
 _REQUEST_DEFAULTS_KEYS = frozenset({"keys", "bool_keys", "int_keys", "float_keys"})
 
-MODEL_SOURCE_KINDS: FrozenSet[str] = frozenset(
-    {"hf_repo", "gguf_file", "prepared_bundle", "builtin"}
-)
 PROFILE_EXECUTABLE_KINDS: FrozenSet[str] = frozenset(
     {"venv_console_script", "venv_python", "native_artifact"}
 )
@@ -1002,19 +986,6 @@ def _validate_build_defaults(value: Any, where: str) -> Tuple[Tuple[str, Any], .
     return tuple(sorted(pairs))
 
 
-def _validate_model_sources(value: Any, where: str) -> Tuple[str, ...]:
-    _require(
-        isinstance(value, Sequence) and not isinstance(value, (str, bytes)),
-        "model_sources must be a list",
-        where,
-    )
-    items = tuple(
-        _check_kind("model source kind", item, MODEL_SOURCE_KINDS, where) for item in value
-    )
-    _require(len(set(items)) == len(items), "model_sources contains duplicates", where)
-    return items
-
-
 CATALOG_PROVIDER_KINDS: FrozenSet[str] = frozenset({"huggingface", "audio_cpp"})
 
 
@@ -1149,30 +1120,6 @@ def _validate_data_dirs(value: Any, where: str) -> Tuple[str, ...]:
         _require(item not in items, f"data_dirs contains duplicate {item!r}", where)
         items.append(item)
     return tuple(items)
-
-
-_MODEL_COMPAT_KEYS = frozenset({"default_for_formats", "prepared_bundle_formats"})
-
-
-def _validate_model_compat(value: Any, where: str) -> Tuple[Tuple[str, Any], ...]:
-    """Model-compatibility declarations: default-for-format + bundle formats."""
-    _require(isinstance(value, Mapping), "model_compat must be a mapping", where)
-    unknown = set(value) - _MODEL_COMPAT_KEYS
-    _require(not unknown, f"model_compat has unknown keys {sorted(unknown)}", where)
-    for key_name, raw in value.items():
-        _require(
-            isinstance(raw, Sequence) and not isinstance(raw, (str, bytes)) and bool(raw),
-            f"model_compat.{key_name} must be a non-empty list",
-            where,
-        )
-        for item in raw:
-            _check_str(f"model_compat.{key_name} item", item, where)
-        _require(
-            len(set(raw)) == len(raw),
-            f"model_compat.{key_name} contains duplicates",
-            where,
-        )
-    return tuple((key, value[key]) for key in sorted(value))
 
 
 def _validate_discovery(value: Any, where: str) -> Tuple[Tuple[str, Any], ...]:
@@ -1760,6 +1707,7 @@ class EngineDefinition:
     upstream: Tuple[Tuple[str, Any], ...] = ()
     data_dirs: Tuple[str, ...] = ()
     model_compat: Tuple[Tuple[str, Any], ...] = ()
+    model_import: Tuple[Tuple[str, Any], ...] = ()
     build_defaults: Tuple[Tuple[str, Any], ...] = ()
     source_build: Tuple[Tuple[str, Any], ...] = ()
     release_assets: Tuple[Tuple[str, Any], ...] = ()
@@ -1954,7 +1902,9 @@ def validate_definition(raw: Any, *, source: str) -> EngineDefinition:
             source_path=source,
             schema_version=version,
             settings_defaults=_validate_settings_defaults(raw.get("settings_defaults", {}), where),
-            model_sources=_validate_model_sources(raw.get("model_sources", []), where),
+            model_sources=_schema_models().validate_model_sources(
+                raw.get("model_sources", []), where
+            ),
             discovery=_validate_discovery(raw["discovery"], where)
             if raw.get("discovery") is not None
             else (),
@@ -1998,8 +1948,11 @@ def validate_definition(raw: Any, *, source: str) -> EngineDefinition:
             data_dirs=_validate_data_dirs(raw["data_dirs"], where)
             if raw.get("data_dirs") is not None
             else (),
-            model_compat=_validate_model_compat(raw["model_compat"], where)
+            model_compat=_schema_models().validate_model_compat(raw["model_compat"], where)
             if raw.get("model_compat") is not None
+            else (),
+            model_import=_schema_models().validate_model_import(raw["model_import"], where)
+            if raw.get("model_import") is not None
             else (),
             release_assets=_validate_release_assets(raw["release_assets"], where)
             if raw.get("release_assets") is not None

@@ -423,11 +423,12 @@ target GPU host (otherwise record the exact caveat in the PR and report):
 10. stop the model afterward so verification does not leave the GPU occupied.
 
 When validating on a remote Docker host, isolate the run in a new dev container
-and data root; never point verification at the live Studio data. For Unraid,
-SSH to the Docker host's own SSH port (`22`), not a forwarded container port.
-Read-only mounts of a live CUDA toolkit / HF cache are fine for verification;
-write only inside the new container's own data volume. Record the host, GPU
-model, source commit, timings and exact commands in the engine document.
+and data root; never point verification at the live Studio data. Connect to the
+Docker host directly, not a forwarded container port. Read-only mounts of a
+live CUDA toolkit / HF cache are fine for verification; write only inside the
+new container's own data volume. Record the GPU model, source commit, timings
+and exact commands in the engine document, without internal hostnames/
+addresses, container names or local filesystem paths.
 
 ### 6.9 Model support: link every documented format in search and config
 
@@ -537,6 +538,13 @@ per-field assertions:
   (`scan_error: null`, exact `param_count`) and the catalog. A cached
   `GET /api/models/param-registry?engine=...` may still show the old scan
   error until the explicit rescan succeeds.
+- A **venv-host source build that runs nvcc** needs the same declared CUDA
+  build environment as a native build: `lifecycle.build_env: cuda` plus a
+  host-compiler pin and the glibc C23 shim in `build_env_vars` (for example
+  `CUDAHOSTCXX=g++-12` and `NVCC_PREPEND_FLAGS` carrying `-ccbin` and
+  `-Xcompiler=-include,.../glibc_c23_math_compat.h`). Upstream's own
+  `--check` can pass while the real CMake CUDA compiler check still fails;
+  run the actual install on the dev instance.
 
 Regression coverage in the tree uses real captures for legacy 1Cat-vLLM,
 ReVolta, NInfer-All and 1CatRT (`test_param_scan_full_output_regression.py`,
@@ -594,6 +602,11 @@ not engine-id branches:
   `source_branch`, `source_commit` and `server_binary_path`; then run the real
   source install in a fresh GPU dev container (§6.8/6.12). Record the build
   duration and upstream commit in the engine document.
+- `active_path_fields` are **runtime files**, not configuration directories:
+  list `venv_path` / `binary_path` / `server_binary_path`, never `install_dir`.
+  A real Maya install built successfully but the publish failed with
+  `400 ... missing: install_dir` until that entry was removed; the mocked
+  publish path did not catch it. Exercise activation with a real ready row.
 
 ## 7. Verification boundary
 

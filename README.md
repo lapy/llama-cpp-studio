@@ -102,6 +102,7 @@ The npm backend scripts invoke `python`, so activate the environment first. Use
 | ReVolta           | `revolta`       | safetensors snapshots                                    | Managed Python environment; V100/SM70 release wheel.     |
 | audio.cpp         | `audio_cpp`     | Prepared audio packages and discovered audio GGUF models | Source/CMake build; validated through 0.9.8.             |
 | NInfer-All        | `ninfer_all`    | `.ninfer` files and the pinned NInfer-All model catalog  | Published Linux prebuilt release archive.                |
+| Project Maya      | `maya`          | Maya setup-generated JSON config (`maya`)                | Managed Python source setup and native build via Maya.   |
 
 Available tasks and hardware support depend on the installed engine and selected model.
 Studio derives controls from the engine registry, scanned executable help, and structured
@@ -430,6 +431,7 @@ ownership, recovery boundaries, and environment-dependent checks.
 | [Audio codec shim](docs/audio-codec-shim.md)                     | Engine-agnostic codec negotiation, live Opus/MP3/AAC/FLAC/WebM transcoding, streaming, and limits.               |
 | [NInfer-All engine](docs/ninfer-all-engine.md)                   | `.ninfer` installation, pinned model catalog, companion artifacts, launch profile, parameter discovery, limits.  |
 | [1CatRT engine](docs/1catrt-engine.md)                           | Rust `onecat` release archive, launch/tokenization contract, clap help scan, managed caches, legacy `1cat_vllm` handling. |
+| [Project Maya engine](docs/project-maya-engine.md)              | Source setup, required model/setup settings, JSON config import, HTTP launch profile, and validation scope.        |
 | [Engineering reference](docs/current-engineering-status.md)      | Persistence, authorization boundaries, operations, source modules, and quality checks.                           |
 | [Documentation index](docs/README.md)                            | Navigation across all reference documentation.                                                                   |
 

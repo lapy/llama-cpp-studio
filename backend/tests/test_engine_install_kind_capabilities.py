@@ -28,6 +28,7 @@ VENV_ENGINES = {
     "sglang_sxm2",
     "revolta",
     "vllm",
+    "maya",
 }
 CMAKE_ENGINES = {"llama_cpp", "ik_llama", "audio_cpp"}
 

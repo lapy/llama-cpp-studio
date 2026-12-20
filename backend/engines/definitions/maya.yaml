@@ -1,0 +1,306 @@
+# AUTHORITATIVE engine definition (hand-authored; NOT exported).
+#
+# Project Maya is a multi-model native engine suite with a Python HTTP layer.
+# Its own noninteractive setup creates the runtime, native engine, generated
+# JSON model config and launch assets; Studio launches the HTTP layer directly
+# so the proxy owns the single server process it supervises.
+schema_version: 2
+id: maya
+label: Project Maya
+ui_kind: maya
+repository_source: Project Maya
+install_kind: python_venv
+runtime_kind: maya
+scanner_kind: maya_help
+active_path_fields:
+  - venv_path
+artifact_formats:
+  - maya
+package_kinds:
+  - prepared_bundle
+tasks:
+  - text-generation
+input_modalities:
+  - text
+output_modalities:
+  - text
+supports_embeddings: false
+model_sources:
+  - prepared_bundle
+model_import:
+  kind: json_config
+  format: maya
+  id_prefix: maya
+  display_name_field: model_name
+  task: text-generation
+  input_modalities:
+    - text
+  reject_nonempty_fields:
+    - api_key
+model_compat:
+  default_for_formats:
+    - maya
+  prepared_bundle_formats:
+    - maya
+upstream:
+  repository_url: https://github.com/mw00/project-maya.git
+data_dirs:
+  - project-maya
+settings_defaults:
+  source_repo: https://github.com/mw00/project-maya.git
+  source_branch: main
+  maya_setup_args: ''
+lifecycle:
+  update_source:
+    kind: github_commit
+    repo: mw00/project-maya
+    branch: main
+  prefer_source_install: true
+  default_repo_url: https://github.com/mw00/project-maya.git
+  default_branch: main
+  root_name: project-maya
+  log_name: project-maya-install.log
+  binary_name: maya.py
+  version_file: source/VERSION
+  python_min: '3.10'
+  release_from_source: true
+  source_started_message: '{label} source setup started'
+  # Upstream setup compiles CUDA kernels with nvcc; the shared CUDA build
+  # environment supplies the managed toolkit and the CUDA 12 / glibc C23
+  # host-pass shim (Ubuntu 26.04's g++ 15 headers otherwise break nvcc).
+  build_env: cuda
+  cuda_home_fallback: /usr/local/cuda-12.8
+  build_env_vars:
+    CC: /usr/bin/gcc-12
+    CXX: /usr/bin/g++-12
+    CUDAHOSTCXX: /usr/bin/g++-12
+    NVCC_PREPEND_FLAGS: >-
+      -ccbin /usr/bin/g++-12
+      -Xcompiler=-include,/app/backend/engines/cuda/glibc_c23_math_compat.h
+  status:
+    binary: venv_python
+    include_engine: true
+    include_removed_at: false
+    row_fields:
+      - source_commit
+      - config_path
+discovery:
+  mode: probes
+  parser: maya_help
+  probe_argv_prefix:
+    - '{install_dir}/source/serve/server.py'
+    - --help
+  cwd: bin_dir
+runtime_profiles:
+  default:
+    default: true
+    description: Project Maya Python HTTP API over its generated model config
+    executable:
+      kind: venv_python
+      name: python
+    argv_prefix:
+      - -u
+      - '{install_dir}/source/serve/server.py'
+      - --engine
+      - maya
+      - --host
+      - 127.0.0.1
+    model_binding:
+      mode: flag
+      flag: --config
+      source: local_path
+    port_binding:
+      flag: --port
+    env:
+      caches:
+        - XDG_CACHE_HOME
+        - CUDA_CACHE_PATH
+recipes:
+  source:
+    - id: compose_env
+      uses: env.compose
+      requires:
+        - input.engine_root
+      produces:
+        - build_env
+        - runtime_meta
+    - id: checkout
+      uses: vcs.workspace_checkout
+      requires:
+        - input.repo_url
+        - input.branch
+        - input.reuse_mode
+      produces:
+        - checkout
+    - id: seal_checkout
+      uses: vcs.seal_checkout
+      requires:
+        - checkout
+      with:
+        destination: source
+        workspace_from: workspace
+    - id: create_venv
+      uses: venv.create
+      produces:
+        - venv
+        - venv_python
+    - id: run_setup
+      uses: exec.run_logged
+      requires:
+        - checkout
+        - venv_python
+        - build_env
+        - input.setting.maya_setup_args
+      with:
+        interpreter_from: venv_python
+        script_from: checkout
+        script_subpath: maya.py
+        args:
+          - --setup
+          - --yes
+          - --plain
+          - --no-start
+        args_from: input.setting.maya_setup_args
+        require_args: true
+        empty_args_error: >-
+          Project Maya setup needs build setting maya_setup_args. Supply the
+          upstream setup flags that select or import a model, for example
+          --backend cuda --model deepseek-maya-xs --download-model, or
+          --model-dir /path/to/files.
+        cwd_from: checkout
+        env_from: build_env
+        stage: install_source
+        error: Project Maya setup failed with status {code}
+    - id: locate_config
+      uses: artifact.locate
+      requires:
+        - checkout
+      produces:
+        - maya_config
+      with:
+        root_from: checkout
+        filename: maya-*.json
+        label: maya_config
+        error: >-
+          Project Maya setup did not create maya-*.json. Check maya_setup_args:
+          the setup only builds and writes a config when the selected model's
+          files are available (--model-dir, --gguf-dir or --download-model).
+    - id: capture_commit
+      uses: vcs.capture_commit
+      requires:
+        - checkout
+      produces:
+        - source_commit
+      with:
+        path_from: checkout
+    - id: publish
+      uses: publish.install
+      requires:
+        - checkout
+        - maya_config
+        - source_commit
+      with:
+        artifact_from: maya_config
+        artifact_field: config_path
+  sync:
+    - id: compose_env
+      uses: env.compose
+      requires:
+        - input.engine_root
+      produces:
+        - build_env
+        - runtime_meta
+    - id: sync_checkout
+      uses: vcs.sync
+      requires:
+        - input.branch
+      produces:
+        - checkout
+    - id: create_venv
+      uses: venv.create
+      produces:
+        - venv
+        - venv_python
+    - id: run_setup
+      uses: exec.run_logged
+      requires:
+        - checkout
+        - venv_python
+        - build_env
+        - input.setting.maya_setup_args
+      with:
+        interpreter_from: venv_python
+        script_from: checkout
+        script_subpath: maya.py
+        args:
+          - --setup
+          - --yes
+          - --plain
+          - --no-start
+        args_from: input.setting.maya_setup_args
+        require_args: true
+        empty_args_error: >-
+          Project Maya sync needs build setting maya_setup_args with the
+          upstream setup flags for this model.
+        cwd_from: checkout
+        env_from: build_env
+        stage: install_source
+        error: Project Maya setup failed with status {code}
+    - id: locate_config
+      uses: artifact.locate
+      requires:
+        - checkout
+      produces:
+        - maya_config
+      with:
+        root_from: checkout
+        filename: maya-*.json
+        label: maya_config
+        error: Project Maya setup did not create maya-*.json after sync
+    - id: capture_commit
+      uses: vcs.capture_commit
+      requires:
+        - checkout
+      produces:
+        - source_commit
+      with:
+        path_from: checkout
+    - id: publish
+      uses: publish.finalize
+      requires:
+        - checkout
+        - source_commit
+        - runtime_meta
+        - maya_config
+      with:
+        artifact_from: maya_config
+        artifact_field: config_path
+  remove:
+    - id: remove_install_dir
+      uses: fs.remove_tree
+      requires:
+        - input.install_dir
+        - input.installs_root
+        - input.retire_references
+      with:
+        path_from: input.install_dir
+        require_parent_from: input.installs_root
+        retire_references_from: input.retire_references
+    - id: forget
+      uses: publish.forget
+      requires:
+        - input.version_name
+  remove_version:
+    - id: remove_install_dir
+      uses: fs.remove_tree
+      requires:
+        - input.delete_target
+        - input.retire_references
+      with:
+        path_from: input.delete_target
+        retire_references_from: input.retire_references
+    - id: forget_row
+      uses: publish.forget
+      requires:
+        - input.registered
+        - input.version_name

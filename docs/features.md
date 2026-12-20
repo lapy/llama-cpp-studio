@@ -39,6 +39,7 @@ The footer shows compact application/service status and a link to System. Activi
 | `revolta`       | ReVolta           | safetensors/Hugging Face snapshot                        | Managed Python environment; SM70-only release wheel from `Leonccaa/ReVolta`.            |
 | `audio_cpp`     | audio.cpp         | Prepared audio packages and discovered GGUF audio models | Source/CMake build; model-scoped `audiocpp_server`; validated through 0.9.8.             |
 | `ninfer_all`    | NInfer-All        | `.ninfer` files from the pinned NInfer-All catalog       | Linux x64 prebuilt release archive with bundled CUDA 12.9/13.4 backends; `ninfer-serve`. |
+| `maya`          | Project Maya      | Maya setup-generated JSON config (`maya`)                | Managed Python source setup; upstream `serve/server.py` launches native engines from that config. |
 
 The shared engine registry describes artifact formats, package kinds, tasks, input/output modalities, installation type, scanner type, active path fields, and capability hints. Compatibility requires a suitable installed runtime and model; a registry task label does not certify every model/build combination.
 
@@ -61,6 +62,18 @@ ReVolta is a release-first V100/SM70 vLLM fork distributed as the `revolta` whee
 NInfer-All is a native CUDA engine for NVIDIA GPUs with its own `.ninfer` artifact format. Its definition declares a GitHub release-archive install (Linux x64 dual-CUDA 12.9/13.4 package, split zstd archive with SHA-256 verification) and a bundled manifest catalog provider. Catalog installs fetch the pinned `.ninfer` file plus any required n-gram/Engram table, base model, loop adapter and recommended launch config, verify size and digest, and record the model with `ninfer_all` configuration. Required companion files are passed through the profile's declared `companion_args`. When a model's `vision` setting is enabled, its compatibility capability metadata includes image input (Ollama `vision`, LM Studio `vlm`); otherwise it stays text-only. The upstream model/config snapshot is pinned in the repository; refreshing upstream additions is a deliberate catalog snapshot update. See [NInfer-All engine](ninfer-all-engine.md) for the contract and validation limits.
 
 1CatRT is the Rust 2024 / AOT CUDA SM70 rewrite of 1Cat-vLLM. The `1catrt` definition installs upstream's prebuilt `onecat` release archive (full bundle with bundled CUDA 12 runtime libraries, verified against the release `.sha256`) or builds it from source through the declared CMake SM70 + Cargo recipe under the shared native host and managed CUDA 12.8/Rust toolchain. It launches `onecat serve` with a local model path and the stable Studio proxy model id as `--served-name`, owns the loopback host and GPU-selected `--devices` arguments, and scans the clap-generated `serve --help` catalog. The v1 Python engine remains available as `1cat_vllm`; its source default is the archived `release/v1.6` branch and its release lookups are filtered to `v1.` tags, so the v2 Rust release is never selected by the Python installer. See [1CatRT engine](1catrt-engine.md) for the install/launch/usage contract and validation limits.
+Project Maya is a source-built suite of native engines behind its own Python HTTP
+server. Studio creates a managed Python environment, runs Maya's noninteractive
+`maya.py --setup --yes --plain --no-start` with the operator's
+`maya_setup_args`, seals the resulting checkout, and records the generated
+`maya-*.json` path. An operator then imports that existing config through
+`POST /api/model-catalog/import` with `engine_id: maya`; the normal profile
+launcher runs `serve/server.py --engine maya --config <path> --host 127.0.0.1`
+and binds Studio's port. The JSON config remains authoritative for the model,
+tokenizer, companions and native engine arguments; Studio does not flatten it
+into ordinary engine parameters. Setup may compile native code or download
+large model files according to `maya_setup_args`. See
+[Project Maya engine](project-maya-engine.md).
 
 Engine activation and explicit rescanning populate the parameter catalog. Source build, Python package installation, and prebuilt installation have different hardware and dependency requirements; installer errors and build logs provide the concrete result.
 
@@ -78,6 +91,7 @@ Compilation caches belong to one engine installation, not to the service account
 | 1CatRT | `XDG_CACHE_HOME`, `CUDA_CACHE_PATH`, and `ONECAT_CACHE_DIR` for its transparent `.1cw` weight-pack cache. |
 | SGLang (upstream and the V100, SXM2, SM70 forks) | The Python JIT baseline plus `SGLANG_CACHE_DIR`, `SGLANG_DIFFUSION_CACHE_ROOT`, `SGLANG_DIFFUSION_HOST_SPILL_DIR`, `SGLANG_CUTE_AOT_CACHE_DIR`, `SGLANG_DG_CACHE_DIR`, `SGLANG_JIT_CACHE_DIR`, `SGLANG_QWEN4_PLE_FILE_DIR`, the SM70/V100 torch-extension build directories, `HUMMING_CACHE_DIR`, `HUMMING_TMP_DIR`. |
 | LMDeploy | The Python JIT baseline; LMDeploy has no cache root of its own and relies on the shared stack variables. |
+| Project Maya | `XDG_CACHE_HOME` and `CUDA_CACHE_PATH`; upstream owns its checkout-local native build, model and pack files. |
 | llama.cpp, ik_llama.cpp, Unsloth llama.cpp, audio.cpp | `XDG_CACHE_HOME` and `CUDA_CACHE_PATH` (driver PTX/cubin cache; audio.cpp also uses the XDG base for its eSpeak extraction cache). Build objects use Studio's `ccache` instead. |
 
 The Python JIT baseline is `XDG_CACHE_HOME`, `TRITON_HOME`, `TRITON_CACHE_DIR`, `TORCHINDUCTOR_CACHE_DIR`, `TORCH_EXTENSIONS_DIR`, `TVM_FFI_CACHE_DIR`, `TILELANG_CACHE_DIR`, `CUTE_DSL_CACHE_DIR`, `FLASHINFER_WORKSPACE_BASE`, `OUTLINES_CACHE_DIR`, `DG_JIT_CACHE_DIR`, `TIKTOKEN_CACHE_DIR`, `DATA_GYM_CACHE_DIR`, `KERNELS_CACHE`, and `CUDA_CACHE_PATH`.

@@ -1,5 +1,5 @@
 {
-  "engine_count": 13,
+  "engine_count": 14,
   "engine_id_literals": {
     "1cat_vllm": {
       "engines_home": [
@@ -213,22 +213,22 @@
           "count": 16,
           "file": "backend/engines/scan/scanner.py",
           "lines": [
-            346,
-            468,
-            521,
-            530,
-            551,
-            557,
-            785,
-            932,
-            957,
-            966,
-            980,
-            1006,
-            1013,
-            1020,
-            1083,
-            1128
+            347,
+            469,
+            522,
+            531,
+            552,
+            558,
+            786,
+            933,
+            958,
+            967,
+            981,
+            1007,
+            1014,
+            1021,
+            1084,
+            1129
           ]
         },
         {
@@ -625,8 +625,8 @@
           "count": 2,
           "file": "backend/routes/model_catalog.py",
           "lines": [
-            133,
-            181
+            134,
+            182
           ]
         },
         {
@@ -866,8 +866,8 @@
           "count": 2,
           "file": "backend/engines/scan/scanner.py",
           "lines": [
-            77,
-            207
+            78,
+            208
           ]
         },
         {
@@ -922,8 +922,8 @@
             104,
             108,
             115,
-            712,
-            734
+            719,
+            741
           ]
         },
         {
@@ -1265,7 +1265,7 @@
           "count": 1,
           "file": "backend/engines/scan/scanner.py",
           "lines": [
-            207
+            208
           ]
         }
       ],
@@ -1407,7 +1407,7 @@
             63,
             71,
             137,
-            705
+            712
           ]
         },
         {
@@ -1673,8 +1673,8 @@
           "count": 2,
           "file": "backend/engines/scan/scanner.py",
           "lines": [
-            71,
-            73
+            72,
+            74
           ]
         },
         {
@@ -2330,7 +2330,7 @@
           "count": 1,
           "file": "backend/engines/scan/scanner.py",
           "lines": [
-            207
+            208
           ]
         }
       ],
@@ -2366,8 +2366,8 @@
             142,
             143,
             146,
-            719,
-            735
+            726,
+            742
           ]
         },
         {
@@ -2928,6 +2928,14 @@
         "source_repo": "https://github.com/InternLM/lmdeploy.git"
       }
     },
+    "maya": {
+      "source": "backend/venv_install_settings.py:default_install_settings",
+      "values": {
+        "maya_setup_args": "",
+        "source_branch": "main",
+        "source_repo": "https://github.com/mw00/project-maya.git"
+      }
+    },
     "ninfer_all": {
       "source": "definition settings_defaults + lifecycle",
       "values": {
@@ -2987,6 +2995,7 @@
     "ik_llama": {},
     "llama_cpp": {},
     "lmdeploy": {},
+    "maya": {},
     "ninfer_all": {},
     "revolta": {},
     "sglang": {},
@@ -3255,6 +3264,38 @@
         "text2text-generation"
       ],
       "ui_kind": "venv"
+    },
+    "maya": {
+      "active_path_fields": [
+        "venv_path"
+      ],
+      "artifact_formats": [
+        "maya"
+      ],
+      "cpu_supported": false,
+      "experimental": false,
+      "gpu_archs": [],
+      "id": "maya",
+      "input_modalities": [
+        "text"
+      ],
+      "install_kind": "python_venv",
+      "label": "Project Maya",
+      "maturity_surfaces": {},
+      "output_modalities": [
+        "text"
+      ],
+      "package_kinds": [
+        "prepared_bundle"
+      ],
+      "repository_source": "Project Maya",
+      "runtime_kind": "maya",
+      "scanner_kind": "maya_help",
+      "supports_embeddings": false,
+      "tasks": [
+        "text-generation"
+      ],
+      "ui_kind": "maya"
     },
     "ninfer_all": {
       "active_path_fields": [
@@ -3564,6 +3605,7 @@
     "ik_llama": {},
     "llama_cpp": {},
     "lmdeploy": {},
+    "maya": {},
     "ninfer_all": {},
     "revolta": {},
     "sglang": {},
@@ -4902,6 +4944,7 @@
     "ik_llama",
     "llama_cpp",
     "lmdeploy",
+    "maya",
     "ninfer_all",
     "revolta",
     "sglang",

@@ -209,6 +209,44 @@ class GenericVenvInstaller(PythonVenvInstaller):
         except Exception:  # noqa: BLE001 — optional compatibility data
             return {}
 
+    def _with_recipe_settings(self, plan: Any, context: Dict[str, Any]) -> Dict[str, Any]:
+        """Expose only the saved settings a recipe explicitly requires.
+
+        Recipes address them as flat ``input.setting.<name>`` inputs. Keeping
+        the context bounded to declared inputs preserves every existing engine's
+        plan context while allowing data-driven setup arguments.
+        """
+        settings = self._install_settings()
+        prefix = "input.setting."
+        for requirement in getattr(plan, "required_inputs", ()):
+            if str(requirement).startswith(prefix):
+                name = str(requirement)[len(prefix) :]
+                context[str(requirement)] = settings.get(name, "")
+        return context
+
+    def _detect_installed_version(self, venv_path: Optional[str] = None) -> Optional[str]:
+        """Also read a lifecycle-declared upstream VERSION file for source apps.
+
+        Source-first engines such as Project Maya are not importable Python
+        distributions; their checkout carries a plain ``VERSION`` file instead.
+        The declaration names the path relative to the installation root (the
+        venv's parent), so the generic host remains engine agnostic.
+        """
+        detected = super()._detect_installed_version(venv_path)
+        if detected:
+            return detected
+        relative = str(self._lifecycle().get("version_file") or "").strip()
+        if not relative:
+            return None
+        root = os.path.dirname(os.path.abspath(venv_path or self._venv_path))
+        version_path = os.path.join(root, relative)
+        try:
+            with open(version_path, "r", encoding="utf-8-sig") as handle:
+                value = handle.readline().strip()
+            return value or None
+        except OSError:
+            return None
+
     @staticmethod
     def _setting_enabled(value: Any) -> bool:
         if isinstance(value, bool):
@@ -373,6 +411,12 @@ class GenericVenvInstaller(PythonVenvInstaller):
             }
             if include_commit:
                 meta["source_commit"] = commit
+            artifact_from = str(getattr(step, "with_", {}).get("artifact_from") or "")
+            artifact_field = str(
+                getattr(step, "with_", {}).get("artifact_field") or "artifact_path"
+            )
+            if artifact_from and requirements.get(artifact_from):
+                meta[artifact_field] = str(requirements[artifact_from])
             final_base = str(meta.get("version") or detected or pending_version)
             final_version = (
                 pending_version
@@ -398,6 +442,7 @@ class GenericVenvInstaller(PythonVenvInstaller):
                         "package_version",
                         "release_tag",
                         "venv_path",
+                        artifact_field,
                     )
                     if meta.get(key) is not None
                 },
@@ -980,19 +1025,31 @@ class GenericVenvInstaller(PythonVenvInstaller):
                     "install_dir": self._base_dir,
                     "installed_at": utcnow(),
                 }
+                source_commit = str(requirements.get("source_commit") or "")
+                if source_commit:
+                    meta["source_commit"] = source_commit
+                artifact_from = str(step.with_.get("artifact_from") or "")
+                artifact_field = str(step.with_.get("artifact_field") or "artifact_path")
+                if artifact_from and requirements.get(artifact_from):
+                    meta[artifact_field] = str(requirements[artifact_from])
                 self._ready_pending_version(pending_version, meta)
+                snapshot_payload = {
+                    "install_type": "source",
+                    "version": version_name,
+                    "requested_version": str(branch or ""),
+                    "package_version": detected_version,
+                    "source_repo": repo_url,
+                    "source_branch": branch,
+                    "venv_path": self._venv_path,
+                    "install_dir": self._base_dir,
+                }
+                if source_commit:
+                    snapshot_payload["source_commit"] = source_commit
+                if artifact_from and requirements.get(artifact_from):
+                    snapshot_payload[artifact_field] = str(requirements[artifact_from])
                 self._record_published_snapshot(
                     version_name,
-                    {
-                        "install_type": "source",
-                        "version": version_name,
-                        "requested_version": str(branch or ""),
-                        "package_version": detected_version,
-                        "source_repo": repo_url,
-                        "source_branch": branch,
-                        "venv_path": self._venv_path,
-                        "install_dir": self._base_dir,
-                    },
+                    snapshot_payload,
                 )
                 await activate_engine_version(
                     self.engine_id,
@@ -1005,6 +1062,15 @@ class GenericVenvInstaller(PythonVenvInstaller):
             except Exception as exc:
                 logger.debug(f"Failed to persist {self.label} engine metadata (source): {exc}")
             return {}
+
+        context: Dict[str, Any] = {
+            "input.engine_root": self._base_dir,
+            "input.repo_url": repo_url,
+            "input.branch": branch,
+            "input.reuse_mode": reuse,
+            "input.dist_dir": self._source_dist_dir(),
+        }
+        context = self._with_recipe_settings(plan, context)
 
         return await execute_plan(
             plan,
@@ -1028,13 +1094,7 @@ class GenericVenvInstaller(PythonVenvInstaller):
                     },
                 ),
             ),
-            context={
-                "input.engine_root": self._base_dir,
-                "input.repo_url": repo_url,
-                "input.branch": branch,
-                "input.reuse_mode": reuse,
-                "input.dist_dir": self._source_dist_dir(),
-            },
+            context=context,
         )
 
     async def retry_existing_install(self, version_entry: Dict[str, Any]) -> Dict[str, Any]:
@@ -1215,6 +1275,14 @@ class GenericVenvInstaller(PythonVenvInstaller):
                 logger.debug(f"Failed to update {self.label} metadata after sync: {exc}")
             return {}
 
+        context: Dict[str, Any] = {
+            "input.engine_root": self._base_dir,
+            "input.branch": branch,
+            "input.version_name": version_name,
+            "input.source_repo": source_repo,
+        }
+        context = self._with_recipe_settings(plan, context)
+
         return await execute_plan(
             plan,
             run_primitive=make_engine_runner(
@@ -1239,12 +1307,7 @@ class GenericVenvInstaller(PythonVenvInstaller):
                     },
                 ),
             ),
-            context={
-                "input.engine_root": self._base_dir,
-                "input.branch": branch,
-                "input.version_name": version_name,
-                "input.source_repo": source_repo,
-            },
+            context=context,
         )
 
     async def remove(self, retire_references: bool = False) -> Dict[str, Any]:

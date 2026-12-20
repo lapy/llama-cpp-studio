@@ -127,6 +127,9 @@ def test_default_shadow_registry_untouched_by_reference_directory():
         # archive installed under its own engine id, alongside the legacy
         # Python engine definition.
         "1catrt": {"release", "source", "sync", "remove", "remove_version"},
+        # Project Maya builds its Python venv and upstream native suite
+        # through the definition-owned setup recipe.
+        "maya": {"source", "sync", "remove", "remove_version"},
     }
     for definition in registry.all():
         # Only engines whose Phase 3 cutover has shipped carry v2 recipes;

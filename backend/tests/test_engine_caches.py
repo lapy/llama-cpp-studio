@@ -54,7 +54,15 @@ def _all_declared_caches(definition) -> set[str]:
 
 
 def _family_baseline(definition) -> tuple[str, ...]:
-    if definition.install_kind == "python_venv":
+    # Python HTTP servers with their own native backend (Project Maya) are not
+    # part of the Python JIT-extension family; their profile still declares its
+    # XDG/CUDA caches explicitly.
+    if definition.install_kind == "python_venv" and definition.runtime_kind in {
+        "lmdeploy",
+        "vllm",
+        "onecat_vllm",
+        "sglang",
+    }:
         baseline = list(PYTHON_JIT_CACHES)
         if definition.runtime_kind == "sglang":
             baseline.extend(SGLANG_JIT_CACHES)

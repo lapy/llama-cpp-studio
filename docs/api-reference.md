@@ -384,10 +384,25 @@ intended for a trusted scrape; it is not part of the inference origin.
 
 | Method | Path                                        | Operation            | Parameters              | Request body              | Success  |
 | ------ | ------------------------------------------- | -------------------- | ----------------------- | ------------------------- | -------- |
-| POST   | `/api/model-catalog/import`                 | Import Audio Bundle  | —                       | object (application/json) | 200: any |
+| POST   | `/api/model-catalog/import`                 | Import Local Model   | —                       | object (application/json) | 200: any |
 | POST   | `/api/model-catalog/install`                | Install Catalog Item | —                       | object (application/json) | 200: any |
 | POST   | `/api/model-catalog/search`                 | Search Catalog       | —                       | object (application/json) | 200: any |
 | POST   | `/api/model-catalog/tasks/{task_id}/cancel` | Cancel Audio Install | `task_id` path required | —                         | 200: any |
+
+`POST /api/model-catalog/import` keeps its original audio.cpp body
+(`source_path`, optional `package_id` and `family`). Engines whose definition
+declares a local `model_import` surface also accept `engine_id` (and optional
+`display_name`), for example:
+
+```json
+{"engine_id": "maya", "source_path": "/path/to/maya-deepseek.json"}
+```
+
+That branch returns the imported model record synchronously (`success`,
+`model_id`, `model`). It records the existing JSON config path as `local_path`
+with format `maya` and `artifact.package_kind: prepared_bundle`; it does not
+copy, rewrite or delete the config. Other engines reject the request unless
+their definition declares the same generic import kind.
 
 ### model-config-templates
 

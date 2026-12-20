@@ -35,4 +35,14 @@ describe('presentationForEngine', () => {
     expect(presentation.card.subtitle).toBe('Rust + AOT CUDA SM70 on Tesla V100.')
     expect(presentation.card.mark.icon).toBe('pi pi-bolt')
   })
+
+  it('renders Project Maya as its own declared presentation family', () => {
+    const presentation = presentationForEngine('maya', [
+      { id: 'maya', label: 'Project Maya', ui_kind: 'maya' },
+    ])
+    expect(presentation.label).toBe('Project Maya')
+    expect(presentation.generic).toBe(true)
+    expect(presentation.card.subtitle).toBe('Multi-model native suite via its Python HTTP API.')
+    expect(presentation.card.mark.icon).toBe('pi pi-sparkles')
+  })
 })

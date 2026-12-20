@@ -1,0 +1,69 @@
+usage: server.py [-h] [--engine {mock,maya,strata}] [--config CONFIG]
+                 [--host HOST] [--script SCRIPT] [--port PORT] [--gpu GPU]
+                 [--tokenizer TOKENIZER] [--open] [--idle-unload SECONDS]
+                 [--fit-max-tokens] [--api-key API_KEY]
+                 [--mcp-config MCP_CONFIG] [--parent-pipe]
+
+serve/server.py - plan v0.3 P8: OpenAI and Anthropic endpoints over any engine that maps token ids to tokens.
+
+    python -m serve.server --engine mock --port 8095            (a scripted engine, for clients and tests)
+    python -m serve.server --engine maya --config maya.json --port 8080   (the real engine, resident)
+
+Endpoints: POST /v1/chat/completions and /v1/responses (OpenAI, stream and non-stream), POST /v1/messages (Anthropic, stream and
+non-stream), POST /tokenize and /detokenize, GET /v1/models, GET /models, GET /props, GET /slots, GET /health, GET /mcp. One sequence at a time behind a FIFO (plan: one resident sequence).
+Tools from MCP servers (serve/mcp.py, `"mcp_servers"` in the config or --mcp-config) are offered only to requests that
+ask for them with `"strata_mcp": true` - the web app does; other clients see exactly the API they always saw.
+Images (optional, when the config has a "vision" entry): OpenAI image_url parts and Anthropic image blocks (base64
+data, http(s) URLs or local file paths) go through `maya-vision` (the model's mmproj file) and reach the engine as
+embeddings (`GENI`).  JPEG/PNG/BMP/GIF go straight in; WebP, TIFF, AVIF, ... (agents like omp send WebP) are
+converted to PNG first with Pillow.  DeepSeek-V4.1 (maya-ds4, `INFO vision=ds4`) runs its vision tower in the engine:
+the server only resizes the pictures (serve/ds4_vision.py) and sends their pixels with `GENI`; so does
+MiniMax-M3.1-Flash (maya-mm3 with --vision on, `INFO vision=mm3`, serve/mm3_vision.py) and Hy4-flash (maya-hy4 with a
+pack that has the mmproj file, `INFO vision=hy4`, serve/hy4_vision.py).
+Requests whose prompt plus max tokens exceed the engine's context are REJECTED with 400, never truncated.
+An unset (or 0, or -1) max tokens means "unlimited": whatever the prompt leaves of the context.
+
+The engine boundary is `Engine.generate(prompt_ids, max_new, sampling, cancel) -> iterator of token ids`.
+`StrataEngine` keeps one `strata --serve` process resident (weights, expert arena and VRAM tier load once) and
+talks to it over stdin/stdout; `MockEngine` is a scripted stand-in that makes every API path testable without a GPU.
+
+options:
+  -h, --help            show this help message and exit
+  --engine {mock,maya,strata}
+  --config CONFIG       maya engine config (JSON: exe, args, cwd, tokenizer,
+                        model_name), written by setup.py
+  --host HOST           the address to listen on: 127.0.0.1 = this PC only
+                        (the default), 0.0.0.0 = also other devices on your
+                        network (set an API key); also "host" in the config
+  --script SCRIPT       the mock engine's answer (default: a short greeting);
+                        given more than once, requests get them in turn and
+                        the last one repeats
+  --port PORT
+  --gpu GPU             the GPU to run on, as nvidia-smi numbers them, or
+                        several for a layer split ("0,2"; also "gpu" in the
+                        config)
+  --tokenizer TOKENIZER
+                        pack tokenizer directory (falls back to a byte
+                        tokenizer if absent)
+  --open                open the local page in the browser once the model is
+                        ready
+  --idle-unload SECONDS
+                        unload the model after this many seconds without
+                        requests, so other programs can use the GPU memory and
+                        the RAM; the next request loads it again (also
+                        "idle_unload_s" in the config; 0: never)
+  --fit-max-tokens      clamp max_tokens to the remaining context instead of
+                        rejecting the request (default: reject with 400, like
+                        llama.cpp; also "fit_max_tokens": true in the config)
+  --api-key API_KEY     require this key on /v1/* (Authorization: Bearer ...
+                        or x-api-key); several separated by commas; also
+                        $MAYA_API_KEY
+  --mcp-config MCP_CONFIG
+                        a JSON file with MCP servers in Claude Desktop's
+                        format ({"mcpServers": {...}}); the web app's chat can
+                        use their tools (also "mcp_servers" in the config)
+  --parent-pipe         stdin is a pipe from the program that started this
+                        server (maya.py), open while it runs: when it closes -
+                        that program ended, however it ended - the server
+                        stops as on Ctrl+C (on Linux also when its parent
+                        process ends)

@@ -213,6 +213,42 @@ def _resolve_executable(
     return exe
 
 
+def expand_profile_path_tokens(tokens, active: Mapping[str, Any]) -> List[str]:
+    """Expand install-relative placeholders in a declared argv prefix.
+
+    A Python entry point can be a checked-out script rather than a launcher in
+    ``venv/bin``.  Definition-owned profiles therefore need the active install's
+    stable paths without hard-coding a Studio data directory.  Only the two
+    install locations are substitutable; missing rows fail as typed compile
+    errors instead of leaving a literal placeholder in argv.
+    """
+    from backend.proxy.launch_spec import LaunchCompileError
+
+    install_dir = str(active.get("install_dir") or "").strip()
+    venv_root = str(active.get("venv_path") or "").strip()
+    if not install_dir and venv_root:
+        install_dir = os.path.dirname(os.path.abspath(venv_root))
+    if not venv_root and install_dir:
+        venv_root = os.path.join(install_dir, "venv")
+    expanded: List[str] = []
+    for raw in tokens:
+        token = str(raw)
+        for name, value in (
+            ("install_dir", install_dir),
+            ("venv_root", venv_root),
+        ):
+            placeholder = "{" + name + "}"
+            if placeholder in token:
+                if not value:
+                    raise LaunchCompileError(
+                        f"active engine install is missing {name}",
+                        field=name,
+                    )
+                token = token.replace(placeholder, value)
+        expanded.append(token)
+    return expanded
+
+
 def _selected_cuda_device_count(config: Mapping[str, Any]) -> int:
     """Size of Studio's explicit GPU selection, or 0 when not selecting.
 
@@ -406,6 +442,7 @@ def compile_profile_launch(
                 for key, value in structured_config.items()
                 if key not in inactive or key in param_index or key in _ALLOWED_NONCANONICAL_KEYS
             }
+    prefix_tokens = expand_profile_path_tokens(prefix_tokens, active)
     # Studio owns the operational-metrics surface. Normalize saved settings
     # that would emit an owned flag (for example SGLang enable_metrics: true)
     # BEFORE emission, then append the canonical flag only when the active
@@ -559,6 +596,11 @@ def compile_profile_launch(
             message or f"{engine} requires {name}",
             field=name,
         )
+    file_identities = {"executable": _file_identity(executable)}
+    if source == "local_path":
+        # Local-path profiles bind a file (GGUF, Ninfer, or an engine config).
+        # Track its identity so an in-place replacement is a launch revision.
+        file_identities["model"] = _file_identity(str(model_ref))
     return LaunchSpec(
         model_id=stable_id,
         engine_id=engine,
@@ -567,7 +609,7 @@ def compile_profile_launch(
         argv=argv,
         cwd=cwd,
         env=env,
-        file_identities={"executable": _file_identity(executable)},
+        file_identities=file_identities,
     )
 
 

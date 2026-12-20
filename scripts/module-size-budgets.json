@@ -2,7 +2,7 @@
   "backend/build_progress.py": 1224,
   "backend/cuda_installer.py": 2013,
   "backend/data_store.py": 1187,
-  "backend/engines/definitions/schema.py": 2015,
+  "backend/engines/definitions/schema.py": 1968,
   "backend/engines/llama_cpp/build_service.py": 2136,
   "backend/engines/scan/help_parsers.py": 2463,
   "backend/models/hub.py": 2468,

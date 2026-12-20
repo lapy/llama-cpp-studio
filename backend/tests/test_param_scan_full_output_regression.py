@@ -26,6 +26,7 @@ from backend.engines.scan.help_parsers import (
     try_parse_json_payload,
     vllm_params_to_sections,
 )
+from backend.engines.scan.maya_help import parse_maya_serve_help_to_sections
 from backend.engines.scan.ninfer_help import parse_ninfer_serve_help_to_sections
 from backend.engines.scan.onecat_help import parse_onecat_serve_help_to_sections
 from backend.engines.scan.scanner import _prefix_sections
@@ -320,6 +321,49 @@ def test_onecatrt_serve_help_full_regression():
     assert by_key["tp"]["scalar_type"] == "int"
     assert by_key["gpu_memory_util"]["scalar_type"] == "float"
     assert by_key["lora"]["value_kind"] == "repeatable"
+
+
+def test_maya_serve_help_full_regression():
+    """Every Maya server option is catalogued with its argparse contract details."""
+    help_text = _read("maya_serve_help.txt")
+    assert help_text.startswith("usage: server.py")
+    sections = parse_maya_serve_help_to_sections(help_text, "maya")
+    coverage = compute_flag_coverage(help_text, sections)
+    assert coverage.missing == []
+    assert coverage.reserved_missing == []
+    assert coverage.interesting_missing == []
+    assert coverage.extra == []
+    assert len(coverage.help_flags) == len(coverage.parsed_flags) == 14
+    assert len(sections) == 1
+    assert len(_flat(sections)) == 14
+
+    _assert_snapshot(sections, "maya.json")
+    by_key = _by_key(sections)
+    assert {option["value"] for option in by_key["engine"]["options"]} == {
+        "mock",
+        "maya",
+        "strata",
+    }
+    assert by_key["idle_unload"]["scalar_type"] == "float"
+    assert by_key["script"]["value_kind"] == "repeatable"
+    assert by_key["script"]["multiple"] is True
+    assert by_key["script"]["default"] is None
+    assert by_key["port"]["default"] == 8095
+    assert by_key["engine"]["default"] == "mock"
+    for key in (
+        "engine",
+        "config",
+        "host",
+        "port",
+        "api_key",
+        "open",
+        "parent_pipe",
+        "script",
+        "help",
+    ):
+        assert by_key[key]["reserved"] is True
+    for key in ("gpu", "idle_unload", "fit_max_tokens", "mcp_config", "tokenizer"):
+        assert by_key[key]["reserved"] is False
 
 
 def test_audio_cpp_full_scan_log_regression():

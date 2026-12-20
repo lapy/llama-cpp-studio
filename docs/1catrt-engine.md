@@ -184,8 +184,8 @@ legacy `v1.` tag filter. Full captured-help scan regressions cover legacy
 advertised flag is parsed, with no missing or extra catalog entries.
 
 Hardware verification (2026-12-20): a fresh isolated dev container was built
-from this branch on the Unraid Docker host `10.0.1.9` (SSH port 22) with one
-Tesla V100-SXM2-32GB exposed. `POST /api/engines/1catrt/install-source` for
+from this branch with one Tesla V100-SXM2-32GB exposed.
+`POST /api/engines/1catrt/install-source` for
 upstream `v2.0.0` completed in ~5m51s (CMake SM70 build ~2m18s, Cargo built with
 the checkout-pinned Rust 1.95.0), publishing `source-v2.0.0` at commit
 `6a24bfa209991cf13807c97a7f7bb8a9a96c4158`. The resulting `onecat 2.0.0`
@@ -194,7 +194,7 @@ returned healthy with ABI 20302 and 31.4 GiB free on the V100; the explicit
 parameter scan returned all 46 parameters with no scan error. A
 `Qwen2.5-1.5B-Instruct-GGUF` Q4_K_M record showed `1catrt` in its compatible
 engines and launched through Studio's proxy in ~20s using the resolved HF-cache
-GGUF path, the stable `--served-name`, and Studio-owned `--host 127.0.0.1`.
+GGUF path, the stable `--served-name`, and Studio-owned loopback host.
 Studio's connect-test returned `Pong.` with usage including
 `prompt_tokens_details.cached_tokens`, and a streaming
 `/v1/chat/completions` request produced SSE chunks through the proxy.
