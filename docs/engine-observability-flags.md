@@ -55,6 +55,7 @@ they appear in `custom_args`.
 | `audio_cpp`                                           | `--log-file`                                               | Would redirect the process log.                                                     |
 | `ninfer_all`                                          | `--log-level`, `--model-id`, `--config`, `--ngram-table`, `--loop-adapter`, `--draft-model`, `--host`, `--request-log-jsonl`, `--request-log-max-mib`, `--request-log-keep` | Would silence the log or collide with Studio-composed identity, companions, port/host and managed logging/request-metadata flags. |
 | `1catrt`                                              | `--model`, `--served-name`, `--host`, `--port`, `--api-key` | Would collide with Studio-composed model/alias/host/port arguments; an engine API key would reject Studio's unauthenticated loopback proxy requests. |
+| `maya`                                                | `--engine`, `--config`, `--host`, `--port`                  | Studio composes the engine selector, imported JSON config, loopback host and managed port; Maya's own JSON config owns engine logging and request behavior. |
 
 `--log-disable` and `--log-file` (llama.cpp) are the two common ways a model
 configuration can make the UI look dead while the server is running.

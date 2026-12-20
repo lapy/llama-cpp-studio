@@ -24,6 +24,7 @@ from backend.engines.scan.help_parsers import (
     vllm_params_to_sections,
     sglang_params_to_sections,
 )
+from backend.engines.scan.maya_help import parse_maya_serve_help_to_sections
 from backend.engines.scan.ninfer_help import parse_ninfer_serve_help_to_sections
 from backend.engines.scan.onecat_help import parse_onecat_serve_help_to_sections
 from backend.engines.params import (
@@ -1149,6 +1150,12 @@ DEFINITION_HELP_PARSERS = {
     ),
     "ninfer_help": parse_ninfer_serve_help_to_sections,
     "onecat_help": parse_onecat_serve_help_to_sections,
+    "maya_help": parse_maya_serve_help_to_sections,
+    # A Python server's argparse help is the same shape as LMDeploy's
+    # argparse-based server help; definitions may use this generic name.
+    "python_argparse_help": lambda text, engine: lmdeploy_params_to_sections(
+        parse_lmdeploy_api_server_help(text)
+    ),
 }
 
 
@@ -1161,6 +1168,7 @@ def scan_definition_engine_version(engine: str, version_row: dict) -> dict:
     Python-owned. Generated engines never reach this path.
     """
     from backend.proxy.profile_launch import (
+        expand_profile_path_tokens,
         profile_executable,
         profile_scan_contract,
         profile_variant_executable,
@@ -1209,6 +1217,10 @@ def scan_definition_engine_version(engine: str, version_row: dict) -> dict:
             str(last_error or f"{engine} executable unavailable"),
         )
     executable, prefix, cwd_mode = selected
+    try:
+        prefix = expand_profile_path_tokens(prefix, version_row)
+    except Exception as exc:  # noqa: BLE001 — report the typed launch failure as scan error
+        return _error_entry(executable, str(exc))
 
     bin_dir = os.path.dirname(executable)
     venv_root = os.path.dirname(bin_dir)

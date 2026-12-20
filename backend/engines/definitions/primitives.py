@@ -38,7 +38,10 @@ Recipe ``with`` keys consumed here:
   ``{code}`` and ``{rel}``)
 - ``destination``/``workspace_from`` for ``vcs.seal_checkout``
 - ``interpreter``/``script_from``/``cwd_from``/``env_from`` for
-  ``exec.run_logged`` (append stays tri-state)
+  ``exec.run_logged`` (append stays tri-state). A dynamic setup command may use
+  ``interpreter_from``, ``script_subpath``, literal ``args``, ``args_from``
+  (shell-split when a string), and ``require_args`` / ``empty_args_error`` to
+  reject an unconfigured command before spawning it.
 - ``url_from``/``path_from`` for ``archive.download`` (delegates to the
   installer's streaming downloader), ``path_from``/``expected_from`` for
   ``archive.verify_sha256``, ``root_from`` for ``archive.verify_checksums_file``
@@ -46,7 +49,8 @@ Recipe ``with`` keys consumed here:
   ``dest_from``/``delete_after`` for ``archive.extract_tar``
   (path-traversal-guarded r:gz), and ``root_from``/``filename``/``chmod``/
   ``chmod_or``/``required``/``label``/``error`` for ``artifact.locate``
-  (``label`` renames the produced key for plans locating several files).
+  (``label`` renames the produced key for plans locating several files; a
+  wildcard filename selects the newest matching basename).
   Archive steps accept ``progress`` (+ ``progress_message`` or
   ``progress_message_from`` naming a produced label) because Unsloth's
   legacy flow announced each network stage.
@@ -55,7 +59,9 @@ Recipe ``with`` keys consumed here:
 from __future__ import annotations
 
 import asyncio
+import fnmatch
 import os
+import shlex
 from typing import Any, Dict, Mapping, Optional
 
 from .executor import PrimitiveExecutionError
@@ -170,7 +176,7 @@ async def run_shared_primitive(
         # The venv bootstrap can run `python -m venv` for up to 300s; engine
         # overrides (e.g. vLLM's Python gate) apply on the worker thread.
         await asyncio.to_thread(installer._ensure_venv)
-        return {"venv": installer._venv_path}
+        return {"venv": installer._venv_path, "venv_python": installer._venv_python()}
 
     if primitive == "pip.install_package":
         with_ = step.with_
@@ -320,8 +326,36 @@ async def run_shared_primitive(
                 declared_argv = [str(produced)]
         if not declared_argv:
             script = str(requirements.get(str(with_.get("script_from") or "script")) or "")
-            declared_argv = [str(with_.get("interpreter") or "bash"), script]
+            if script and with_.get("script_subpath"):
+                script = os.path.join(script, str(with_["script_subpath"]))
+            if with_.get("interpreter_from"):
+                interpreter = str(requirements.get(str(with_["interpreter_from"])) or "")
+                if not interpreter:
+                    raise PrimitiveExecutionError(
+                        f"interpreter input {with_['interpreter_from']!r} was empty"
+                    )
+            else:
+                interpreter = str(with_.get("interpreter") or "bash")
+            declared_argv = [interpreter, script] if script else [interpreter]
         argv = declared_argv
+        argv.extend(str(token) for token in (with_.get("args") or ()))
+        extra_args = (
+            requirements.get(str(with_.get("args_from") or "")) if with_.get("args_from") else None
+        )
+        if isinstance(extra_args, str):
+            extra_tokens = shlex.split(extra_args)
+        elif isinstance(extra_args, (list, tuple)):
+            extra_tokens = [str(token) for token in extra_args]
+        else:
+            extra_tokens = []
+        if with_.get("require_args") and not extra_tokens:
+            raise PrimitiveExecutionError(
+                str(
+                    with_.get("empty_args_error")
+                    or f"required arguments input {with_.get('args_from')!r} was empty"
+                )
+            )
+        argv.extend(extra_tokens)
         stage = str(with_.get("stage") or "install_source")
         kwargs: Dict[str, Any] = {}
         if "append" in with_:
@@ -621,10 +655,20 @@ async def run_shared_primitive(
         # `label` renames the output so one plan can locate several artifacts.
         label = str(step.with_.get("label") or "binary")
         found = None
-        for dirpath, _, filenames in os.walk(root):
-            if filename in filenames:
-                found = os.path.join(dirpath, filename)
-                break
+        if any(character in filename for character in "*?["):
+            matches = []
+            for dirpath, _, filenames in os.walk(root):
+                for candidate in filenames:
+                    if fnmatch.fnmatch(candidate, filename):
+                        matches.append(os.path.join(dirpath, candidate))
+            found = (
+                max(matches, key=lambda path: (os.path.getmtime(path), path)) if matches else None
+            )
+        else:
+            for dirpath, _, filenames in os.walk(root):
+                if filename in filenames:
+                    found = os.path.join(dirpath, filename)
+                    break
         if not found:
             if not step.with_.get("required", True):
                 return {label: ""}

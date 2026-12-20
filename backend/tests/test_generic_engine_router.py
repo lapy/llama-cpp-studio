@@ -23,7 +23,7 @@ from backend.routes import engine_versions as ev
 
 
 # Engines whose lifecycle is the shared python-venv installer machinery.
-VENV_ENGINES = ("1cat_vllm", "sglang", "sglang_sxm2", "sglang_v100", "vllm")
+VENV_ENGINES = ("1cat_vllm", "maya", "sglang", "sglang_sxm2", "sglang_v100", "vllm")
 
 # The complete lifecycle registry: the converted python-venv engines, the
 # native llama family (verb overrides, no installer machinery), ReVolta
@@ -36,6 +36,7 @@ EXPECTED_LIFECYCLE = {
     "ik_llama",
     "llama_cpp",
     "lmdeploy",
+    "maya",
     "ninfer_all",
     "1catrt",
     "revolta",
@@ -60,6 +61,7 @@ PAYLOADS = {
     "sglang_v100": COMMIT_PAYLOAD,
     "sglang_sxm2": COMMIT_PAYLOAD,
     "1cat_vllm": RELEASES_PAYLOAD,
+    "maya": COMMIT_PAYLOAD,
 }
 
 # What each record's declared update source derives from PAYLOADS.
@@ -71,6 +73,7 @@ LATEST_VERSION = {
     # The legacy engine declares tag_prefix v1.: the v2 Rust generation is
     # not offered as an update to the Python installer.
     "1cat_vllm": "1.6.1",
+    "maya": "f" * 12,
 }
 
 # Declared source-install defaults (the definitions' settings_defaults).
@@ -80,13 +83,14 @@ DEFAULT_SOURCE_REPO = {
     "sglang_v100": "https://github.com/haohervchb/sglang-V100.git",
     "sglang_sxm2": "https://github.com/dg1kjd/sglang-sxm2.git",
     "1cat_vllm": "https://github.com/1CatAI/1CatRT.git",
+    "maya": "https://github.com/mw00/project-maya.git",
 }
 
 DEFAULT_SOURCE_BRANCH = {"1cat_vllm": "release/v1.6"}
 
 # The SM70 SGLang forks declare ``prefer_source_install``: plain ``install``
 # must schedule a source build instead of a release install.
-PREFER_SOURCE = {"sglang_v100", "sglang_sxm2"}
+PREFER_SOURCE = {"maya", "sglang_v100", "sglang_sxm2"}
 
 
 class StubInstaller:

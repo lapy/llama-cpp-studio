@@ -585,6 +585,13 @@ const PRESENTATION_BY_KIND = Object.freeze({
       subtitle: 'Safetensors via a Python environment.',
     }),
   }),
+  maya: Object.freeze({
+    icon: 'pi-sparkles',
+    card: Object.freeze({
+      mark: Object.freeze({ icon: 'pi pi-sparkles' }),
+      subtitle: 'Multi-model native suite via its Python HTTP API.',
+    }),
+  }),
 })
 
 /**

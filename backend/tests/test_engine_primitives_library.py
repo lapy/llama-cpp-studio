@@ -32,6 +32,9 @@ class _FakeInstaller:
     def _ensure_venv(self):
         self.calls.append(("ensure_venv",))
 
+    def _venv_python(self):
+        return "/venv/bin/python"
+
     def _detect_installed_version(self):
         return "1.2.3"
 
@@ -213,7 +216,7 @@ async def test_make_engine_runner_routes_engine_then_shared_then_raises():
     assert out == {"done": True} and seen["called"]
 
     out = await runner("venv.create", _step(), {}, {})
-    assert out == {"venv": "/venv"}
+    assert out == {"venv": "/venv", "venv_python": "/venv/bin/python"}
 
     with pytest.raises(PrimitiveExecutionError):
         await runner("vcs.teleport", _step(), {}, {})

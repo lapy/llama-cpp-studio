@@ -7,6 +7,7 @@ from typing import Any, Dict, Optional
 
 from fastapi import APIRouter, Body, HTTPException
 
+from backend.concurrency import run_blocking
 from backend.engines.registry import VALID_ENGINE_IDS
 from backend.logging_config import get_logger, log_failure
 from backend.model_catalog import ModelCatalogService
@@ -244,6 +245,32 @@ async def import_audio_bundle(payload: dict = Body(default_factory=dict)):
     source_path = str(payload.get("source_path") or "").strip()
     if not source_path:
         raise HTTPException(status_code=400, detail="source_path is required")
+    engine_id = str(payload.get("engine_id") or payload.get("engine") or "").strip()
+    if engine_id:
+        from backend.engines.definitions.loader import load_default_engine_definitions
+        from backend.models.prepared_import import import_prepared_json_model
+
+        definition = load_default_engine_definitions().get(engine_id)
+        if definition is None:
+            raise HTTPException(status_code=400, detail=f"Unknown engine {engine_id!r}")
+        if not dict(definition.model_import or ()):
+            raise HTTPException(
+                status_code=400,
+                detail=f"{definition.label} does not declare local model import",
+            )
+        try:
+            result = await run_blocking(
+                import_prepared_json_model,
+                engine_id,
+                source_path,
+                display_name=str(payload.get("display_name") or ""),
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        get_progress_manager().emit(
+            "models_changed", {"action": "imported", "model_id": result.get("model_id")}
+        )
+        return result
     installer = get_audio_model_installer()
     try:
         installer._active_version()

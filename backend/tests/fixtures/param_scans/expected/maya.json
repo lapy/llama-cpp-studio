@@ -1,0 +1,231 @@
+[
+  {
+    "key": "api_key",
+    "primary_flag": "--api-key",
+    "negative_flag": null,
+    "flags": [
+      "--api-key"
+    ],
+    "value_kind": "scalar",
+    "type": "string",
+    "scalar_type": "string",
+    "default": null,
+    "section_id": "options",
+    "options": [],
+    "multiple": false,
+    "reserved": true
+  },
+  {
+    "key": "config",
+    "primary_flag": "--config",
+    "negative_flag": null,
+    "flags": [
+      "--config"
+    ],
+    "value_kind": "scalar",
+    "type": "string",
+    "scalar_type": "string",
+    "default": null,
+    "section_id": "options",
+    "options": [],
+    "multiple": false,
+    "reserved": true
+  },
+  {
+    "key": "engine",
+    "primary_flag": "--engine",
+    "negative_flag": null,
+    "flags": [
+      "--engine"
+    ],
+    "value_kind": "enum",
+    "type": "select",
+    "scalar_type": "string",
+    "default": "mock",
+    "section_id": "options",
+    "options": [
+      "mock",
+      "maya",
+      "strata"
+    ],
+    "multiple": false,
+    "reserved": true
+  },
+  {
+    "key": "fit_max_tokens",
+    "primary_flag": "--fit-max-tokens",
+    "negative_flag": null,
+    "flags": [
+      "--fit-max-tokens"
+    ],
+    "value_kind": "flag",
+    "type": "bool",
+    "scalar_type": "string",
+    "default": null,
+    "section_id": "options",
+    "options": [],
+    "multiple": false,
+    "reserved": false
+  },
+  {
+    "key": "gpu",
+    "primary_flag": "--gpu",
+    "negative_flag": null,
+    "flags": [
+      "--gpu"
+    ],
+    "value_kind": "scalar",
+    "type": "string",
+    "scalar_type": "string",
+    "default": null,
+    "section_id": "options",
+    "options": [],
+    "multiple": false,
+    "reserved": false
+  },
+  {
+    "key": "help",
+    "primary_flag": "--help",
+    "negative_flag": null,
+    "flags": [
+      "-h",
+      "--help"
+    ],
+    "value_kind": "flag",
+    "type": "bool",
+    "scalar_type": "string",
+    "default": null,
+    "section_id": "options",
+    "options": [],
+    "multiple": false,
+    "reserved": true
+  },
+  {
+    "key": "host",
+    "primary_flag": "--host",
+    "negative_flag": null,
+    "flags": [
+      "--host"
+    ],
+    "value_kind": "scalar",
+    "type": "string",
+    "scalar_type": "string",
+    "default": null,
+    "section_id": "options",
+    "options": [],
+    "multiple": false,
+    "reserved": true
+  },
+  {
+    "key": "idle_unload",
+    "primary_flag": "--idle-unload",
+    "negative_flag": null,
+    "flags": [
+      "--idle-unload"
+    ],
+    "value_kind": "scalar",
+    "type": "float",
+    "scalar_type": "float",
+    "default": null,
+    "section_id": "options",
+    "options": [],
+    "multiple": false,
+    "reserved": false
+  },
+  {
+    "key": "mcp_config",
+    "primary_flag": "--mcp-config",
+    "negative_flag": null,
+    "flags": [
+      "--mcp-config"
+    ],
+    "value_kind": "scalar",
+    "type": "string",
+    "scalar_type": "string",
+    "default": null,
+    "section_id": "options",
+    "options": [],
+    "multiple": false,
+    "reserved": false
+  },
+  {
+    "key": "open",
+    "primary_flag": "--open",
+    "negative_flag": null,
+    "flags": [
+      "--open"
+    ],
+    "value_kind": "flag",
+    "type": "bool",
+    "scalar_type": "string",
+    "default": null,
+    "section_id": "options",
+    "options": [],
+    "multiple": false,
+    "reserved": true
+  },
+  {
+    "key": "parent_pipe",
+    "primary_flag": "--parent-pipe",
+    "negative_flag": null,
+    "flags": [
+      "--parent-pipe"
+    ],
+    "value_kind": "flag",
+    "type": "bool",
+    "scalar_type": "string",
+    "default": null,
+    "section_id": "options",
+    "options": [],
+    "multiple": false,
+    "reserved": true
+  },
+  {
+    "key": "port",
+    "primary_flag": "--port",
+    "negative_flag": null,
+    "flags": [
+      "--port"
+    ],
+    "value_kind": "scalar",
+    "type": "int",
+    "scalar_type": "int",
+    "default": 8095,
+    "section_id": "options",
+    "options": [],
+    "multiple": false,
+    "reserved": true
+  },
+  {
+    "key": "script",
+    "primary_flag": "--script",
+    "negative_flag": null,
+    "flags": [
+      "--script"
+    ],
+    "value_kind": "repeatable",
+    "type": "list",
+    "scalar_type": "string",
+    "default": null,
+    "section_id": "options",
+    "options": [],
+    "multiple": true,
+    "reserved": true
+  },
+  {
+    "key": "tokenizer",
+    "primary_flag": "--tokenizer",
+    "negative_flag": null,
+    "flags": [
+      "--tokenizer"
+    ],
+    "value_kind": "scalar",
+    "type": "string",
+    "scalar_type": "string",
+    "default": null,
+    "section_id": "options",
+    "options": [],
+    "multiple": false,
+    "reserved": false
+  }
+]
