@@ -187,6 +187,11 @@ class PythonVenvInstaller(CancellableOperationManager, ABC):
         return final_name
 
     def _ensure_venv(self) -> None:
+        """Create the venv on first use (``python -m venv`` runs up to 300s).
+
+        Synchronous on purpose: async callers dispatch it to a worker thread so
+        the single API event loop never blocks on the interpreter bootstrap.
+        """
         if os.path.exists(self._venv_python()):
             return
         os.makedirs(self._base_dir, exist_ok=True)

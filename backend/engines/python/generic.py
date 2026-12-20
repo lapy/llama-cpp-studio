@@ -305,7 +305,7 @@ class GenericVenvInstaller(PythonVenvInstaller):
         metadata.update(dict(self._lifecycle().get("runtime_metadata") or {}))
         return metadata
 
-    def _compose_build_env(self) -> Dict[str, str]:
+    async def _compose_build_env(self) -> Dict[str, str]:
         lifecycle = self._lifecycle()
         env = dict(os.environ)
         if str(lifecycle.get("build_env") or "") == "cuda":
@@ -363,7 +363,7 @@ class GenericVenvInstaller(PythonVenvInstaller):
         if lifecycle.get("build_rust"):
             from backend.engines.python.rust_toolchain import compose_rust_env
 
-            compose_rust_env(self, env, self._managed_tools_dir("rust"))
+            await compose_rust_env(self, env, self._managed_tools_dir("rust"))
         # The venv must stay ahead of cargo/rustup shims in PATH.
         self._prepend_path(env, os.path.dirname(self._venv_python()))
         return env
@@ -379,7 +379,7 @@ class GenericVenvInstaller(PythonVenvInstaller):
         remembers the metadata so failure bookkeeping can include it, exactly
         like the legacy per-engine flows did.
         """
-        build_env = self._compose_build_env()
+        build_env = await self._compose_build_env()
         runtime = self._runtime_metadata()
         self._composed_runtime = dict(runtime)
         return {"build_env": build_env, "runtime_meta": runtime}
@@ -542,7 +542,9 @@ class GenericVenvInstaller(PythonVenvInstaller):
             if options.get("rust_hint"):
                 from backend.engines.python.rust_toolchain import discover_rust_bin_dir
 
-                if not discover_rust_bin_dir(build_env, self._managed_tools_dir("rust")):
+                if not await asyncio.to_thread(
+                    discover_rust_bin_dir, build_env, self._managed_tools_dir("rust")
+                ):
                     raise RuntimeError(
                         f"{exc}; Rust toolchain (cargo/rustc) was not found"
                     ) from exc

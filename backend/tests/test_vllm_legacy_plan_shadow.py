@@ -54,7 +54,7 @@ def _make_installer(tmp_path: Path, calls: list, *, detected="0.6.3"):
     async def fake_progress(progress, message, **kwargs):
         calls.append(("progress", progress, message))
 
-    def fake_compose_build_env():
+    async def fake_compose_build_env():
         calls.append(("cuda_env",))
         return {"CUDA_HOME": "/fake-cuda", "VIRTUAL_ENV": installer._venv_path}
 

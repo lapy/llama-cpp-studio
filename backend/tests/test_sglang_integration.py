@@ -754,7 +754,7 @@ async def test_v100_build_environment_comes_from_studio_cuda(tmp_path, monkeypat
         manager,
         _v100_option("prepare_build"),
         checkout=str(checkout),
-        base_env=manager._compose_build_env(),
+        base_env=await manager._compose_build_env(),
     )
 
     assert env["CUDA_HOME"] == str(cuda_path)

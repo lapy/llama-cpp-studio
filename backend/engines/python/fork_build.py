@@ -13,6 +13,7 @@ returns ``{"install_env": {...}}`` for the builder command.
 
 from __future__ import annotations
 
+import asyncio
 import os
 import re
 import shutil
@@ -165,11 +166,13 @@ async def prepare_fork_build(
     }
     _require(not unknown, f"build.prepare_fork has unknown options {sorted(unknown)}")
 
-    host._ensure_venv()
     env = {str(key): str(value) for key, value in dict(base_env).items()}
     root = str(getattr(host, "_base_dir", ""))
     venv = str(getattr(host, "_venv_path", ""))
-    venv_python = str(host._venv_python())
+    # The venv bootstrap runs `python -m venv` (up to 300s) on first use; keep
+    # it off the event loop like the rest of this async preparation.
+    await asyncio.to_thread(host._ensure_venv)
+    venv_python = await asyncio.to_thread(host._venv_python)
     cuda_home = str(env.get("CUDA_HOME") or "")
 
     if options.get("require_cuda_nvcc"):
