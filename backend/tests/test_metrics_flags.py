@@ -124,3 +124,5 @@ def test_log_destination_surface_is_reserved_even_when_build_omits_a_flag():
     assert "--log-level" in owned_log_flag_set("lmdeploy")
     assert "--disable-log-stats" in owned_log_flag_set("vllm")
     assert "--log-requests-target" in owned_log_flag_set("sglang")
+    # NInfer-All: --log-level off would silence the stream the viewer reads.
+    assert "--log-level" in owned_log_flag_set("ninfer_all")

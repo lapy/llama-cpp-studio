@@ -33,6 +33,27 @@ def _is_section_heading(line: str) -> bool:
     return bool(re.search(r"[A-Za-z]", stripped))
 
 
+# Flags the ninfer runtime profile owns (``backend/engines/definitions/ninfer_all.yaml``):
+# the bound model id, artifact-derived companions, the Studio port/host surface,
+# and Studio-managed logging / request-metadata / device arguments. Keeping them
+# out of the editable catalog stops a saved setting colliding with the launch
+# the profile composes.
+STUDIO_OWNED_KEYS = frozenset(
+    {
+        "model_id",
+        "config",
+        "host",
+        "ngram_table",
+        "loop_adapter",
+        "draft_model",
+        "log_level",
+        "request_log_jsonl",
+        "request_log_max_mib",
+        "request_log_keep",
+    }
+)
+
+
 def _is_option_line(line: str) -> bool:
     stripped = str(line or "").strip()
     if not stripped.startswith("-") or "--" not in stripped:
@@ -92,4 +113,9 @@ def parse_ninfer_serve_help_to_sections(text: str, engine: str = "") -> List[dic
         )
         if row:
             rows.append(row)
-    return group_params_into_sections(_merge_param_rows(rows))
+    sections = group_params_into_sections(_merge_param_rows(rows))
+    for section in sections:
+        for param in section.get("params") or ():
+            if param.get("key") in STUDIO_OWNED_KEYS:
+                param["reserved"] = True
+    return sections

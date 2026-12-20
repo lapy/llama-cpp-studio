@@ -31,7 +31,7 @@ With `schema_version: 2`, these sections are also accepted and validated
 | --- | --- |
 | `lifecycle` | Generic lifecycle record: update source, binary/root/log/state names, URL prefix, status shape, install-settings fallbacks, override env, Python range |
 | `settings_defaults` | Persisted install/build-settings defaults served by the generic settings verbs |
-| `runtime_profiles` | Launch profiles (`executable`, `model_binding`, `port_binding`, `argv_prefix`, `env`) compiled by the shared launch path |
+| `runtime_profiles` | Launch profiles (`executable`, `model_binding`, `port_binding`, `alias_binding`, `managed_args`, `argv_prefix`, `companion_args`, `env`) compiled by the shared launch path |
 | `recipes` | Install/source/sync/remove plans over the shared `INSTALL_PRIMITIVES` vocabulary, executed by `GenericVenvInstaller` / native hosts |
 | `discovery` | Declared help-probe argv/cwd/env and parser kind for parameter discovery |
 | `launch_policy` | CPU support, GPU architectures, GPU-only env invariants, runtime-context key |
@@ -211,7 +211,145 @@ Checks (also run in `npm run lint`): `python scripts/engine-literals-ratchet.py`
 `npm run openapi:check`, `npm run build-defaults:check`,
 `npm run legacy-routes:check`.
 
-## 6. Verification boundary
+## 6. Launch-contract checklist — complete this in the onboarding PR
+
+A validating definition is not yet a running engine. The NInfer-All onboarding
+needed follow-up PRs for contracts the first PR did not exercise: a recipe
+output key, the engine's public model name, Studio-managed logging/request
+metadata, and GPU-selection-derived device arguments. Do these in the same PR
+that adds the definition, with the guarding tests beside them.
+
+### 6.1 Model identity and the public name
+
+- Choose `model_binding.source` deliberately. With `huggingface_id` the proxy
+  rewrites a request's `model` to the repository id (vLLM, SGLang, LMDeploy).
+  With `local_path` the proxy rewrites it to the **stable Studio proxy id**, so
+  the engine must accept that id as its public model name.
+- If the engine validates the request's `model` field (NInfer-All does), declare
+  `alias_binding` so the launch passes the stable id (NInfer-All:
+  `--model-id`), or use a `launch_family` that emits its own alias (the GGUF
+  family's `--alias`). The command line overrides a launch file's own model
+  name; NInfer-All's launch file sets `model-id = nemochonk-nano`, which is
+  exactly the mismatch that made every request fail with `model_not_found`.
+- Engine-native names remain **aliases** in model config (`model_alias`,
+  `swap_aliases`). Never require clients to send an engine-native name:
+  Connect snippets, `POST /api/models/{id}/connect-test` and
+  `/v1/models/{stable-id}` all use the stable id.
+- Tests: compiled argv contains the alias flag and the stable id;
+  `_use_model_name(model, config, stable_id, engine) == stable_id`; schema
+  accepts/validates `alias_binding`; a live `POST .../connect-test` returns 200.
+
+### 6.2 Studio-owned launch surface
+
+- Declare the port through `port_binding`; `--port` and `--host` are Studio's.
+- Artifact-derived inputs (model path, launch config, n-gram table, adapters)
+  belong in `model_binding` / `companion_args`, never in user-editable params.
+- Every flag Studio composes must be **reserved** in the scanned parameter
+  catalog so a saved setting or custom argument cannot collide with it. Shared
+  help parsers use `RESERVED_FLAGS`; a dedicated parser (`ninfer_help`) marks
+  its Studio-owned keys reserved (see `STUDIO_OWNED_KEYS`). Add a parser test
+  that asserts the reserved set, and a compile test that `custom_args`
+  repeating an owned flag raises `LaunchCompileError`.
+- Saved settings that would repeat a Studio-managed flag are stripped before
+  emission (see `strip_managed_config` / the profile's `managed_args` handling),
+  so old configurations keep working after Studio takes ownership.
+
+### 6.3 Logging
+
+- The log viewer and diagnostics read the engine's stderr. Keep that stream
+  readable: for NInfer-All the profile passes `--log-level info` via
+  `managed_args`, and `OWNED_LOG_ARGS["ninfer_all"]` reserves `--log-level`
+  so a saved `off` or a custom argument cannot silence the viewer.
+- Apply the same rule to any flag that can silence or redirect the log
+  (`--log-file`, `--log-disable`, `--log-level`, `--log-requests-target`, …).
+  Presentation-only flags (colours, panels, verbosity details) stay user
+  settings.
+- Verify after start: `GET /api/proxy/models/{stable-id}/logs` shows the
+  startup lines and request lifecycle.
+
+### 6.4 Request metadata
+
+- The proxy observer reads the successful response: OpenAI `usage` (including
+  `prompt_tokens_details.cached_tokens` and
+  `completion_tokens_details.reasoning_tokens`), top-level llama.cpp-compatible
+  `timings` (`prompt_n`, `prompt_ms`, `prompt_per_second`, `predicted_n`,
+  `predicted_ms`, `predicted_per_second`), native counters or `meta_info`.
+  Confirm the engine actually returns that shape and add a test feeding a real
+  response through `UsageObserver` that asserts input/output/cached/reasoning
+  and `native_timing`. (NInfer-All returns both `usage` and `timings` by
+  default.)
+- If the engine has a structured request-metadata log, enable it through
+  `managed_args`: for NInfer-All, `--request-log-jsonl` at
+  `<data>/logs/ninfer_all-requests/<stable-id>.jsonl`, rotated with
+  `--request-log-max-mib 64` and `--request-log-keep 2`. The compile step
+  creates the directory. The proxy's request history still takes counts and
+  rates from the response payload; the JSONL is the engine-side measurement
+  log for diagnostics.
+- Live: a successful completion's request record shows `usage` and engine
+  timing, and the JSONL file exists.
+
+### 6.5 GPU selection and device arguments
+
+- `gpu_mode: selected` narrows `CUDA_VISIBLE_DEVICES` in the compiled launch
+  (shared `_compile_env`); the process therefore sees the chosen devices as
+  indices `0..N-1`.
+- An engine that needs a numeric device list (NInfer-All `--devices`) declares
+  it in `managed_args` with `value_from: selected_cuda_devices`. The profile
+  then emits `--devices 0,1,...,N-1` for the selected 1–8 GPUs, owns the
+  mutually exclusive `--device` spelling as well, and drops a saved
+  `device`/`devices` value while the selection is active. With inherited
+  visibility (`gpu_mode: inherit`) the saved settings remain the user's.
+- Tests: multi-GPU selection emits `0,1,...`; one GPU emits `0`; stale
+  `device`/`devices` values disappear under selection; inherit mode keeps
+  `devices`; a custom `--device`/`--devices` is rejected while selection
+  supplies the list. Live check: the engine log shows every selected GPU in
+  use, not just device 0; change the selection and confirm the list follows.
+
+### 6.6 Recipes and runtime paths
+
+- Every step's `produces` must be the **exact key the primitive emits**.
+  `artifact.locate` emits `{with.label or "binary": path}` — set `label` to the
+  declared output name (NInfer-All's missing `label: server` failed the install
+  with `step did not produce declared outputs ['server']` after downloading and
+  extracting). `backend/tests/test_engine_recipe_wiring.py` guards this class
+  statically.
+- Run the complete install recipe **end to end** in a test with mocked external
+  services (GitHub release payload, checksum manifest, download, fake `zstd`
+  over a real tar), an isolated store and patched activation. Assert the
+  published row carries the real located binary. Planning/extraction tests
+  alone do not catch a wiring mismatch.
+- Keep blocking work off the event loop: `asyncio.to_thread` for toolchain
+  discovery (`shutil.which`, `os.access`, `makedirs`), venv bootstrap, archive
+  hashing/joining/extraction and downloads. Make env-composition helpers async
+  when they probe the filesystem.
+- A declared plan field must be enforced: `timeout_s` (executor) and
+  `accepted_exit_codes` / `check_exit` (primitives) must have behaviour, not
+  just schema validation.
+- Every HTTP download uses a bounded `httpx.Timeout` (connect/read/write/pool);
+  never `timeout=None`. Streaming a multi-GB body stays unbounded between
+  chunks.
+- Re-run the generated-artifact gates. Editing any file shifts the engine
+  literal line numbers: regenerate `docs/engine-parity-inventory.{json,md}`
+  (`python scripts/parity-inventory.py`) and run the literal/module-size
+  ratchets before opening the PR.
+
+### 6.7 Hardware smoke before merge
+
+Unit tests, mocked toolchains and CI establish software behavior only. On the
+target GPU host (otherwise record the exact caveat in the PR and report):
+
+1. install the release through `/api/engines/{engine}/install` and activate it;
+2. select the GPUs and start the model;
+3. `POST /api/models/{id}/connect-test` returns 200;
+4. `POST /v1/chat/completions` succeeds with the stable proxy id and with an
+   alias, streaming and non-streaming;
+5. request history shows `usage` and engine timing; the structured request-log
+   JSONL exists;
+6. the engine log shows the expected model name and all selected devices, with
+   no unknown-flag errors;
+7. restart after changing the GPU selection and confirm `--devices` follows it.
+
+## 7. Verification boundary
 
 The acceptance test proves the control-plane/data path: validation, registry
 derivation, generic HTTP resolution, profile/recipe resolution and absence of
@@ -219,4 +357,6 @@ engine-specific source. It does not execute an install (offline recipe execution
 is covered by `backend/tests/test_engine_definitions_generic.py`), run the
 frontend (covered by `frontend/src/engines/tests/presentationOverlay.test.js`
 and `frontend/src/stores/engines.server.test.js`), or verify real inference.
-Native hosts remain covered by their own host tests.
+Native hosts remain covered by their own host tests. The section 6 checklist
+is the bar for shipping a new engine: automated end-to-end coverage plus the
+recorded hardware smoke.

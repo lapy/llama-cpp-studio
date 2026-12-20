@@ -52,6 +52,21 @@ def test_ninfer_all_definition_is_yaml_owned():
     profile = definition.profile("")
     assert profile["executable"] == {"kind": "native_artifact", "name": "server_binary_path"}
     assert profile["model_binding"] == {"mode": "positional", "source": "local_path"}
+    # ninfer-serve validates the request's `model` field against its public
+    # name; Studio's proxy id is that name, so the launch binds it explicitly.
+    assert profile["alias_binding"] == {"flag": "--model-id"}
+    # Studio-managed launch surface: logging, structured request metadata and
+    # the GPU-selection-derived device list.
+    assert [
+        (entry["flag"], entry.get("value") or entry.get("value_from"))
+        for entry in profile["managed_args"]
+    ] == [
+        ("--log-level", "info"),
+        ("--request-log-jsonl", "request_log"),
+        ("--request-log-max-mib", "64"),
+        ("--request-log-keep", "2"),
+        ("--devices", "selected_cuda_devices"),
+    ]
     assert {entry["key"] for entry in profile["companion_args"]} == {
         "config",
         "ngram_table",
@@ -187,21 +202,183 @@ def test_ninfer_profile_compiles_model_path_companions_and_port(monkeypatch, tmp
     }
     spec = profile_launch.compile_profile_launch(model, {}, "model-stable", ENGINE_ID)
     assert spec.executable == str(executable)
-    assert spec.argv[0] == str(tmp_path / "demo.ninfer")
-    assert spec.argv[1:7] == [
+    from backend.paths import studio_data_dir
+
+    expected_request_log = os.path.join(
+        studio_data_dir(), "logs", f"{ENGINE_ID}-requests", "model-stable.jsonl"
+    )
+    assert os.path.isdir(os.path.dirname(expected_request_log))
+    assert spec.argv == [
+        str(tmp_path / "demo.ninfer"),
         "--config",
         str(tmp_path / "demo.ini"),
         "--ngram-table",
         str(tmp_path / "table.ninfer"),
         "--loop-adapter",
         str(tmp_path / "adapter.ninfer"),
+        "--port",
+        launch_spec.PORT_PLACEHOLDER,
+        # The engine announces the Studio proxy model id as its public name, so
+        # requests rewritten to that id (the proxy's `use_model_name`) match.
+        "--model-id",
+        "model-stable",
+        # Studio-managed logging / request-metadata arguments follow.
+        "--log-level",
+        "info",
+        "--request-log-jsonl",
+        expected_request_log,
+        "--request-log-max-mib",
+        "64",
+        "--request-log-keep",
+        "2",
     ]
-    assert spec.argv[7:9] == ["--port", launch_spec.PORT_PLACEHOLDER]
+    # The proxy rewrites the request's `model` to that same stable id.
+    assert launch_spec._use_model_name(model, {}, "model-stable", ENGINE_ID) == "model-stable"
     from backend.engines.caches import cache_slug
 
     assert spec.env.set["XDG_CACHE_HOME"] == str(
         tmp_path / "install" / "caches" / cache_slug("XDG_CACHE_HOME")
     )
+
+
+def _patch_ninfer_launch(
+    monkeypatch, tmp_path, *, param_flags=(), gpu_uuids=("GPU-a", "GPU-b", "GPU-c")
+):
+    """Point the launch at a fake executable and a scanned parameter index."""
+    from backend.proxy import commands as proxy_commands
+
+    executable = tmp_path / "install" / "bin" / "ninfer-serve"
+    executable.parent.mkdir(parents=True, exist_ok=True)
+    executable.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
+    executable.chmod(0o755)
+    monkeypatch.setattr(
+        launch_spec,
+        "_active_row",
+        lambda engine: {
+            "version": "2026-12-19.10",
+            "install_dir": str(tmp_path / "install"),
+            "server_binary_path": str(executable),
+        },
+    )
+    index = {
+        flag.lstrip("-").replace("-", "_"): {"flags": [flag], "primary_flag": flag}
+        for flag in param_flags
+    }
+    monkeypatch.setattr(proxy_commands, "_active_engine_param_index", lambda engine: index)
+    monkeypatch.setattr(
+        "backend.services.model_metadata.get_startup_gpu_list",
+        lambda: {
+            "vendor": "nvidia",
+            "cpu_only_mode": False,
+            "gpus": [
+                {"index": index, "uuid": uuid, "name": f"GPU {index}"}
+                for index, uuid in enumerate(gpu_uuids)
+            ],
+        },
+    )
+    return executable
+
+
+def test_ninfer_gpu_selection_owns_devices_and_replaces_saved_settings(monkeypatch, tmp_path):
+    """Selecting GPUs maps to --devices 0..N-1, overriding saved device settings."""
+    from backend.paths import studio_data_dir
+
+    _patch_ninfer_launch(
+        monkeypatch,
+        tmp_path,
+        param_flags=(
+            "--device",
+            "--devices",
+            "--log-level",
+            "--log-colours",
+            "--request-log-jsonl",
+            "--request-log-max-mib",
+            "--request-log-keep",
+            "--max-context",
+        ),
+    )
+    model = {"id": "ninfer-demo", "local_path": str(tmp_path / "demo.ninfer")}
+    saved = {
+        "gpu_mode": "selected",
+        "gpu_devices": ["GPU-a", "GPU-b", "GPU-c"],
+        "device": "2",  # mutually exclusive with --devices
+        "devices": "0,1",  # stale list from the previous selection
+        "log_level": "off",
+        "log_colours": "on",
+        "request_log_jsonl": "/tmp/user-requests.jsonl",
+        "request_log_max_mib": "1",
+        "request_log_keep": "9",
+        "max_context": "4096",
+    }
+
+    spec = profile_launch.compile_profile_launch(model, saved, "model-stable", ENGINE_ID)
+    argv = spec.argv
+
+    # Selection wins: the visible indices are emitted, the saved list is gone.
+    assert argv[argv.index("--devices") + 1] == "0,1,2"
+    assert "--device" not in argv
+    # Studio-managed logging and request metadata replace the saved values...
+    assert argv[argv.index("--log-level") + 1] == "info"
+    assert argv.count("--log-level") == 1
+    assert argv[argv.index("--request-log-jsonl") + 1] == os.path.join(
+        studio_data_dir(), "logs", f"{ENGINE_ID}-requests", "model-stable.jsonl"
+    )
+    assert argv[argv.index("--request-log-max-mib") + 1] == "64"
+    assert argv[argv.index("--request-log-keep") + 1] == "2"
+    assert "/tmp/user-requests.jsonl" not in argv
+    # ...while ordinary user parameters are untouched.
+    assert argv[argv.index("--log-colours") + 1] == "on"
+    assert argv[argv.index("--max-context") + 1] == "4096"
+
+    # One selected GPU still produces a complete device list (--devices 0), and
+    # a saved --device value is dropped because the two flags are exclusive.
+    single = {**saved, "gpu_devices": ["GPU-a"], "devices": "0,1,2", "device": "3"}
+    single_argv = profile_launch.compile_profile_launch(
+        model, single, "model-stable", ENGINE_ID
+    ).argv
+    assert single_argv[single_argv.index("--devices") + 1] == "0"
+    assert "--device" not in single_argv
+
+
+def test_ninfer_inherited_gpu_visibility_keeps_manual_devices(monkeypatch, tmp_path):
+    """Without an explicit GPU selection, saved device settings remain the user's."""
+    _patch_ninfer_launch(
+        monkeypatch, tmp_path, param_flags=("--devices", "--log-level", "--max-context")
+    )
+    model = {"id": "ninfer-demo", "local_path": str(tmp_path / "demo.ninfer")}
+    spec = profile_launch.compile_profile_launch(
+        model,
+        {"gpu_mode": "inherit", "devices": "0,2", "log_level": "debug", "max_context": "4096"},
+        "model-stable",
+        ENGINE_ID,
+    )
+    argv = spec.argv
+    assert argv[argv.index("--devices") + 1] == "0,2"
+    # Logging stays Studio-managed regardless of GPU selection.
+    assert argv[argv.index("--log-level") + 1] == "info"
+    assert "debug" not in argv
+
+
+def test_ninfer_studio_managed_flags_reject_custom_argument_overrides(monkeypatch, tmp_path):
+    _patch_ninfer_launch(monkeypatch, tmp_path)
+    model = {"id": "ninfer-demo", "local_path": str(tmp_path / "demo.ninfer")}
+    with pytest.raises(launch_spec.LaunchCompileError) as excinfo:
+        profile_launch.compile_profile_launch(
+            model, {"custom_args": "--log-level debug"}, "model-stable", ENGINE_ID
+        )
+    assert excinfo.value.field == "--log-level"
+    with pytest.raises(launch_spec.LaunchCompileError) as excinfo:
+        profile_launch.compile_profile_launch(
+            model,
+            {
+                "gpu_mode": "selected",
+                "gpu_devices": ["GPU-a"],
+                "custom_args": "--device 0",
+            },
+            "model-stable",
+            ENGINE_ID,
+        )
+    assert excinfo.value.field == "--device"
 
 
 NINFER_HELP_SAMPLE = """
@@ -237,6 +414,7 @@ def test_ninfer_help_parser_keeps_sections_and_companion_options():
     model_keys = {param["key"]: param for param in by_id["model_context"]["params"]}
     assert model_keys["max_context"]["primary_flag"] == "--max-context"
     assert model_keys["max_context"]["default"] == 8192
+    assert model_keys["model_id"]["reserved"] is True
     network_keys = {param["key"]: param for param in by_id["network_limits"]["params"]}
     assert network_keys["port"]["reserved"] is True
     assert network_keys["port"]["primary_flag"] == "--port"
@@ -245,6 +423,47 @@ def test_ninfer_help_parser_keeps_sections_and_companion_options():
     assert ngram_keys["ngram_table"]["primary_flag"] == "--ngram-table"
     assert ngram_keys["loop_adapter"]["primary_flag"] == "--loop-adapter"
     assert ngram_keys["response_store_max_records"]["default"] == 1024
+
+
+NINFER_OWNED_HELP_SAMPLE = """
+usage: ninfer-serve <model.ninfer> [options]
+
+MODEL & CONTEXT
+  --model-id ID                 public model name
+  --device N                    CUDA device index
+  --devices A,B,...             pipeline stages
+  --config FILE                 read options
+  --ngram-table PATH            table
+  --loop-adapter PATH           adapter
+  --draft-model PATH            draft
+  --max-context N               ceiling
+
+NETWORK & LIMITS
+  --host H                      listen address
+  --port N                      listen port
+
+LOGGING
+  --log-level L                 verbosity
+  --log-colours on|off          colours
+  --request-log-jsonl FILE      request metadata
+  --request-log-max-mib N       rotation
+  --request-log-keep N          kept
+"""
+
+
+def test_ninfer_help_parser_reserves_only_studio_owned_options():
+    from backend.engines.scan.ninfer_help import STUDIO_OWNED_KEYS
+
+    sections = parse_ninfer_serve_help_to_sections(NINFER_OWNED_HELP_SAMPLE, ENGINE_ID)
+    params = {param["key"]: param for section in sections for param in section["params"]}
+    reserved = {key for key, param in params.items() if param["reserved"]}
+    assert reserved == set(STUDIO_OWNED_KEYS) | {"port"}
+    # GPU device selection is still editable when GPUs are only inherited; the
+    # launch profile drops a saved value while an explicit selection applies.
+    assert params["device"]["reserved"] is False
+    assert params["devices"]["reserved"] is False
+    assert params["max_context"]["reserved"] is False
+    assert params["log_colours"]["reserved"] is False
 
 
 def _fake_release(tag="2026-12-19.10"):

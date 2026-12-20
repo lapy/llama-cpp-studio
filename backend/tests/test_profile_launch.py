@@ -484,6 +484,110 @@ def test_use_model_name_follows_binding_source(monkeypatch):
     assert launch_spec._use_model_name(model, {}, "stable", "nosuchengine") == "stable"
 
 
+def test_alias_binding_announces_the_stable_model_id(monkeypatch, tmp_path):
+    """An engine that validates the request's `model` gets the Studio id."""
+    definition = _definition(alias_binding={"flag": "--model-id"})
+    _install_fake(monkeypatch, definition)
+    venv_path, _exe = _fake_venv(tmp_path)
+    _patch_active_row(monkeypatch, {"version": "9.9.9", "venv_path": venv_path})
+
+    spec = profile_launch.compile_profile_launch(
+        {"huggingface_id": "org/model"}, {}, "model-stable", PROFILECRAFT_ID
+    )
+
+    # The command line overrides a launch file's own model name; the proxy's
+    # `use_model_name` rewrite then matches the engine's announced name.
+    assert spec.argv == [
+        "serve",
+        "api",
+        "--model",
+        "org/model",
+        "--port",
+        {"runtime": "port"},
+        "--model-id",
+        "model-stable",
+    ]
+    # Studio owns the value, like the port: custom args may not override it.
+    assert "--model-id" in profile_launch.profile_owned_flags(definition)
+    with pytest.raises(launch_spec.LaunchCompileError) as excinfo:
+        profile_launch.compile_profile_launch(
+            {"huggingface_id": "org/model"},
+            {"custom_args": "--model-id someone-else"},
+            "model-stable",
+            PROFILECRAFT_ID,
+        )
+    assert excinfo.value.field == "--model-id"
+
+
+def test_managed_args_append_studio_values_and_reject_custom_overrides(monkeypatch, tmp_path):
+    """Profile-owned flag/value pairs: literals always, GPU indices on selection."""
+    definition = _definition(
+        managed_args=[
+            {"flag": "--log-level", "value": "info"},
+            {"flag": "--devices", "value_from": "selected_cuda_devices"},
+        ]
+    )
+    _install_fake(monkeypatch, definition)
+    venv_path, _exe = _fake_venv(tmp_path)
+    _patch_active_row(monkeypatch, {"version": "9.9.9", "venv_path": venv_path})
+    monkeypatch.setattr(
+        "backend.services.model_metadata.get_startup_gpu_list",
+        lambda: {
+            "vendor": "nvidia",
+            "cpu_only_mode": False,
+            "gpus": [
+                {"index": 0, "uuid": "gpu-a", "name": "A"},
+                {"index": 1, "uuid": "gpu-b", "name": "B"},
+            ],
+        },
+    )
+
+    spec = profile_launch.compile_profile_launch(
+        {"huggingface_id": "org/model"},
+        {"gpu_mode": "selected", "gpu_devices": ["gpu-a", "gpu-b"]},
+        "model-stable",
+        PROFILECRAFT_ID,
+    )
+
+    assert spec.argv == [
+        "serve",
+        "api",
+        "--model",
+        "org/model",
+        "--port",
+        {"runtime": "port"},
+        "--log-level",
+        "info",
+        "--devices",
+        "0,1",
+    ]
+    # The literal flag is always owned; the device list flag only while the GPU
+    # selection supplies it (with inherited visibility a user may still set it).
+    owned = profile_launch.profile_owned_flags(definition)
+    assert "--log-level" in owned
+    assert "--devices" not in owned
+    with pytest.raises(launch_spec.LaunchCompileError) as excinfo:
+        profile_launch.compile_profile_launch(
+            {"huggingface_id": "org/model"},
+            {
+                "gpu_mode": "selected",
+                "gpu_devices": ["gpu-a", "gpu-b"],
+                "custom_args": "--devices 0 1",
+            },
+            "model-stable",
+            PROFILECRAFT_ID,
+        )
+    assert excinfo.value.field == "--devices"
+
+    inherited = profile_launch.compile_profile_launch(
+        {"huggingface_id": "org/model"},
+        {"gpu_mode": "inherit", "custom_args": "--devices 0,1"},
+        "model-stable",
+        PROFILECRAFT_ID,
+    )
+    assert inherited.argv[inherited.argv.index("--devices") + 1] == "0,1"
+
+
 # ---------------------------------------------------------------------------
 # 6) Studio-owned flags come from the PROFILE, not a fixed list
 # ---------------------------------------------------------------------------

@@ -354,6 +354,70 @@ def test_flag_model_binding_requires_flag():
         validate_definition(raw, source="x.yaml")
 
 
+def test_alias_binding_requires_a_flag_and_known_keys():
+    """`alias_binding` declares the Studio-owned public model-name flag."""
+    profile = {
+        "default": True,
+        "executable": {"kind": "venv_console_script", "name": "lmdeploy"},
+        "model_binding": {"mode": "positional", "source": "huggingface_id"},
+        "port_binding": {"flag": "--port"},
+    }
+    raw = _base(runtime_profiles={"default": {**profile, "alias_binding": {}}})
+    with pytest.raises(DefinitionError, match="alias_binding.flag"):
+        validate_definition(raw, source="x.yaml")
+    raw = _base(
+        runtime_profiles={
+            "default": {**profile, "alias_binding": {"flag": "--model-id", "value": "x"}}
+        }
+    )
+    with pytest.raises(DefinitionError, match="alias_binding has unknown keys"):
+        validate_definition(raw, source="x.yaml")
+    accepted = validate_definition(
+        _base(runtime_profiles={"default": {**profile, "alias_binding": {"flag": "--model-id"}}}),
+        source="x.yaml",
+    )
+    assert accepted.profile("")["alias_binding"] == {"flag": "--model-id"}
+
+
+def test_managed_args_accept_literals_and_declared_sources():
+    """Profile `managed_args`: literal value or a declared Studio value source."""
+    profile = {
+        "default": True,
+        "executable": {"kind": "venv_console_script", "name": "lmdeploy"},
+        "model_binding": {"mode": "positional", "source": "huggingface_id"},
+        "port_binding": {"flag": "--port"},
+    }
+    definition = validate_definition(
+        _base(
+            runtime_profiles={
+                "default": {
+                    **profile,
+                    "managed_args": [
+                        {"flag": "--log-level", "value": "info"},
+                        {"flag": "--devices", "value_from": "selected_cuda_devices"},
+                        {"flag": "--request-log-jsonl", "value_from": "request_log"},
+                    ],
+                }
+            }
+        ),
+        source="x.yaml",
+    )
+    assert definition.profile("")["managed_args"][0] == {
+        "flag": "--log-level",
+        "value": "info",
+    }
+
+    for entry in (
+        {"flag": "--x"},  # neither value nor source
+        {"flag": "--x", "value": "a", "value_from": "request_log"},  # both
+        {"flag": "--x", "value": "a", "extra": 1},  # unknown key
+        {"flag": "--x", "value_from": "unknown_source"},
+    ):
+        raw = _base(runtime_profiles={"default": {**profile, "managed_args": [entry]}})
+        with pytest.raises(DefinitionError):
+            validate_definition(raw, source="x.yaml")
+
+
 def test_console_script_profile_requires_executable_name():
     raw = _base(
         runtime_profiles={
@@ -462,6 +526,8 @@ def test_family_profile_requires_port_binding():
     [
         ("executable", {"kind": "native_artifact", "name": "binary_path"}),
         ("model_binding", {"mode": "positional", "source": "huggingface_id"}),
+        ("alias_binding", {"flag": "--model-id"}),
+        ("managed_args", [{"flag": "--x", "value": "y"}]),
         ("env", {"defaults": {"FOO": "bar"}}),
         ("scan", {"unavailable_hint": "rescan"}),
         ("runtime_switch", {"config_key": "mode", "variants": {"a": {}}}),
@@ -482,7 +548,7 @@ def test_family_profile_rejects_mechanism_composed_keys(key, value):
 
 def test_family_vocabulary_matches_the_implemented_mechanism():
     """The schema vocabulary and the interpreter's mechanism cannot drift."""
-    from backend.engines.definitions.schema import LAUNCH_FAMILIES
+    from backend.engines.definitions.schema_profiles import LAUNCH_FAMILIES
     from backend.proxy import gguf_launch
 
     assert LAUNCH_FAMILIES == frozenset({gguf_launch.LAUNCH_FAMILY})

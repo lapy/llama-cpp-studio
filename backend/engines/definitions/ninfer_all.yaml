@@ -185,6 +185,31 @@ runtime_profiles:
       source: local_path
     port_binding:
       flag: --port
+    # `--model-id` is Studio-owned: the proxy addresses the model by its stable
+    # id (and aliases), and ninfer-serve checks the request's `model` field
+    # against its public name. Passing the stable id here makes the engine
+    # announce that name instead of its launch-file `model-id`.
+    alias_binding:
+      flag: --model-id
+    managed_args:
+    # Studio keeps the log viewer's stream at info level; a saved value or
+    # custom argument may not silence it.
+    - flag: --log-level
+      value: info
+    # Structured per-request engine metadata (timings, tokens, cache and draft
+    # counters) under Studio's logs directory, rotated by size.
+    - flag: --request-log-jsonl
+      value_from: request_log
+    - flag: --request-log-max-mib
+      value: '64'
+    - flag: --request-log-keep
+      value: '2'
+    # Studio's GPU selection narrows CUDA_VISIBLE_DEVICES to 0..N-1; NInfer's
+    # --devices receives that list. While the selection supplies it, the
+    # mutually exclusive --device spelling and any saved device list are
+    # dropped in favour of the selection.
+    - flag: --devices
+      value_from: selected_cuda_devices
     companion_args:
     - key: config
       flag: --config

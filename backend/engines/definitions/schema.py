@@ -626,50 +626,7 @@ MODEL_SOURCE_KINDS: FrozenSet[str] = frozenset(
 PROFILE_EXECUTABLE_KINDS: FrozenSet[str] = frozenset(
     {"venv_console_script", "venv_python", "native_artifact"}
 )
-MODEL_BINDING_MODES: FrozenSet[str] = frozenset({"positional", "flag"})
-MODEL_BINDING_SOURCES: FrozenSet[str] = frozenset({"huggingface_id", "local_path"})
 READYNESS_KINDS: FrozenSet[str] = frozenset({"health_endpoint", "log_line", "process_exit"})
-PROFILE_KEYS: FrozenSet[str] = frozenset(
-    {
-        "description",
-        "default",
-        "executable",
-        "argv_prefix",
-        "model_binding",
-        "port_binding",
-        "env",
-        "scan",
-        "runtime_switch",
-        "launch_family",
-        "launch_args",
-        "companion_args",
-    }
-)
-# A profile may NAME the launch mechanism that composes it (family profile)
-# instead of declaring an argv skeleton. The mechanism lives in one shared
-# place and owns everything that is ENGINE-FAMILY behaviour — executable
-# resolution, model-source composition, companions, library path, alias — so
-# the profile only declares the Studio-owned port flag (and an optional
-# prefix). A family profile may not ALSO declare the keys the mechanism
-# composes: a declared-but-ignored key is worse than an absent one.
-LAUNCH_FAMILIES: FrozenSet[str] = frozenset({"gguf_llama_server"})
-FAMILY_PROFILE_KEYS: FrozenSet[str] = frozenset(
-    {
-        "description",
-        "default",
-        "launch_family",
-        "argv_prefix",
-        "port_binding",
-        "launch_args",
-        # The family composes executable/cwd/argv, but a managed cache tree is
-        # still Studio data anchored to the install row. A family profile may
-        # declare ONLY `env.caches`; cwd/cuda/required belong to the mechanism.
-        "env",
-    }
-)
-LAUNCH_ARG_KEYS: FrozenSet[str] = frozenset(
-    {"model", "hf_repo", "alias", "mmproj", "draft", "spec_type"}
-)
 RECIPE_STEP_KEYS: FrozenSet[str] = frozenset(
     {
         "id",
