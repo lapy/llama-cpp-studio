@@ -1252,7 +1252,7 @@ class GenericVenvInstaller(PythonVenvInstaller):
                     try:
                         from backend.engines.scan.scanner import scan_engine_version
 
-                        scan_engine_version(store, self.engine_id, updated)
+                        await asyncio.to_thread(scan_engine_version, store, self.engine_id, updated)
                     except Exception as scan_e:
                         logger.warning(f"{self.label} param scan after source sync: %s", scan_e)
                 mark_runtime_changed()

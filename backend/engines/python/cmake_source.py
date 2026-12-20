@@ -308,14 +308,17 @@ class CmakeSourceInstaller(GenericNativeInstaller):
                 build_config.normalize()
             engine_key = self.engine_id
             config_payload = asdict(build_config)
-            workspace = BuildWorkspace.open(
+            # Workspace open probes the host identity (os-release, compiler
+            # --version); keep it off the event loop like the git sync below.
+            workspace = await asyncio.to_thread(
+                BuildWorkspace.open,
                 engine_key,
                 repository_url,
                 config_payload,
                 patches or [],
             )
             state.workspace = workspace
-            workspace.acquire()
+            await asyncio.to_thread(workspace.acquire)
             clone_dir = workspace.checkout_dir
             workspace.note("building", version_name=version_name, ref=commit_sha)
 
@@ -627,7 +630,8 @@ class CmakeSourceInstaller(GenericNativeInstaller):
             if os.path.exists(nvcc_path):
                 try:
                     # Test if nvcc can actually run
-                    result = subprocess.run(
+                    result = await asyncio.to_thread(
+                        subprocess.run,
                         [nvcc_path, "--version"],
                         capture_output=True,
                         text=True,
@@ -724,7 +728,7 @@ class CmakeSourceInstaller(GenericNativeInstaller):
 
             if os.path.exists(nvcc_path):
                 # 1. Verify CMake version (3.18+ required for CUDA, 3.20+ for CUDA20)
-                cmake_version = host._get_cmake_version()
+                cmake_version = await asyncio.to_thread(host._get_cmake_version)
                 if cmake_version:
                     logger.info(
                         f"CMake version: {cmake_version[0]}.{cmake_version[1]}.{cmake_version[2]}"
@@ -738,7 +742,7 @@ class CmakeSourceInstaller(GenericNativeInstaller):
                         raise Exception(error_msg)
 
                 # 2. Verify CUDA version (11.2+ required for CUDA20 standard)
-                cuda_version = host._get_cuda_version(nvcc_path)
+                cuda_version = await asyncio.to_thread(host._get_cuda_version, nvcc_path)
                 if cuda_version:
                     logger.info(f"CUDA version: {cuda_version[0]}.{cuda_version[1]}")
                     if cuda_version[0] < 11 or (cuda_version[0] == 11 and cuda_version[1] < 2):
@@ -1143,9 +1147,11 @@ class CmakeSourceInstaller(GenericNativeInstaller):
                             )
 
                         # Get versions
-                        cmake_ver = host._get_cmake_version()
+                        cmake_ver = await asyncio.to_thread(host._get_cmake_version)
                         cuda_ver = (
-                            host._get_cuda_version(nvcc_path) if os.path.exists(nvcc_path) else None
+                            await asyncio.to_thread(host._get_cuda_version, nvcc_path)
+                            if os.path.exists(nvcc_path)
+                            else None
                         )
 
                         diag_info.append(f"CUDA_PATH: {validated_cuda_root}")
