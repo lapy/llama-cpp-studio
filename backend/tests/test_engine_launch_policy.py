@@ -144,6 +144,17 @@ def test_definition_round_trips_the_launch_policy():
     assert "launch_policy" not in definition.to_api_dict()
 
 
+def test_definition_round_trips_input_modality_params():
+    definition = validate_definition(
+        _raw({"input_modality_params": {"image": "vision"}}),
+        source="policycraft.yaml",
+    )
+
+    assert dict(definition.launch_policy) == {"input_modality_params": {"image": "vision"}}
+    assert dict(definition.to_spec().launch_policy) == dict(definition.launch_policy)
+    assert "launch_policy" not in definition.to_api_dict()
+
+
 def test_unknown_policy_keys_are_rejected():
     with pytest.raises(DefinitionError, match="launch_policy has unknown keys"):
         validate_definition(_raw({"cpu_allowed": True}), source="policycraft.yaml")
@@ -157,6 +168,16 @@ def test_policy_types_are_validated():
     with pytest.raises(DefinitionError, match="gpu_only_invariants"):
         validate_definition(
             _raw({"gpu_only_invariants": ["not a name"]}), source="policycraft.yaml"
+        )
+    with pytest.raises(DefinitionError, match="input_modality_params must be a mapping"):
+        validate_definition(_raw({"input_modality_params": ["vision"]}), source="policycraft.yaml")
+    with pytest.raises(DefinitionError, match="invalid modality"):
+        validate_definition(
+            _raw({"input_modality_params": {"smell": "vision"}}), source="policycraft.yaml"
+        )
+    with pytest.raises(DefinitionError, match="config parameter token"):
+        validate_definition(
+            _raw({"input_modality_params": {"image": "not a token"}}), source="policycraft.yaml"
         )
 
 

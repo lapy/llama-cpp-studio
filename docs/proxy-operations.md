@@ -43,6 +43,11 @@ model's engine; a 404/405 or non-JSON answer falls back to a synthesized
 llama.cpp/vLLM-compatible payload. `/api/tags`, `/api/show`, `/api/v1/models`
 and `/v1/models/{model}` are rendered from the accessible catalog. These
 discovery routes never load a model and do not appear in request history.
+Their capability metadata comes from the compiled model launch: recorded model
+modalities, a configured projector, and any input modality enabled by an
+engine-declared `launch_policy.input_modality_params` switch (for example
+NInfer-All's `vision` setting). The Ollama-compatible `vision` capability and
+the LM Studio-compatible `vlm` model type follow that `image` input entry.
 
 Observation uses a versioned, protocol-aware record
 (`backend/proxy/studio/observation.py`). Schema version 1 records the engine,

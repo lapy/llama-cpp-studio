@@ -388,54 +388,10 @@ def _validate_lifecycle(value: Any, where: str) -> Tuple[Tuple[str, Any], ...]:
 
 
 def _validate_launch_policy(value: Any, where: str) -> Tuple[Tuple[str, Any], ...]:
-    """Launch compiler policy: CPU support, GPU archs, env invariants, ctx key."""
-    _require(isinstance(value, Mapping), "launch_policy must be a mapping", where)
-    unknown = set(value) - {
-        "cpu_supported",
-        "gpu_archs",
-        "gpu_only_invariants",
-        "runtime_context_key",
-        "capcompat",
-    }
-    _require(not unknown, f"launch_policy has unknown keys {sorted(unknown)}", where)
-    if "capcompat" in value:
-        _check_bool("launch_policy.capcompat", value["capcompat"], where)
-    if "cpu_supported" in value:
-        _check_bool("launch_policy.cpu_supported", value["cpu_supported"], where)
-    if "gpu_archs" in value:
-        archs = value["gpu_archs"]
-        _require(
-            isinstance(archs, Sequence) and not isinstance(archs, (str, bytes)) and bool(archs),
-            "launch_policy.gpu_archs must be a non-empty list",
-            where,
-        )
-        for arch in archs:
-            _require(
-                isinstance(arch, str) and bool(_TOKEN_RE.match(arch)),
-                f"launch_policy.gpu_archs contains invalid arch {arch!r}",
-                where,
-            )
-    if "gpu_only_invariants" in value:
-        invariants = value["gpu_only_invariants"]
-        _require(
-            isinstance(invariants, Sequence) and not isinstance(invariants, (str, bytes)),
-            "launch_policy.gpu_only_invariants must be a list of environment names",
-            where,
-        )
-        for name in invariants:
-            _require(
-                isinstance(name, str) and bool(_ENV_NAME_RE.match(name)),
-                f"launch_policy.gpu_only_invariants contains invalid name {name!r}",
-                where,
-            )
-    if "runtime_context_key" in value:
-        _check_str("launch_policy.runtime_context_key", value["runtime_context_key"], where)
-    normalized = dict(value)
-    if "gpu_archs" in normalized:
-        normalized["gpu_archs"] = tuple(normalized["gpu_archs"])
-    if "gpu_only_invariants" in normalized:
-        normalized["gpu_only_invariants"] = tuple(normalized["gpu_only_invariants"])
-    return tuple((key, normalized[key]) for key in sorted(normalized))
+    """Delegate schema-v2 launch-policy validation to its extracted module."""
+    from backend.engines.definitions.schema_profiles import validate_launch_policy
+
+    return validate_launch_policy(value, where)
 
 
 # Build-option catalog validation lives in its own module: the catalog is one

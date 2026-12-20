@@ -235,6 +235,11 @@ launch_policy:
   - sm89
   - sm120a
   runtime_context_key: max_context
+  # `--vision` loads NInfer's image encoder. Only models launched with the
+  # flag enabled accept image input; reflect that in the proxy capability
+  # block so Ollama-compatible "vision" / LM Studio "vlm" discovery matches.
+  input_modality_params:
+    image: vision
 catalog:
   providers:
   - ninfer_all
