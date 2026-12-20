@@ -1,0 +1,22 @@
+/* Touch devices get full-size targets for compact library controls. */
+@media (pointer: coarse) {
+  .model-actions--compact {
+    --model-action-height: 2.75rem;
+  }
+
+  .model-actions--compact .model-actions__secondary .model-actions__chip,
+  .model-actions--compact .model-actions__menu > summary {
+    inline-size: 2.75rem;
+    min-block-size: 2.75rem;
+  }
+
+  .library-check {
+    min-width: 2.75rem;
+    min-height: 2.75rem;
+    justify-content: center;
+  }
+
+  .library-select-all {
+    min-height: 2.75rem;
+  }
+}

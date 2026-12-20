@@ -126,17 +126,19 @@
             outlined
             @click="openLogDialog"
           />
-          <Button
-            v-if="cmakeCapable"
-            label="Scan parameters"
-            icon="pi pi-book"
-            severity="secondary"
-            outlined
-            @click="scanParameters"
-          />
         </EngineInstallPanel>
 
         <EngineVersionsBlock>
+          <div class="engine-scan-actions">
+            <Button
+              label="Scan parameters"
+              icon="pi pi-book"
+              severity="secondary"
+              outlined
+              size="small"
+              @click="scanParameters"
+            />
+          </div>
           <VersionTable
             :versions="versions"
             :activating="activating"
@@ -695,7 +697,7 @@ async function refreshAll() {
   // Not every generic lifecycle serves `status` (release-only native engines
   // ride the shared version list), so only ask for a status the engine has.
   const statusRefresh = serves('status') ? store.venvFetchStatus(engineId.value) : Promise.resolve()
-  await Promise.allSettled([statusRefresh, store.fetchLlamaVersions()])
+  return Promise.allSettled([statusRefresh, store.fetchLlamaVersions()])
 }
 
 const refreshing = ref(false)
@@ -704,7 +706,15 @@ async function refreshFromHeader() {
   if (refreshing.value) return
   refreshing.value = true
   try {
-    await refreshAll()
+    const results = await refreshAll()
+    if (results.some((result) => result.status === 'rejected')) {
+      toast.add({
+        severity: 'error',
+        summary: 'Some engine information could not be refreshed',
+        detail: 'Showing the last available status and versions. Try again.',
+        life: 5000,
+      })
+    }
   } finally {
     refreshing.value = false
   }
@@ -944,7 +954,15 @@ async function openSourceDialog() {
     sourceRepo.value = defaults.repoUrl
     sourceBranch.value = defaults.ref
   } else {
-    await loadSettings()
+    if (!(await loadSettings())) {
+      toast.add({
+        severity: 'error',
+        summary: 'Could not load install settings',
+        detail: 'No settings were changed. Retry when the Studio API is reachable.',
+        life: 5000,
+      })
+      return
+    }
     if (settingsForm.value.source_repo) sourceRepo.value = String(settingsForm.value.source_repo)
     if (settingsForm.value.source_branch) {
       sourceBranch.value = String(settingsForm.value.source_branch)
@@ -1049,10 +1067,14 @@ async function loadSettingsSchema() {
 }
 
 async function loadSettings() {
-  if (!serves('build-settings')) return false
+  if (!serves('build-settings')) return true
   const schemaLoad = loadSettingsSchema()
   try {
-    applySettings(await store.venvGetBuildSettings(engineId.value))
+    const loaded = await store.venvGetBuildSettings(engineId.value)
+    if (!loaded || typeof loaded !== 'object' || Array.isArray(loaded)) {
+      throw new Error('Install settings response was not an object')
+    }
+    applySettings(loaded)
     return true
   } catch {
     return false
@@ -1062,8 +1084,15 @@ async function loadSettings() {
 }
 
 async function openSettings() {
-  await loadSettings()
-  hintRevision.value += 1
+  if (!(await loadSettings())) {
+    toast.add({
+      severity: 'error',
+      summary: 'Could not load install settings',
+      detail: 'No settings were changed. Retry when the Studio API is reachable.',
+      life: 5000,
+    })
+    return
+  }
   settingsVisible.value = true
 }
 
@@ -1606,6 +1635,12 @@ onBeforeUnmount(stopPolling)
 .generic-engine-panel {
   min-width: 0;
   width: 100%;
+}
+
+.engine-scan-actions {
+  display: flex;
+  justify-content: flex-end;
+  margin-bottom: 0.5rem;
 }
 
 .generic-engine-panel :deep(.engine-card) {

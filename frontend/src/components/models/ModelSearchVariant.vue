@@ -168,6 +168,7 @@
       <Button
         v-else
         :label="catalogVariantActionLabel(result)"
+        :aria-label="`${catalogVariantActionLabel(result)} ${variant.label || variant.id} for ${result.display_name}`"
         icon="pi pi-download"
         size="small"
         severity="success"

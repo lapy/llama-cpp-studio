@@ -91,6 +91,7 @@ function statusPayload() {
     network: {
       listen_host: '127.0.0.1',
       port: 2000,
+      public_url: 'http://127.0.0.1:2000',
       listen_source: 'loopback default',
       tls_note: 'plain HTTP',
     },
@@ -227,6 +228,28 @@ describe('ProxyView', () => {
     expect(signal.aborted).toBe(true)
     complete({ data: statusPayload() })
     await flushPromises()
+  })
+
+  it('keeps a failed save visible after a later background poll succeeds', async () => {
+    vi.useFakeTimers()
+    let wrapper
+    try {
+      wrapper = mountView()
+      await flushPromises()
+      await clickButton(wrapper, 'Settings & routing')
+      const port = wrapper.findAll('input[type="number"]')[0]
+      await port.setValue('2333')
+      vi.mocked(axios.put).mockRejectedValueOnce(new Error('Disk full'))
+      await clickButton(wrapper, 'Save settings')
+      expect(wrapper.get('.state-banner--error').text()).toContain('Disk full')
+
+      await vi.advanceTimersByTimeAsync(5000)
+      await flushPromises()
+      expect(wrapper.get('.state-banner--error').text()).toContain('Disk full')
+    } finally {
+      wrapper?.unmount()
+      vi.useRealTimers()
+    }
   })
 
   it('backs off failed status reads while preserving the last good runtime data', async () => {
@@ -833,6 +856,41 @@ describe('Proxy monitoring', () => {
         vram_safety_margin_mib: 2048,
         vram_estimates: { demo: 8192, other: 4096 },
       }),
+    )
+    wrapper.unmount()
+  })
+
+  it('saves a blank safety margin as the 1024 MiB default, not zero', async () => {
+    const wrapper = mountView()
+    await flushPromises()
+    await clickButton(wrapper, 'Settings & routing')
+    await wrapper.get('input[aria-label="VRAM safety margin MiB"]').setValue('')
+    await clickButton(wrapper, 'Save settings')
+
+    const [, body] = vi.mocked(axios.put).mock.calls.at(-1)
+    expect(body.vram_safety_margin_mib).toBe(1024)
+    wrapper.unmount()
+  })
+
+  it('blocks saving a half-filled VRAM estimate instead of silently dropping it', async () => {
+    const payload = statusPayload()
+    payload.catalog = [
+      ...payload.catalog,
+      { id: 'other', studio_model_id: 'stored-other', engine: 'llama.cpp', aliases: [] },
+    ]
+    vi.mocked(axios.get).mockImplementation((url) =>
+      Promise.resolve({ data: String(url).includes('keys') ? { keys: [] } : payload }),
+    )
+    const wrapper = mountView()
+    await flushPromises()
+    await clickButton(wrapper, 'Settings & routing')
+    await clickButton(wrapper, 'Add estimate')
+    await wrapper.get('#vram-model-1').setValue('other')
+    await clickButton(wrapper, 'Save settings')
+
+    expect(axios.put).not.toHaveBeenCalled()
+    expect(wrapper.get('.state-banner--error').text()).toContain(
+      'Enter a MiB estimate between 1 and 4,194,304 for other.',
     )
     wrapper.unmount()
   })

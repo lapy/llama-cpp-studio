@@ -1,4 +1,3 @@
-?
 <template>
   <div class="engines-view page-shell page-shell--relaxed page-shell--wide">
     <PageHeader
@@ -49,6 +48,11 @@
             @reset="resetEngineFilters"
           />
           <LoadingState v-if="overviewLoading" message="Loading runtime engines…" />
+          <EngineCatalogUnavailable
+            v-else-if="catalogUnavailable"
+            :retrying="overviewRefreshing"
+            @retry="refreshEnginesOverview"
+          />
           <EmptyState
             v-else-if="!visibleEngineCount"
             icon="pi pi-filter-slash"
@@ -85,7 +89,7 @@
 <script setup>
 import EngineFiltersBar from '@/components/engines/EngineFiltersBar.vue'
 import GenericEnginePanel from '@/components/engines/GenericEnginePanel.vue'
-import { useQueryState } from '@/composables/useQueryState'
+import { useEngineOverviewFilters } from '@/composables/useEngineOverviewFilters'
 import { ref, computed, onMounted, onUnmounted } from 'vue'
 import { useToast } from 'primevue/usetoast'
 import Button from 'primevue/button'
@@ -94,10 +98,12 @@ import PageHeader from '@/components/common/PageHeader.vue'
 import PageSection from '@/components/common/PageSection.vue'
 import EmptyState from '@/components/common/EmptyState.vue'
 import LoadingState from '@/components/common/LoadingState.vue'
+import EngineCatalogUnavailable from '@/components/engines/EngineCatalogUnavailable.vue'
 import { ENGINE_DESCRIPTORS, engineIdForManager, engineLabel } from '@/engines/registry'
 import * as engineCatalog from '@/composables/engineCatalog'
 import { useEnginesStore } from '@/stores/engines'
 import { useProgressStore } from '@/stores/progress'
+import { useEnginesOverviewRefresh } from '@/composables/useEnginesOverviewRefresh'
 
 const enginesStore = useEnginesStore()
 const progressStore = useProgressStore()
@@ -107,33 +113,24 @@ const enginesExpanded = ref(true)
 // First catalog load only: the page shows LoadingState until the descriptor,
 // version and status fetches settle, then never blocks the section again.
 const overviewLoading = ref(true)
-const overviewRefreshing = ref(false)
+const catalogUnavailable = computed(
+  () => !overviewLoading.value && !enginesStore.engineDescriptors.length,
+)
+const { refreshing: overviewRefreshing, refresh: refreshEnginesOverview } =
+  useEnginesOverviewRefresh(enginesStore, () =>
+    toast.add({
+      severity: 'error',
+      summary: 'Some engine information could not be refreshed',
+      detail: 'Showing the last available engines, versions, and statuses. Try again.',
+      life: 5000,
+    }),
+  )
 
-const engineTaskFilter = ref('all')
-const engineHardwareFilter = ref('all')
-useQueryState({
-  task: {
-    get: () => engineTaskFilter.value,
-    set: (v) => {
-      engineTaskFilter.value = v
-    },
-    parse: (v) => (['text', 'embeddings', 'audio'].includes(v) ? v : 'all'),
-    default: 'all',
-  },
-  hardware: {
-    get: () => engineHardwareFilter.value,
-    set: (v) => {
-      engineHardwareFilter.value = v
-    },
-    parse: (v) => (['cpu', 'sm70'].includes(v) ? v : 'all'),
-    default: 'all',
-  },
-})
-
-function resetEngineFilters() {
-  engineTaskFilter.value = 'all'
-  engineHardwareFilter.value = 'all'
-}
+const {
+  task: engineTaskFilter,
+  hardware: engineHardwareFilter,
+  reset: resetEngineFilters,
+} = useEngineOverviewFilters()
 
 // Every engine renders from its server descriptor through the generic panel, so
 // there are no pinned cards left to count. The catalog composable still takes
@@ -151,6 +148,7 @@ const {
   hardwareFilter: engineHardwareFilter,
   cards: noPinnedCards,
   visibleCards: noPinnedCards,
+  versionsByEngine: enginesStore.serverVersions,
 })
 
 // Cards the current filters keep on the page; the empty state only appears
@@ -163,19 +161,6 @@ async function loadEnginesOverview() {
     await enginesStore.fetchAll()
   } finally {
     overviewLoading.value = false
-  }
-}
-
-async function refreshEnginesOverview() {
-  overviewRefreshing.value = true
-  try {
-    await Promise.allSettled([
-      enginesStore.fetchEngineDescriptors(),
-      enginesStore.fetchLlamaVersions(),
-      enginesStore.fetchServerBackedStatuses(),
-    ])
-  } finally {
-    overviewRefreshing.value = false
   }
 }
 

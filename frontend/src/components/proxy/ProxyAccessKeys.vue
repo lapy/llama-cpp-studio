@@ -271,13 +271,31 @@
         <span class="key-actions">
           <Button
             label="Edit policy"
+            :aria-label="`Edit policy for ${key.name}`"
             size="small"
             severity="secondary"
             text
             @click="editKey(key)"
           />
-          <Button label="Rotate" size="small" severity="warn" text @click="confirmRotate(key)" />
-          <Button label="Revoke" size="small" severity="danger" text @click="confirmRevoke(key)" />
+          <Button
+            label="Rotate"
+            :aria-label="`Rotate ${key.name}`"
+            size="small"
+            severity="warn"
+            text
+            :disabled="Boolean(keyActionBusy)"
+            :loading="keyActionBusy === key.id"
+            @click="confirmRotate(key)"
+          />
+          <Button
+            label="Revoke"
+            :aria-label="`Revoke ${key.name}`"
+            size="small"
+            severity="danger"
+            text
+            :disabled="Boolean(keyActionBusy)"
+            @click="confirmRevoke(key)"
+          />
         </span>
       </div>
     </div>
@@ -408,6 +426,7 @@ const policyFields = [
 const keyFormVisible = ref(false)
 const keyCreateError = ref('')
 const creating = ref(false)
+const keyActionBusy = ref('')
 const keyAccounting = ref('auto')
 const keyName = ref('')
 const keyExpires = ref('')
@@ -563,12 +582,16 @@ function confirmRevoke(key) {
     icon: 'pi pi-exclamation-triangle',
     acceptClass: 'p-button-danger',
     accept: async () => {
+      if (keyActionBusy.value) return
+      keyActionBusy.value = key.id
       try {
         await axios.delete(`/api/inference/keys/${encodeURIComponent(key.id)}`)
         toast.add({ severity: 'success', summary: 'Key revoked', life: 2500 })
         emit('refresh')
       } catch (err) {
         reportFailure(`Revoking “${key.name}” failed`, err)
+      } finally {
+        keyActionBusy.value = ''
       }
     },
   })
@@ -582,6 +605,8 @@ function confirmRotate(key) {
     icon: 'pi pi-refresh',
     acceptClass: 'p-button-warning',
     accept: async () => {
+      if (keyActionBusy.value) return
+      keyActionBusy.value = key.id
       try {
         const { data } = await axios.post(
           `/api/inference/keys/${encodeURIComponent(key.id)}/rotate`,
@@ -591,6 +616,8 @@ function confirmRotate(key) {
         emit('refresh')
       } catch (err) {
         reportFailure(`Rotating “${key.name}” failed`, err)
+      } finally {
+        keyActionBusy.value = ''
       }
     },
   })

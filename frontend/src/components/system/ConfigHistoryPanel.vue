@@ -62,8 +62,11 @@
         </li>
       </ul>
 
-      <div v-if="comparison" class="history-diff">
-        <h3 class="page-subheading">Changes since this revision</h3>
+      <div v-if="comparison" class="history-diff" aria-live="polite">
+        <h3 class="page-subheading">
+          Changes since {{ formatDate(comparison.created_at) }} ·
+          {{ documentLabel(comparison.document) }}
+        </h3>
         <p v-if="!comparison.changes.length" class="page-form__hint">
           The current document matches this revision.
         </p>

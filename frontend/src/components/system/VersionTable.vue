@@ -35,6 +35,9 @@
                 :severity="buildStatusSeverity(v)"
                 v-tooltip.top="buildStatusTooltip(v)"
               />
+              <small v-if="buildStatusError(v)" class="version-error-text" role="status">
+                {{ buildStatusError(v) }}
+              </small>
             </td>
             <td class="version-source-cell">
               <div class="version-source">
@@ -107,6 +110,7 @@
               />
               <Button
                 v-if="!v.is_active && canActivateVersion(v)"
+                :aria-label="`Activate ${v.version}`"
                 :label="
                   activating === (v.id ?? v.version) && activatingMessage
                     ? activatingMessage
@@ -255,8 +259,11 @@ function buildStatusSeverity(version) {
 }
 
 function buildStatusTooltip(version) {
-  const error = String(version?.build_error || '').trim()
-  return error || undefined
+  return buildStatusError(version) || undefined
+}
+
+function buildStatusError(version) {
+  return String(version?.build_error || '').trim()
 }
 
 function isUnusable(version) {
@@ -352,6 +359,16 @@ function canEditBuildConfig(version) {
 
 .version-status-cell :deep(.p-tag) {
   margin-right: 0.25rem;
+}
+
+.version-error-text {
+  display: block;
+  max-width: 26rem;
+  margin-top: 0.25rem;
+  color: var(--status-error);
+  font-size: var(--text-xs);
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 .version-source {

@@ -273,6 +273,26 @@ async def test_trace_attribution_timing_limits_and_rejections(accounting):
 
 
 @pytest.mark.asyncio
+async def test_trace_records_business_query_but_never_proxy_credentials(accounting):
+    app, _ = await plane(accounting, identity=key())
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=app), base_url="http://proxy"
+    ) as client:
+        response = await client.post(
+            "/v1/chat/completions?sample_rate=16000&key=super-secret&api_key=also-secret",
+            headers={"Authorization": "Bearer valid-key"},
+            json={"model": "demo", "messages": [{"role": "user", "content": "hi"}]},
+        )
+    await app.close()
+    assert response.status_code == 200
+    rows = accounting.query()["requests"]
+    recorded = next(row for row in rows if row["state"] == "completed")
+    assert recorded["path"] == "/v1/chat/completions?sample_rate=16000"
+    assert "super-secret" not in json.dumps(rows)
+    assert "also-secret" not in json.dumps(rows)
+
+
+@pytest.mark.asyncio
 async def test_unauthorized_forbidden_and_quota_denials_are_tracked(accounting):
     app, _ = await plane(accounting)
     async with httpx.AsyncClient(

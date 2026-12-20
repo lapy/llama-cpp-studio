@@ -20,7 +20,7 @@ where a specialized id nests in a family id (`sglang_v100` also matches
 | Engine | Out-of-home literals | Files | Top files |
 | --- | --- | --- | --- |
 | `1cat_vllm` | 54 | 9 | `frontend/src/stores/engines.venv.test.js` (18), `frontend/src/test-fixtures/taskFixtures.js` (12), `frontend/src/stores/engines.js` (8), `frontend/src/engines/registry.js` (5) |
-| `audio_cpp` | 126 | 35 | `frontend/src/stores/engines.venv.test.js` (14), `frontend/src/views/ModelConfig.audioProfiles.test.js` (11), `frontend/src/components/audio/AudioModelConfig.test.js` (9), `frontend/src/composables/useAudioModelConfig.test.js` (7) |
+| `audio_cpp` | 119 | 34 | `frontend/src/stores/engines.venv.test.js` (14), `frontend/src/views/ModelConfig.audioProfiles.test.js` (11), `frontend/src/components/audio/AudioModelConfig.test.js` (9), `frontend/src/stores/engines.test.js` (7) |
 | `ik_llama` | 66 | 18 | `frontend/src/stores/engines.venv.test.js` (20), `frontend/src/engines/registry.js` (8), `scripts/parity-inventory.py` (5), `backend/proxy/commands.py` (4) |
 | `llama_cpp` | 147 | 37 | `frontend/src/components/system/VersionTable.test.js` (20), `frontend/src/stores/engines.test.js` (20), `frontend/src/stores/engines.venv.test.js` (15), `frontend/src/views/ModelConfig.test.js` (15) |
 | `lmdeploy` | 68 | 17 | `frontend/src/stores/engines.venv.test.js` (12), `frontend/src/test-fixtures/taskFixtures.js` (12), `frontend/src/stores/engines.js` (9), `frontend/src/engines/registry.js` (7) |

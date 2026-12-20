@@ -68,7 +68,9 @@
           class="hardware-gpu"
         >
           <div class="hardware-gpu__head">
-            <span class="hardware-gpu__name">GPU — {{ gpuItem.name }}</span>
+            <span class="hardware-gpu__name"
+              >GPU {{ gpuItem.index ?? idx }} — {{ gpuItem.name }}</span
+            >
             <span class="hardware-gpu__vram">
               {{ formatBytesIEC(gpuVramUsedBytes(gpuItem)) }} /
               {{ formatBytesIEC(gpuVramTotalBytes(gpuItem)) }} VRAM
@@ -78,7 +80,7 @@
             :value="gpuPercent(gpuItem)"
             :showValue="false"
             class="hardware-bar"
-            :aria-label="`${gpuItem.name} memory usage ${gpuPercent(gpuItem)} percent`"
+            :aria-label="`GPU ${gpuItem.index ?? idx} ${gpuItem.name} memory usage ${gpuPercent(gpuItem)} percent`"
           />
         </li>
       </ul>

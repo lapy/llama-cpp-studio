@@ -83,6 +83,51 @@ def test_model_list_preserves_last_running_state_during_an_outage(client, monkey
     assert stale["runtime_observed_at"] == verified["runtime_observed_at"]
 
 
+def test_model_list_surfaces_failed_runtime_and_clears_it_after_restart(
+    client, monkeypatch, tmp_path
+):
+    store = _install_temp_store(monkeypatch, tmp_path)
+    _seed_model(store)
+
+    from backend.proxy.client import ProxyClient
+
+    payloads = iter(
+        [
+            {
+                "running": [
+                    {
+                        "model": "org-model.q4_k_m",
+                        "state": "failed",
+                        "failure_reason": "engine exited with status 1",
+                    }
+                ]
+            },
+            {"running": [{"model": "org-model.q4_k_m", "state": "ready"}]},
+        ]
+    )
+
+    async def running(self):
+        return next(payloads)
+
+    monkeypatch.setattr(ProxyClient, "get_running_models", running)
+
+    failed = client.get("/api/models")
+    assert failed.status_code == 200
+    quant = failed.json()[0]["quantizations"][0]
+    assert quant["status"] == "failed"
+    assert quant["run_state"] is None
+    assert quant["is_active"] is False
+    assert quant["last_error"] == "engine exited with status 1"
+    assert quant["runtime_quality"] == "verified"
+
+    ready = client.get("/api/models")
+    assert ready.status_code == 200
+    quant = ready.json()[0]["quantizations"][0]
+    assert quant["status"] == "ready"
+    assert quant["is_active"] is True
+    assert quant.get("last_error") is None
+
+
 @pytest.mark.asyncio
 async def test_slow_file_size_lookup_leaves_liveness_responsive(monkeypatch):
     from backend.main import app

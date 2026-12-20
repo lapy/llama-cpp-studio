@@ -194,6 +194,8 @@ describe('VersionTable fork labeling', () => {
     ])
     const tags = wrapper.findAll('.tag').map((node) => node.text())
     expect(tags).toContain('Failed')
+    expect(wrapper.get('.version-error-text').text()).toBe('cmake failed')
+    expect(wrapper.text()).toContain('cmake failed')
     const labels = wrapper.findAll('button').map((b) => b.text())
     expect(labels).not.toContain('Activate')
     await wrapper.findAll('button')[0].trigger('click')

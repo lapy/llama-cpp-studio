@@ -136,6 +136,8 @@ describe('HardwarePanel', () => {
     expect(wrapper.text()).toContain('(40%)')
     expect(wrapper.text()).toContain('(50%)')
     expect(wrapper.get('#hardware-gpu-heading').text()).toBe('GPU memory')
+    expect(wrapper.get('.hardware-gpu__name').text()).toContain('GPU 0')
+    expect(wrapper.get('.hardware-gpu__name').text()).toContain('RTX 4090')
     expect(wrapper.text()).toContain('512 B / 1.0 KiB VRAM')
     wrapper.unmount()
     vi.useRealTimers()

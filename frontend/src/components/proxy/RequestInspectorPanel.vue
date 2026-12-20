@@ -161,6 +161,10 @@ const props = defineProps({
     type: Boolean,
     default: false,
   },
+  inferenceOrigin: {
+    type: String,
+    default: '',
+  },
 })
 const emit = defineEmits(['update:visible'])
 
@@ -181,7 +185,9 @@ const exportToggle = ref(null)
 const exportMenu = ref(null)
 
 function currentOrigin() {
-  return typeof window === 'undefined' ? '' : window.location?.origin || ''
+  return (
+    props.inferenceOrigin || (typeof window === 'undefined' ? '' : window.location?.origin || '')
+  )
 }
 
 async function toggleExportMenu() {
@@ -231,6 +237,7 @@ function onExportMenuKeydown(event) {
 
 async function replayRequest() {
   if (replaying.value || !props.request?.id) return
+  const sourceRequestId = props.request.id
   replaying.value = true
   replayError.value = ''
   replayResult.value = null
@@ -238,13 +245,15 @@ async function replayRequest() {
     const { data } = await axios.post(
       `/api/proxy/requests/${encodeURIComponent(props.request.id)}/replay`,
     )
-    replayResult.value = data
+    if (props.request?.id === sourceRequestId) replayResult.value = data
   } catch (error) {
-    replayError.value =
-      error?.response?.data?.detail?.message ||
-      error?.response?.data?.detail ||
-      error.message ||
-      'Replay failed'
+    if (props.request?.id === sourceRequestId) {
+      replayError.value =
+        error?.response?.data?.detail?.message ||
+        error?.response?.data?.detail ||
+        error.message ||
+        'Replay failed'
+    }
   } finally {
     replaying.value = false
   }

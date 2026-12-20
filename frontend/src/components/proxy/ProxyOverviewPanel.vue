@@ -183,7 +183,7 @@
             </StateBanner>
           </div>
           <ProgressBar
-            v-if="!item.ready && item.loading_progress != null"
+            v-if="item.state === 'loading' && !item.ready && item.loading_progress != null"
             :value="Math.round(item.loading_progress)"
             :show-value="false"
             aria-label="Model loading progress"

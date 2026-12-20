@@ -126,7 +126,7 @@
           "file": "frontend/src/components/system/VersionTable.test.js",
           "lines": [
             166,
-            370
+            372
           ]
         },
         {
@@ -386,24 +386,11 @@
             145,
             240,
             249,
-            395,
-            443,
-            513,
-            589,
-            627
-          ]
-        },
-        {
-          "count": 7,
-          "file": "frontend/src/composables/useAudioModelConfig.test.js",
-          "lines": [
-            140,
-            359,
-            414,
-            464,
-            499,
-            550,
-            577
+            411,
+            459,
+            529,
+            605,
+            657
           ]
         },
         {
@@ -426,9 +413,9 @@
             133,
             145,
             151,
-            266,
-            276,
-            304
+            268,
+            278,
+            306
           ]
         },
         {
@@ -458,30 +445,30 @@
           "count": 4,
           "file": "frontend/src/stores/models.test.js",
           "lines": [
-            207,
-            219,
-            238,
-            247
+            239,
+            251,
+            270,
+            279
           ]
         },
         {
           "count": 4,
           "file": "frontend/src/views/ModelSearch.catalog.test.js",
           "lines": [
-            101,
             102,
-            109,
-            716
+            103,
+            110,
+            769
           ]
         },
         {
           "count": 4,
           "file": "frontend/src/views/ModelSearch.vue",
           "lines": [
-            789,
-            1130,
-            1164,
-            2849
+            793,
+            1134,
+            1168,
+            2851
           ]
         },
         {
@@ -958,8 +945,8 @@
           "count": 2,
           "file": "frontend/src/components/system/VersionTable.test.js",
           "lines": [
-            246,
-            259
+            248,
+            261
           ]
         },
         {
@@ -1016,7 +1003,7 @@
           "count": 1,
           "file": "frontend/src/views/ModelSearch.catalog.test.js",
           "lines": [
-            175
+            176
           ]
         }
       ]
@@ -1236,23 +1223,23 @@
             93,
             113,
             183,
-            200,
-            206,
-            218,
-            224,
-            238,
+            202,
+            208,
+            220,
+            226,
             240,
-            282,
-            293,
-            317,
-            347,
-            353,
-            359,
-            386,
-            395,
-            401,
-            412,
-            421
+            242,
+            284,
+            295,
+            319,
+            349,
+            355,
+            361,
+            388,
+            397,
+            403,
+            414,
+            423
           ]
         },
         {
@@ -1553,7 +1540,7 @@
           "count": 1,
           "file": "frontend/src/components/system/VersionTable.vue",
           "lines": [
-            105
+            108
           ]
         },
         {
@@ -1581,7 +1568,7 @@
           "count": 1,
           "file": "frontend/src/views/ModelSearch.catalog.test.js",
           "lines": [
-            175
+            176
           ]
         },
         {
@@ -1798,7 +1785,7 @@
           "count": 1,
           "file": "frontend/src/components/system/VersionTable.test.js",
           "lines": [
-            332
+            334
           ]
         },
         {
@@ -2024,13 +2011,6 @@
         },
         {
           "count": 1,
-          "file": "frontend/src/components/layout/WorkspaceNavigator.vue",
-          "lines": [
-            98
-          ]
-        },
-        {
-          "count": 1,
           "file": "frontend/src/components/ParseCommandDialog.test.js",
           "lines": [
             160
@@ -2041,6 +2021,13 @@
           "file": "frontend/src/components/ParseCommandDialog.vue",
           "lines": [
             23
+          ]
+        },
+        {
+          "count": 1,
+          "file": "frontend/src/components/layout/WorkspaceNavigator.vue",
+          "lines": [
+            98
           ]
         },
         {

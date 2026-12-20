@@ -153,6 +153,25 @@ def test_build_settings_missing_body_is_rejected(client, engine_id):
     }
 
 
+def test_build_settings_save_preserves_unknown_stored_options(client):
+    from backend.engines.llama_cpp.build_service import get_store
+
+    store = get_store()
+    existing = store.get_engine_build_settings("llama_cpp") or {}
+    store.replace_engine_build_settings(
+        "llama_cpp", {**existing, "fork_specific_option": "keep-me"}
+    )
+
+    response = client.put(
+        "/api/engines/llama_cpp/build-settings", json={"cuda": True, "build_type": "Debug"}
+    )
+    assert response.status_code == 200
+    stored = store.get_engine_build_settings("llama_cpp")
+    assert stored["fork_specific_option"] == "keep-me"
+    assert stored["cuda"] is True
+    assert stored["build_type"] == "Debug"
+
+
 # ── install / install-source ──────────────────────────────────────────
 
 

@@ -1677,6 +1677,20 @@ describe('GenericEnginePanel native CMake engines', () => {
       expect.objectContaining({ summary: 'CLI parameters scanned' }),
     )
   })
+
+  it('offers Scan parameters for release-only engines as well', async () => {
+    store.scanEngineParams.mockResolvedValue({ ok: true, param_count: 4 })
+    const wrapper = mountPanel(RELEASE_ONLY_DESCRIPTOR)
+    await openPanel(wrapper)
+
+    expect(hasButton(wrapper, 'Scan parameters')).toBe(true)
+    await buttonByLabel(wrapper, 'Scan parameters').trigger('click')
+    await flushPromises()
+    expect(store.scanEngineParams).toHaveBeenCalledWith('yamlrelease')
+    expect(toastAdd).toHaveBeenCalledWith(
+      expect.objectContaining({ summary: 'CLI parameters scanned' }),
+    )
+  })
 })
 
 describe('GenericEnginePanel audio.cpp generic lifecycle', () => {

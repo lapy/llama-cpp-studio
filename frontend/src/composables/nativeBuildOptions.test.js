@@ -147,6 +147,33 @@ describe('useNativeBuildOptions global settings', () => {
     expect(props.fields.map((field) => field.key)).toEqual(['commitSha', 'versionSuffix'])
   })
 
+  it('does not open defaults or save when saved settings cannot be loaded', async () => {
+    store.fetchBuildSettings.mockRejectedValueOnce(new Error('offline'))
+    const options = optionsFor()
+    await options.openGlobal()
+
+    expect(options.visible.value).toBe(false)
+    expect(store.saveBuildSettings).not.toHaveBeenCalled()
+    expect(toastAdd).toHaveBeenCalledWith(
+      expect.objectContaining({
+        severity: 'error',
+        summary: 'Could not load build settings',
+      }),
+    )
+  })
+
+  it('keeps in-progress edits when a manual refresh cannot reload settings', async () => {
+    const options = optionsFor()
+    await options.openGlobal()
+    options.form.value.buildConfig.cuda = false
+    store.fetchBuildSettings.mockRejectedValueOnce(new Error('offline'))
+    await options.refresh()
+
+    expect(options.form.value.buildConfig.cuda).toBe(false)
+    expect(options.notice.value).not.toBeNull()
+    expect(store.saveBuildSettings).not.toHaveBeenCalled()
+  })
+
   it('saves global settings with a tracked branch ref', async () => {
     const options = optionsFor()
     await options.openGlobal()

@@ -584,8 +584,8 @@ async def update_build_settings(engine: str = "llama_cpp", settings: dict = Body
     filtered = _coerce_build_settings(filtered)
     filtered = _apply_engine_specific_build_defaults(engine, filtered)
     existing = await run_blocking(store.get_engine_build_settings, engine) or {}
-    _, existing_meta = _peel_build_meta(existing)
-    to_store = dict(filtered)
+    existing_cmake, existing_meta = _peel_build_meta(existing)
+    to_store = {**{k: v for k, v in existing_cmake.items() if k not in allowed}, **filtered}
     for key in _BUILD_META_KEYS:
         if key in meta_in:
             # Explicit value (including empty) replaces prior meta.

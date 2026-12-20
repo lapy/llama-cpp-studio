@@ -132,7 +132,10 @@
           </p>
 
           <details v-if="category.units.length" class="storage-units">
-            <summary>Show {{ category.units.length }} units for {{ category.label }}</summary>
+            <summary>
+              Show {{ category.units.length }}
+              {{ category.units.length === 1 ? 'unit' : 'units' }} for {{ category.label }}
+            </summary>
             <ul class="storage-unit-list">
               <li v-for="unit in category.units" :key="unit.id" class="storage-unit">
                 <span class="storage-unit__label">{{ unit.label }}</span>
@@ -312,7 +315,7 @@ const generatedLabel = computed(() => {
 const resultHeading = computed(() => {
   const outcome = store.result?.outcome
   if (outcome === 'completed') return 'Cleanup completed'
-  if (outcome === 'partial') return 'Cleanup partial'
+  if (outcome === 'partial') return 'Cleanup partially completed'
   return 'Cleanup refused'
 })
 

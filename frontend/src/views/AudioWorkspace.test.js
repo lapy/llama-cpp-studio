@@ -564,6 +564,51 @@ describe('AudioWorkspace', () => {
     expect(wrapper.find('#audio-speech-text').exists()).toBe(false)
   })
 
+  it('resets fields owned by the previous voice preset when switching presets', async () => {
+    routeQuery.model = 'audio/tts'
+    paramRegistryFor = () =>
+      audioParamRegistryFixture({
+        api_endpoint: '/v1/audio/speech',
+        request_defaults_key: 'speech_defaults',
+        workspace_request_fields: [
+          { key: 'text', label: 'Text', type: 'string', nested: false, required: true },
+          { key: 'voice_ref', label: 'Reference audio', type: 'string', nested: false },
+          { key: 'reference_text', label: 'Reference text', type: 'string', nested: false },
+          { key: 'voice_id', label: 'Voice id', type: 'string', nested: false },
+        ],
+      })
+    getModelConfig.mockResolvedValue({
+      task: 'tts',
+      model_alias: 'demo',
+      speech_defaults: {},
+      default_voice_preset: 'reference',
+      voice_presets: {
+        reference: { voice_ref: '/data/ref.wav', reference_text: 'previous transcript' },
+        identity: { voice_id: 'M1' },
+      },
+    })
+    runAudioTask.mockResolvedValue({ audio: wavBase64(), sample_rate: 24000, channels: 1 })
+    const wrapper = mountWorkspace()
+    await flushPromises()
+
+    const presetSelect = wrapper
+      .findAll('select')
+      .find((select) =>
+        select.findAll('option').some((option) => option.attributes('value') === 'reference'),
+      )
+    expect(presetSelect).toBeTruthy()
+    await presetSelect.setValue('identity')
+    await wrapper.get('#audio-task-text').setValue('hello')
+    await wrapper.find('button[data-label="Run task"]').trigger('click')
+    await flushPromises()
+
+    const input = runAudioTask.mock.calls[0][0].input
+    expect(input.voice_id).toBe('M1')
+    expect(input.voice_ref).toBeUndefined()
+    expect(input.reference_text).toBeUndefined()
+    expect(input.text).toBe('hello')
+  })
+
   it('cancels an in-flight generic task run', async () => {
     routeQuery.model = 'audio/ace'
     routeQuery.tab = 'music'

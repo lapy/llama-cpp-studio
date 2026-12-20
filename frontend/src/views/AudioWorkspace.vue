@@ -192,6 +192,7 @@
         v-model="activeTab"
         :items="visibleTabs"
         id-prefix="audio"
+        single-panel
         variant="pills"
         responsive-grid
         aria-label="Audio tasks"
@@ -222,7 +223,7 @@
           <div v-if="voicePresetNames.length" class="param-field">
             <label class="param-field__label" for="audio-task-voice-preset">Voice preset</label>
             <Select
-              id="audio-task-voice-preset"
+              input-id="audio-task-voice-preset"
               v-model="selectedVoicePreset"
               :options="voicePresetNames"
               placeholder="Choose a saved voice"
@@ -249,6 +250,10 @@
             <small v-if="field.description" class="page-form__hint">{{ field.description }}</small>
           </div>
           <div class="page-form__actions">
+            <p v-if="missingRequiredFields.length" class="page-form__hint" role="status">
+              Complete required {{ missingRequiredFields.length === 1 ? 'field' : 'fields' }}:
+              {{ missingRequiredFields.join(', ') }}.
+            </p>
             <Button
               :label="taskAction"
               icon="pi pi-play"
@@ -386,6 +391,16 @@ const canRunTask = computed(
         (requestValues.value[field.key] != null &&
           String(requestValues.value[field.key]).trim() !== ''),
     ),
+)
+const missingRequiredFields = computed(() =>
+  workspaceFields.value
+    .filter(
+      (field) =>
+        field.required &&
+        (requestValues.value[field.key] == null ||
+          String(requestValues.value[field.key]).trim() === ''),
+    )
+    .map((field) => field.label || field.key),
 )
 const taskLoading = ref(false)
 const taskError = ref('')
@@ -896,7 +911,27 @@ async function runTask(input, { defaultFilename = 'audio.wav' } = {}) {
   }
 }
 
+const VOICE_PRESET_FIELDS = ['voice_ref', 'reference_text', 'voice_id']
+
+function requestFieldDefault(field, config = selectedConfig.value) {
+  const defaultsKey =
+    modelRegistry.value?.request_defaults_key || audioTaskDefaultsKey(selectedConfig.value?.task)
+  const defaults = config?.[defaultsKey] || {}
+  return (
+    (field.nested ? defaults.options?.[field.key] : defaults[field.key]) ?? field.default ?? null
+  )
+}
+
+function resetVoicePresetFields() {
+  for (const field of workspaceFields.value) {
+    if (VOICE_PRESET_FIELDS.includes(field.key)) {
+      requestValues.value[field.key] = requestFieldDefault(field)
+    }
+  }
+}
+
 function applyVoicePreset(name) {
+  resetVoicePresetFields()
   const preset = name ? selectedConfig.value?.voice_presets?.[name] : null
   if (!preset || typeof preset !== 'object') return
   if (preset.voice_ref != null) requestValues.value.voice_ref = preset.voice_ref
@@ -905,14 +940,8 @@ function applyVoicePreset(name) {
 }
 
 function initializeRequestValues(config) {
-  const defaultsKey =
-    modelRegistry.value?.request_defaults_key || audioTaskDefaultsKey(selectedConfig.value?.task)
-  const defaults = config?.[defaultsKey] || {}
   requestValues.value = Object.fromEntries(
-    workspaceFields.value.map((field) => [
-      field.key,
-      (field.nested ? defaults.options?.[field.key] : defaults[field.key]) ?? field.default ?? null,
-    ]),
+    workspaceFields.value.map((field) => [field.key, requestFieldDefault(field, config)]),
   )
   const configuredDefault = String(config?.default_voice_preset || '')
   selectedVoicePreset.value = voicePresetNames.value.includes(configuredDefault)

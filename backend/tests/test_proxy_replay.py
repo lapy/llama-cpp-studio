@@ -75,6 +75,29 @@ def test_capture_keeps_body_and_redacts_sensitive_headers():
     ]
 
 
+def test_recorded_request_path_keeps_business_query_and_strips_credentials():
+    from backend.proxy.studio.request_query import recorded_request_path
+
+    recorded = recorded_request_path(
+        "/v1/audio/speech", b"sample_rate=16000&key=super-secret&api_key=also-secret"
+    )
+    assert recorded == "/v1/audio/speech?sample_rate=16000"
+    assert "secret" not in recorded
+    assert recorded_request_path("/v1/models", b"key=only-secret") == "/v1/models"
+
+
+def test_capture_and_replay_preserve_business_query_parameters():
+    registry = _registry()
+    _record(
+        registry,
+        "req-query",
+        path="/v1/audio/speech?sample_rate=16000&format=wav",
+        request_headers={"accept": "*/*"},
+    )
+    payload = registry.replay_payload("req-query")
+    assert payload["path"] == "/v1/audio/speech?sample_rate=16000&format=wav"
+
+
 def test_capture_is_bounded_and_truncates_large_bodies():
     registry = _registry()
     for index in range(CAPTURE_MAX_REQUESTS + 5):

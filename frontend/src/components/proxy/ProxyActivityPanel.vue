@@ -4,7 +4,7 @@
     description="Lifecycle events from the native proxy, newest first. Refreshes every few seconds."
   >
     <template #meta>
-      <Tag :value="`${activity.length} events`" severity="secondary" />
+      <Tag :value="`${activityDesc.length} events`" severity="secondary" />
     </template>
     <ul v-if="activity.length" class="activity-list">
       <li v-for="(item, index) in activityDesc" :key="`${item.type}-${item.created_at}-${index}`">
@@ -33,7 +33,16 @@ const props = defineProps({
   activity: { type: Array, default: () => [] },
 })
 
-const activityDesc = computed(() => [...props.activity].reverse())
+const activityDesc = computed(() => {
+  const latestProgress = new Set()
+  return [...props.activity].reverse().filter((item) => {
+    if (item.type !== 'loading_progress') return true
+    const key = String(item.model || '')
+    if (latestProgress.has(key)) return false
+    latestProgress.add(key)
+    return true
+  })
+})
 
 function activitySeverity(type) {
   return (
@@ -56,6 +65,7 @@ function activityText(item) {
   if (item.type === 'loading_progress' && item.loading_progress != null)
     bits.push(`${Math.round(item.loading_progress)}% loaded`)
   if (item.type === 'stopped' && item.draining) bits.push('while draining')
+  if (item.failure_reason) bits.push(item.failure_reason)
   if (item.type.startsWith('vram_') && item.reason) bits.push(item.reason)
   if (item.pid) bits.push(`pid ${item.pid}`)
   return bits.join(' · ') || item.type

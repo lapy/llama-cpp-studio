@@ -21,7 +21,7 @@
       role="tab"
       class="section-tabs__tab"
       :aria-selected="item.id === modelValue"
-      :aria-controls="panelId(item)"
+      :aria-controls="panelIdFor(item)"
       :tabindex="item.id === modelValue ? 0 : -1"
       :disabled="item.disabled"
       @click="select(item)"
@@ -66,6 +66,11 @@ const props = defineProps({
     type: String,
     default: '',
   },
+  /** True when only the active panel exists (its id changes with selection). */
+  singlePanel: {
+    type: Boolean,
+    default: false,
+  },
   variant: {
     type: String,
     default: 'underline',
@@ -93,6 +98,11 @@ function tabId(item) {
 
 function panelId(item) {
   return props.idPrefix ? `${props.idPrefix}-panel-${item.id}` : undefined
+}
+
+function panelIdFor(item) {
+  if (props.singlePanel && item.id !== props.modelValue) return undefined
+  return panelId(item)
 }
 
 function select(item) {

@@ -165,13 +165,14 @@
                     :severity="isModified(param) ? 'info' : 'secondary'"
                   />
                   <Button
+                    v-if="!isPinned(param)"
                     type="button"
                     icon="pi pi-times"
                     text
                     rounded
                     severity="secondary"
                     class="param-remove-btn"
-                    aria-label="Remove parameter (reset to default)"
+                    :aria-label="`Remove ${param.label} from custom parameters`"
                     v-tooltip.top="'Remove from pane (reset to default)'"
                     @click="emit('remove:param', param.key)"
                   />
@@ -340,6 +341,7 @@
                 v-if="isModified(param)"
                 class="param-reset"
                 type="button"
+                :aria-label="`Use engine default for ${param.label}`"
                 @click="emit('reset:param', param)"
               >
                 Use engine default

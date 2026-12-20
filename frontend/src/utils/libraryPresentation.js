@@ -75,6 +75,14 @@ export function quantStatus(quant) {
   return String(quant?.status || quant?.run_state || '').toLowerCase()
 }
 
+export function hasActiveLibraryFilters({ query, status, engine, task }) {
+  return Boolean(query || status !== 'all' || engine !== 'all' || task !== 'all')
+}
+
+export function countGroupModels(groups) {
+  return (groups || []).reduce((sum, group) => sum + (group.quantizations?.length || 0), 0)
+}
+
 export function lineIsRunning(quant) {
   if (!quant || quant.runtime_quality === 'unreachable') return false
   const status = quantStatus(quant)

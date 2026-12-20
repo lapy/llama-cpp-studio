@@ -16,6 +16,7 @@ const updateModelProjector = vi.fn()
 const updateModelMtp = vi.fn()
 const updateModelDflash = vi.fn()
 const searchCatalog = vi.fn()
+const toastAdd = vi.fn()
 const fetchModels = vi.fn()
 const fetchSafetensorsModels = vi.fn()
 const fetchHuggingfaceTokenStatus = vi.fn()
@@ -46,7 +47,7 @@ vi.mock('vue-router', () => ({
 }))
 
 vi.mock('primevue/usetoast', () => ({
-  useToast: () => ({ add: vi.fn() }),
+  useToast: () => ({ add: (...args) => toastAdd(...args) }),
 }))
 
 vi.mock('@/stores/engines', () => ({
@@ -235,10 +236,18 @@ function mountCatalogSearch() {
           >`,
         },
         Select: {
-          props: ['modelValue', 'options', 'optionLabel', 'optionValue', 'disabled', 'id'],
+          props: [
+            'modelValue',
+            'options',
+            'optionLabel',
+            'optionValue',
+            'disabled',
+            'id',
+            'inputId',
+          ],
           template: `<select
             class="dropdown-stub"
-            :id="id"
+            :id="inputId || id"
             :value="modelValue"
             :disabled="disabled"
             :data-option-count="(options || []).length"
@@ -287,6 +296,7 @@ describe('ModelSearch catalog integration', () => {
     updateModelMtp.mockReset()
     updateModelDflash.mockReset()
     searchCatalog.mockReset()
+    toastAdd.mockReset()
     fetchModels.mockReset()
     fetchSafetensorsModels.mockReset()
     fetchHuggingfaceTokenStatus.mockResolvedValue(undefined)
@@ -381,6 +391,18 @@ describe('ModelSearch catalog integration', () => {
     expect(searchCatalog).toHaveBeenCalledTimes(1)
   })
 
+  it('restores a route-query search even when library warm-up fails', async () => {
+    routeQuery.value = { q: 'qwen' }
+    fetchModels.mockRejectedValueOnce(new Error('library offline'))
+    fetchSafetensorsModels.mockRejectedValueOnce(new Error('library offline'))
+    const wrapper = mountCatalogSearch()
+    await flushPromises()
+
+    expect(searchCatalog).toHaveBeenCalledTimes(1)
+    expect(searchCatalog.mock.calls[0][0]).toBe('qwen')
+    expect(wrapper.text()).toContain('1 result')
+  })
+
   it('downloads Hugging Face catalog variants instead of calling install', async () => {
     const wrapper = await mountAndSearch()
 
@@ -405,6 +427,37 @@ describe('ModelSearch catalog integration', () => {
       0,
     )
     expect(installCatalogModel).not.toHaveBeenCalled()
+  })
+
+  it('does not report Download failed when only the follow-up library refresh fails', async () => {
+    const wrapper = await mountAndSearch()
+    fetchModels.mockRejectedValueOnce(new Error('library offline'))
+
+    await wrapper.find('button[data-label="Download"]').trigger('click')
+    await flushPromises()
+
+    expect(toastAdd).toHaveBeenCalledWith(
+      expect.objectContaining({ severity: 'success', summary: 'Download started' }),
+    )
+    expect(toastAdd).not.toHaveBeenCalledWith(
+      expect.objectContaining({ summary: 'Download failed' }),
+    )
+  })
+
+  it('associates the sort label and does not repeat a repository id as subtitle', async () => {
+    const wrapper = await mountAndSearch()
+
+    expect(wrapper.get('label[for="catalog-search-sort"]').text()).toBe('Sort')
+    expect(wrapper.get('#catalog-search-sort').element.tagName).toBe('SELECT')
+    expect(wrapper.get('.catalog-card__title').text()).toBe('org/model')
+    expect(wrapper.find('.catalog-card__id').exists()).toBe(false)
+  })
+
+  it('announces the loaded result count for assistive technology', async () => {
+    const wrapper = await mountAndSearch()
+    expect(
+      wrapper.findAll('[role="status"]').some((node) => node.text().includes('1 result loaded')),
+    ).toBe(true)
   })
 
   it('shows projector selector and downloads the selected mmproj for vision GGUF models', async () => {

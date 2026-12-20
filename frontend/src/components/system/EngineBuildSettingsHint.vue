@@ -76,7 +76,6 @@ function dismiss() {
 
 function onOpenSettings() {
   emit('open-settings')
-  dismiss()
 }
 
 onMounted(() => {
