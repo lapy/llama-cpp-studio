@@ -655,3 +655,58 @@ async def test_task_cancellation_still_runs_the_cleanup_pass():
     with pytest.raises(asyncio.CancelledError):
         await task
     assert cleaned == ["wipe"]
+
+
+@pytest.mark.asyncio
+async def test_step_timeout_bounds_a_hung_primitive_and_runs_cleanup():
+    """``timeout_s`` on a step is enforced by the executor.
+
+    The timeout arrives as a ``TimeoutError`` on the primitive's awaitable;
+    like any other handler failure it records a failed step, still runs the
+    recipe's cleanup pass, and then propagates to the caller, which owns
+    wrapping it (the executor never rewrites foreign exceptions).
+    """
+    from backend.engines.definitions import PrimitiveExecutionError
+
+    async def tracking_runner(primitive, step, requirements, context):
+        if step.id == "wipe":
+            cleaned.append(step.id)
+            return {}
+        if step.id == "build":
+            await asyncio.Event().wait()  # never finishes; the timeout fires
+        return {name: "x" for name in step.produces}
+
+    plan = _teardown_plan(
+        {"id": "build", "uses": "env.compose", "timeout_s": 1, "produces": ["artifacts"]},
+        {"id": "wipe", "uses": "fs.remove_tree", "requires": ["input.root"], "cleanup": True},
+    )
+    cleaned: list = []
+
+    with pytest.raises(TimeoutError):
+        await execute_plan(plan, run_primitive=tracking_runner, context={"input.root": "/tmp/x"})
+    assert cleaned == ["wipe"]
+
+    # A recipe runner that maps failures to step errors sees the same shape
+    # as any other primitive failure (``except Exception`` after cleanup).
+    async def wrapping_runner(primitive, step, requirements, context):
+        if step.id == "wipe":
+            return {}
+        if step.id == "build":
+            await asyncio.Event().wait()
+        return {}
+
+    with pytest.raises(PrimitiveExecutionError):
+        try:
+            await execute_plan(
+                plan, run_primitive=wrapping_runner, context={"input.root": "/tmp/x"}
+            )
+        except TimeoutError as error:
+            raise PrimitiveExecutionError(f"build failed: {error}") from error
+
+
+@pytest.mark.asyncio
+async def test_step_without_timeout_is_unbounded():
+    """Absent ``timeout_s`` keeps the pre-existing unbounded await behavior."""
+    plan = _teardown_plan({"id": "compose", "uses": "env.compose", "produces": ["artifacts"]})
+    execution = await execute_plan(plan, run_primitive=lambda *a: {"artifacts": "ok"})
+    assert execution.status == EXECUTION_COMPLETED

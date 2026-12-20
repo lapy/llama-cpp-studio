@@ -133,7 +133,12 @@ async def execute_plan(
     async def invoke(step: PlannedStep, values: Mapping[str, Any]):
         outputs = run_primitive(step.primitive, step, values, {**dict(context), **produced})
         if inspect.isawaitable(outputs):
-            outputs = await outputs
+            # A recipe may bound one step's wall time; the step still fails
+            # like any primitive error, and cleanup steps keep running.
+            if step.timeout_s is not None:
+                outputs = await asyncio.wait_for(outputs, timeout=step.timeout_s)
+            else:
+                outputs = await outputs
         return dict(outputs or {})
 
     teardown_from: Optional[int] = None  # index into plan.steps for the finally pass
