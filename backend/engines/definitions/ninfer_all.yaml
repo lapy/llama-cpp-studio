@@ -100,6 +100,9 @@ recipes:
     with:
       root_from: input.install_dir
       filename: ninfer-serve
+      # `artifact.locate` emits the key named by `label` (default `binary`);
+      # publish.install reads `server_binary_path_from: server`.
+      label: server
       chmod: '0755'
       error: ninfer-serve was not found in the NInfer-All release archive
     produces:
