@@ -112,6 +112,7 @@ export function groupRecentStamp(group) {
 function formatKind(format) {
   if (format === 'gguf') return 'GGUF'
   if (format === 'safetensors') return 'Safetensors'
+  if (format === 'ninfer') return 'NInfer'
   return ''
 }
 

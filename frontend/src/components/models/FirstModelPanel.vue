@@ -2,7 +2,7 @@
   <PageSection
     class="first-model"
     title="Add your first model"
-    description="Models come from Hugging Face as GGUF files. Pick a starter below, choose a quantization in Search, then start it from this library to get an endpoint."
+    description="Models come from catalogs and Hugging Face as GGUF, safetensors, or NInfer files. Pick a starter below, choose a quantization or variant in Search, then start it from this library to get an endpoint."
   >
     <template #actions>
       <RouterLink class="page-action-link first-model__primary" to="/search">

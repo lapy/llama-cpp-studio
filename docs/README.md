@@ -36,6 +36,9 @@ feature overview.
 - [audio.cpp engine compatibility](audio-cpp-compatibility.md): validated engine-version
   ceiling, the status/contract fields, known upstream ABI changes, source-build fallback,
   and what "unknown" means.
+- [NInfer-All engine](ninfer-all-engine.md): the `.ninfer` format, release-archive
+  installation, pinned model catalog with companion artifacts, launch profile, parameter
+  discovery, and validation limits.
 
 ## Current engineering references
 

@@ -112,7 +112,8 @@ code:
 ### Native (install-dir) engines
 
 An engine that installs a directory tree instead of a Python virtualenv declares
-`native_host` (`cmake_source`, `audio_cpp` or `release_assets`) and, when it is
+`native_host` (`cmake_source`, `audio_cpp`, `release_assets` or `release_archive`) and, when
+it is
 a YAML-only engine, a `lifecycle` block plus its `recipes`. Startup then builds
 the same generic `EngineLifecycle` record, but the installer comes from
 `get_native_installer(engine_id)` — the host named by the definition, not the
@@ -145,6 +146,13 @@ because its Terminal-owned model preparation has no host yet.
   Concretely, a new `native_host` value is one host factory in
   `backend/engines/adapters.py` (`_NATIVE_HOST_FACTORIES`) plus the shared host
   class; definitions then select it by name.
+- `release_assets` with `asset_pattern` + `checksum_pattern` + `archive_format`
+  selects the shared `release_archive` host (GitHub release archive selection,
+  split-part download, checksum verification and zstd extraction). A
+  definition can also declare `catalog.manifests` for a bundled pipe-delimited
+  model catalog; the shared manifest provider resolves its pinned artifacts
+  and companion files without engine-id dispatch. See
+  [NInfer-All engine](ninfer-all-engine.md) for the worked example.
 - The frontend `ENGINE_DESCRIPTORS` table is static for shipped engines (icons,
   copy, specialty panels) and doubles as the offline fallback. It is not
   required for a new engine; specialty UI for a new presentation family needs a

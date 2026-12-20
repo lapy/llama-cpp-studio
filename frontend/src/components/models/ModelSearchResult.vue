@@ -16,7 +16,9 @@
       <div class="result-name__tags">
         <Tag
           :value="
-            isAudioEngineId(result.provider) ? engineLabel(AUDIO_ENGINE_IDS[0]) : 'Hugging Face'
+            isAudioEngineId(result.provider)
+              ? engineLabel(AUDIO_ENGINE_IDS[0])
+              : catalogProviderLabel(result)
           "
           severity="info"
         />
@@ -177,6 +179,7 @@ import {
   catalogCardMeta,
   catalogCardSubtitle,
   catalogFormatLabel,
+  catalogProviderLabel,
   catalogPrimaryBadges,
   catalogSourceUrl,
   catalogVariantsBrowseLabel,

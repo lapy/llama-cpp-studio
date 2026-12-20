@@ -564,6 +564,13 @@ const PRESENTATION_BY_KIND = Object.freeze({
       subtitle: 'Native GGUF server.',
     }),
   }),
+  ninfer: Object.freeze({
+    icon: 'pi-bolt',
+    card: Object.freeze({
+      mark: Object.freeze({ icon: 'pi pi-bolt' }),
+      subtitle: 'Native .ninfer models on NVIDIA GPUs.',
+    }),
+  }),
   venv: Object.freeze({
     icon: 'pi-server',
     card: Object.freeze({

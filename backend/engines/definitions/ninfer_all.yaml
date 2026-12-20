@@ -1,0 +1,228 @@
+# AUTHORITATIVE engine definition (hand-authored; NOT exported).
+#
+# NInfer-All is a native CUDA inference engine with its own .ninfer artifact
+# format and curated model catalog. Identity, release-archive selection,
+# download/extract recipes, parameter discovery, launch profile and catalog
+# policy live here. The shared release-archive host and recipe primitives stay
+# generic Python; the bundled catalog snapshot lives in assets/ninfer_all/.
+schema_version: 2
+id: ninfer_all
+label: NInfer-All
+ui_kind: ninfer
+repository_source: NInfer-All
+native_host: release_archive
+install_kind: prebuilt
+runtime_kind: ninfer
+scanner_kind: ninfer_help
+active_path_fields:
+- server_binary_path
+artifact_formats:
+- ninfer
+package_kinds:
+- single_file
+tasks:
+- text-generation
+input_modalities:
+- image
+- text
+output_modalities:
+- text
+supports_embeddings: false
+discovery:
+  mode: probes
+  parser: ninfer_help
+  probe_argv_prefix:
+  - --help
+  cwd: bin_dir
+lifecycle:
+  update_source:
+    kind: github_releases
+    repo: iamwavecut/ninfer-all
+    timeout: 30
+  default_repo_url: https://github.com/iamwavecut/ninfer-all.git
+  binary_name: ninfer-serve
+  root_name: ninfer-all
+  log_name: ninfer-all-install.log
+  version_setting_key: release_version
+  forget_errors: swallow
+settings_defaults:
+  source_repo: https://github.com/iamwavecut/ninfer-all.git
+  source_branch: main
+  release_version: ''
+recipes:
+  release:
+  - id: resolve_release
+    uses: prereqs.resolve_release_assets
+    requires:
+    - input.requested_version
+    produces:
+    - release_plan
+    - archive_path
+    - release_tag
+    - archive_download_label
+  - id: clear_dir
+    uses: fs.remove_tree
+    requires:
+    - input.install_dir
+    with:
+      path_from: input.install_dir
+  - id: ensure_dir
+    uses: fs.ensure_dir
+    requires:
+    - input.install_dir
+    with:
+      path_from: input.install_dir
+  - id: download_archive
+    uses: archive.download_parts
+    requires:
+    - release_plan
+    with:
+      plan_from: release_plan
+      progress: 25
+      progress_message_from: archive_download_label
+      progress_done: 82
+      progress_message_done: Downloaded and verified NInfer-All release archive
+  - id: extract_archive
+    uses: archive.extract_tar
+    requires:
+    - archive_path
+    - input.install_dir
+    with:
+      archive_from: archive_path
+      dest_from: input.install_dir
+      delete_after: true
+      progress: 85
+      progress_message: Extracting NInfer-All
+  - id: locate_binary
+    uses: artifact.locate
+    requires:
+    - input.install_dir
+    with:
+      root_from: input.install_dir
+      filename: ninfer-serve
+      chmod: '0755'
+      error: ninfer-serve was not found in the NInfer-All release archive
+    produces:
+    - server
+  - id: publish_install
+    uses: publish.install
+    requires:
+    - server
+    - input.install_dir
+    - input.version_name
+    with:
+      server_binary_path_from: server
+  remove:
+  - id: remove_install_dir
+    uses: fs.remove_tree
+    requires:
+    - input.delete_target
+    - input.retire_references
+    with:
+      path_from: input.delete_target
+      retire_references_from: input.retire_references
+  - id: remove_binary_file
+    uses: fs.remove_file
+    requires:
+    - input.file_target
+    - input.retire_references
+    when:
+      exists:
+        field: input.file_target
+    with:
+      path_from: input.file_target
+      release_hold_from: input.retire_references
+      optional: true
+  - id: forget_row
+    uses: publish.forget
+    requires:
+    - input.registered
+    - input.version_name
+  remove_version:
+  - id: remove_install_dir
+    uses: fs.remove_tree
+    requires:
+    - input.delete_target
+    - input.retire_references
+    with:
+      path_from: input.delete_target
+      retire_references_from: input.retire_references
+  - id: remove_binary_file
+    uses: fs.remove_file
+    requires:
+    - input.file_target
+    - input.retire_references
+    when:
+      exists:
+        field: input.file_target
+    with:
+      path_from: input.file_target
+      release_hold_from: input.retire_references
+      optional: true
+  - id: forget_row
+    uses: publish.forget
+    requires:
+    - input.registered
+    - input.version_name
+release_assets:
+  repository: iamwavecut/ninfer-all
+  repository_url: https://github.com/iamwavecut/ninfer-all.git
+  asset_pattern: ninfer-linux-x64-cuda12.9-13.4-*.tar.zst.001
+  checksum_pattern: SHA256SUMS-{stem}.txt
+  archive_format: tar.zst
+runtime_profiles:
+  default:
+    default: true
+    description: NInfer-All native server (.ninfer)
+    executable:
+      kind: native_artifact
+      name: server_binary_path
+    model_binding:
+      mode: positional
+      source: local_path
+    port_binding:
+      flag: --port
+    companion_args:
+    - key: config
+      flag: --config
+    - key: ngram_table
+      flag: --ngram-table
+    - key: loop_adapter
+      flag: --loop-adapter
+    - key: draft_model
+      flag: --draft-model
+    env:
+      caches:
+      - XDG_CACHE_HOME
+      - CUDA_CACHE_PATH
+launch_policy:
+  cpu_supported: false
+  gpu_archs:
+  - sm60
+  - sm61
+  - sm70
+  - sm75
+  - sm80
+  - sm86
+  - sm89
+  - sm120a
+  runtime_context_key: max_context
+catalog:
+  providers:
+  - ninfer_all
+  manifests:
+    ninfer_all:
+      path: assets/ninfer_all/model-catalog.txt
+      configs: assets/ninfer_all/configs
+      format: ninfer
+      label: NInfer-All
+      source_repo: iamwavecut/ninfer-all
+      source_revision: 30d5c900cb3663d665ff5e10b824300837c0aaa6
+      homepage: https://github.com/iamwavecut/ninfer-all
+upstream:
+  repository_url: https://github.com/iamwavecut/ninfer-all.git
+data_dirs:
+- ninfer-all
+model_compat:
+  default_for_formats:
+  - ninfer

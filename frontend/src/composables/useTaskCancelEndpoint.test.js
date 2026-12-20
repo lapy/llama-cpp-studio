@@ -13,6 +13,12 @@ describe('cancelEndpointForTask', () => {
     expect(cancelEndpointForTask(null)).toBeNull()
   })
 
+  it('routes manifest catalog install tasks to the catalog cancel endpoint', () => {
+    expect(cancelEndpointForTask({ type: 'model_catalog_install', task_id: 'task-1' })).toBe(
+      '/api/model-catalog/tasks/task-1/cancel',
+    )
+  })
+
   it('declares the audio.cpp cancel path on the descriptor, not in the composable', () => {
     // R79: audio.cpp declares its own engine-scoped cancel endpoint (the
     // generic lifecycle route) rather than relying on the legacy build

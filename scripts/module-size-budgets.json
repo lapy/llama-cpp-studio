@@ -2,13 +2,13 @@
   "backend/build_progress.py": 1224,
   "backend/cuda_installer.py": 2013,
   "backend/data_store.py": 1187,
-  "backend/engines/definitions/schema.py": 2255,
+  "backend/engines/definitions/schema.py": 2105,
   "backend/engines/llama_cpp/build_service.py": 2136,
   "backend/engines/scan/help_parsers.py": 2463,
   "backend/models/hub.py": 2468,
   "backend/proxy/studio/dataplane.py": 2098,
   "backend/proxy/studio/manager.py": 447,
-  "backend/routes/models.py": 2765,
+  "backend/routes/models.py": 2674,
   "frontend/src/components/audio/AudioModelConfig.vue": 1088,
   "frontend/src/components/system/HardwarePanel.vue": 95,
   "frontend/src/composables/useAudioModelConfig.js": 1318,
@@ -16,6 +16,6 @@
   "frontend/src/views/EnginesView.vue": 299,
   "frontend/src/views/ModelConfig.vue": 3699,
   "frontend/src/views/ModelLibrary.vue": 1598,
-  "frontend/src/views/ModelSearch.vue": 3240,
+  "frontend/src/views/ModelSearch.vue": 3226,
   "frontend/src/views/ProxyView.vue": 1212
 }

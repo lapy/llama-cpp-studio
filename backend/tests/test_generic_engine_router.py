@@ -36,6 +36,7 @@ EXPECTED_LIFECYCLE = {
     "ik_llama",
     "llama_cpp",
     "lmdeploy",
+    "ninfer_all",
     "revolta",
     "sglang",
     "sglang_sxm2",
