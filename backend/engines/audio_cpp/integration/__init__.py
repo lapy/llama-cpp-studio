@@ -8,7 +8,9 @@
   publish a usable ``POST /v1/tasks/run``.
 - :mod:`upstream_adapter` — discovers and normalizes the OpenAPI 3.1 document
   from audio.cpp#1486 (checkout/install ``server_contract.json`` or
-  ``GET /openapi.json``). There is no custom-document or CLI fallback.
+  ``GET /openapi.json``), and reads the live-server surface audio.cpp#1722
+  added (``GET /v1/models`` discovery flags and ``GET /health`` identity).
+  There is no custom-document or CLI fallback.
 """
 
 from __future__ import annotations
@@ -33,6 +35,7 @@ from backend.engines.audio_cpp.integration.upstream_adapter import (
     OPENAPI_CONTRACT_SCHEMA,
     fetch_upstream_contract,
     fetch_upstream_health,
+    fetch_upstream_models,
     normalize_openapi_contract,
 )
 
@@ -49,6 +52,7 @@ __all__ = [
     "contract_unavailable_message",
     "fetch_upstream_contract",
     "fetch_upstream_health",
+    "fetch_upstream_models",
     "is_native_api_path",
     "normalize_instructions_policy",
     "normalize_openapi_contract",

@@ -43,7 +43,7 @@ from backend.engines.definitions.schema_build_options import validate_build_opti
 
 SCHEMA_VERSION = 1
 SUPPORTED_SCHEMA_VERSIONS = frozenset({1, 2})
-NATIVE_HOST_KINDS = frozenset({"cmake_source", "audio_cpp", "release_assets"})
+NATIVE_HOST_KINDS = frozenset({"cmake_source", "audio_cpp", "release_assets", "release_archive"})
 
 # Schema v2 adds the recipe/profile/settings sections validated by the
 # reference-definition spike (docs/config-driven-engine-refactoring-plan.md
@@ -78,7 +78,7 @@ V2_ONLY_KEYS = (
     "ui_kind",
 )
 
-UI_KINDS = frozenset({"audio", "sglang", "native", "venv"})
+UI_KINDS = frozenset({"audio", "sglang", "native", "venv", "ninfer"})
 
 # YAML campaign S3: what a generic (data-driven) lifecycle registration and
 # the GenericVenvInstaller need beyond identity/capabilities. Purely optional
@@ -599,7 +599,7 @@ def _validate_request_defaults(value: Any, where: str) -> Tuple[Tuple[str, Any],
 # adapter map, and proxy runtime kinds) without this module importing them.
 INSTALL_KINDS: FrozenSet[str] = frozenset({"cmake", "prebuilt", "python_venv"})
 RUNTIME_KINDS: FrozenSet[str] = frozenset(
-    {"llama_server", "lmdeploy", "onecat_vllm", "vllm", "sglang", "audio_cpp"}
+    {"llama_server", "lmdeploy", "onecat_vllm", "vllm", "sglang", "audio_cpp", "ninfer"}
 )
 SCANNER_KINDS: FrozenSet[str] = frozenset(
     {
@@ -609,6 +609,7 @@ SCANNER_KINDS: FrozenSet[str] = frozenset(
         "sglang_help",
         "sglang_diffusion_help",
         "audio_cpp",
+        "ninfer_help",
     }
 )
 
@@ -641,6 +642,7 @@ PROFILE_KEYS: FrozenSet[str] = frozenset(
         "runtime_switch",
         "launch_family",
         "launch_args",
+        "companion_args",
     }
 )
 # A profile may NAME the launch mechanism that composes it (family profile)
@@ -1092,8 +1094,21 @@ CATALOG_PROVIDER_KINDS: FrozenSet[str] = frozenset({"huggingface", "audio_cpp"})
 def _validate_catalog(value: Any, where: str) -> Tuple[Tuple[str, Any], ...]:
     """Model-catalog surface: which catalog providers serve this engine."""
     _require(isinstance(value, Mapping), "catalog must be a mapping", where)
-    unknown = set(value) - {"providers"}
+    unknown = set(value) - {"providers", "manifests"}
     _require(not unknown, f"catalog has unknown keys {sorted(unknown)}", where)
+    manifests = value.get("manifests")
+    manifest_ids: set = set()
+    if manifests is not None:
+        _require(
+            isinstance(manifests, Mapping) and bool(manifests),
+            "catalog.manifests must be a non-empty mapping",
+            where,
+        )
+        for provider_id, manifest in manifests.items():
+            from backend.engines.definitions.schema_profiles import validate_catalog_manifest
+
+            validate_catalog_manifest(provider_id, manifest, where)
+            manifest_ids.add(provider_id)
     providers = value.get("providers")
     _require(
         isinstance(providers, Sequence)
@@ -1102,10 +1117,22 @@ def _validate_catalog(value: Any, where: str) -> Tuple[Tuple[str, Any], ...]:
         "catalog.providers must be a non-empty list",
         where,
     )
-    checked = tuple(
-        _check_kind("catalog provider", item, CATALOG_PROVIDER_KINDS, where) for item in providers
-    )
+    checked_list: List[str] = []
+    for item in providers:
+        _require(isinstance(item, str) and bool(item), "catalog provider must be a string", where)
+        _require(
+            item in CATALOG_PROVIDER_KINDS or item in manifest_ids,
+            f"catalog provider {item!r} is not declared in catalog.manifests",
+            where,
+        )
+        checked_list.append(item)
+    checked = tuple(checked_list)
     _require(len(set(checked)) == len(checked), "catalog.providers contains duplicates", where)
+    _require(
+        all(item in checked for item in manifest_ids),
+        "every catalog manifest must also be listed in catalog.providers",
+        where,
+    )
     return tuple((key, value[key]) for key in sorted(value))
 
 
@@ -1132,12 +1159,41 @@ def _validate_release_assets(value: Any, where: str) -> Tuple[Tuple[str, Any], .
         "manifest_asset",
         "checksum_asset",
         "max_walkback",
+        "asset_pattern",
+        "checksum_pattern",
+        "archive_format",
     }
     unknown = set(value) - allowed
     _require(not unknown, f"release_assets has unknown keys {sorted(unknown)}", where)
-    for key in ("repository", "repository_url", "manifest_asset", "checksum_asset"):
+    for key in (
+        "repository",
+        "repository_url",
+        "manifest_asset",
+        "checksum_asset",
+        "asset_pattern",
+        "checksum_pattern",
+        "archive_format",
+    ):
         if key in value:
             _check_str(f"release_assets.{key}", value[key], where)
+    archive_keys = ("asset_pattern", "checksum_pattern", "archive_format")
+    if any(key in value for key in archive_keys):
+        _require(
+            all(key in value for key in archive_keys),
+            "release_assets archive mode requires asset_pattern, checksum_pattern and archive_format",
+            where,
+        )
+        fmt = str(value["archive_format"])
+        _require(
+            fmt in {"tar.zst", "tar.gz", "tgz"},
+            f"release_assets.archive_format {fmt!r} is not supported",
+            where,
+        )
+        _require(
+            ".." not in str(value["asset_pattern"]) and ".." not in str(value["checksum_pattern"]),
+            "release_assets archive patterns must not contain '..'",
+            where,
+        )
     if "max_walkback" in value:
         walkback = value["max_walkback"]
         _require(
@@ -1399,216 +1455,10 @@ def _validate_discovery(value: Any, where: str) -> Tuple[Tuple[str, Any], ...]:
 
 
 def _validate_profile(name: str, value: Any, where: str) -> Dict[str, Any]:
-    item_where = f"{where}.runtime_profiles.{name}"
-    _require(isinstance(value, Mapping), f"profile {name!r} must be a mapping", item_where)
-    unknown = set(value) - PROFILE_KEYS
-    _require(not unknown, f"profile {name!r} has unknown keys {sorted(unknown)}", item_where)
+    """Delegate schema-v2 runtime-profile validation to its extracted module."""
+    from backend.engines.definitions.schema_profiles import validate_profile
 
-    if "launch_family" in value:
-        # Family profile: the named mechanism composes the launch, so the
-        # profile declares only the parts Studio still chooses (port flag).
-        family = _check_kind(
-            "launch_family", value.get("launch_family"), LAUNCH_FAMILIES, item_where
-        )
-        disallowed = set(value) - FAMILY_PROFILE_KEYS
-        _require(
-            not disallowed,
-            f"profile {name!r} declaring launch_family {family!r} cannot also "
-            f"declare {sorted(disallowed)}: the family mechanism composes those",
-            item_where,
-        )
-        _require(
-            "port_binding" in value,
-            f"profile {name!r} requires 'port_binding'",
-            item_where,
-        )
-        launch_args = value.get("launch_args")
-        if launch_args is not None:
-            _require(
-                isinstance(launch_args, Mapping),
-                "launch_args must be a mapping",
-                item_where,
-            )
-            unknown = set(launch_args) - LAUNCH_ARG_KEYS
-            _require(
-                not unknown,
-                f"launch_args has unknown keys {sorted(unknown)}",
-                item_where,
-            )
-            for key, flag in launch_args.items():
-                _check_str(f"launch_args.{key}", flag, item_where)
-    else:
-        for required in ("executable", "model_binding", "port_binding"):
-            _require(required in value, f"profile {name!r} requires '{required}'", item_where)
-
-        executable = value["executable"]
-        _require(isinstance(executable, Mapping), "executable must be a mapping", item_where)
-        unknown = set(executable) - {"kind", "name"}
-        _require(not unknown, f"executable has unknown keys {sorted(unknown)}", item_where)
-        kind = _check_kind(
-            "executable.kind", executable.get("kind"), PROFILE_EXECUTABLE_KINDS, item_where
-        )
-        if kind == "venv_console_script":
-            _check_str("executable.name", executable.get("name"), item_where)
-
-        binding = value["model_binding"]
-        _require(isinstance(binding, Mapping), "model_binding must be a mapping", item_where)
-        unknown = set(binding) - {"mode", "flag", "source"}
-        _require(not unknown, f"model_binding has unknown keys {sorted(unknown)}", item_where)
-        mode = _check_kind(
-            "model_binding.mode", binding.get("mode"), MODEL_BINDING_MODES, item_where
-        )
-        _check_kind(
-            "model_binding.source", binding.get("source"), MODEL_BINDING_SOURCES, item_where
-        )
-        if mode == "flag":
-            _check_str("model_binding.flag", binding.get("flag"), item_where)
-
-    port_binding = value["port_binding"]
-    _require(isinstance(port_binding, Mapping), "port_binding must be a mapping", item_where)
-    unknown = set(port_binding) - {"flag"}
-    _require(not unknown, f"port_binding has unknown keys {sorted(unknown)}", item_where)
-    _check_str("port_binding.flag", port_binding.get("flag"), item_where)
-
-    if "argv_prefix" in value:
-        _check_argv_list("argv_prefix", value["argv_prefix"], item_where)
-    if "default" in value:
-        _check_bool("default", value["default"], item_where)
-    if "description" in value:
-        _check_str("description", value["description"], item_where)
-    if "env" in value:
-        env = value["env"]
-        _require(isinstance(env, Mapping), "env must be a mapping", item_where)
-        unknown = set(env) - {
-            "required",
-            "defaults",
-            "prepend_bin_to_path",
-            "cwd",
-            "cuda",
-            "caches",
-        }
-        _require(not unknown, f"env has unknown keys {sorted(unknown)}", item_where)
-        if "launch_family" in value:
-            # The family mechanism composes cwd/CUDA/required/path itself;
-            # only the Studio-owned managed cache declarations belong here.
-            disallowed_env = set(env) - {"caches"}
-            _require(
-                not disallowed_env,
-                f"profile {name!r} declaring launch_family cannot also "
-                f"declare env {sorted(disallowed_env)}: the family mechanism "
-                "composes those",
-                item_where,
-            )
-        if "caches" in env:
-            # Managed JIT/kernel caches resolved to <install_dir>/caches/<var>.
-            # The variable NAMES are data; Studio owns the path and the flush.
-            caches = env["caches"]
-            _require(
-                isinstance(caches, list) and bool(caches),
-                "env.caches must be a non-empty list of environment variable names",
-                item_where,
-            )
-            for cache_name in caches:
-                _require(
-                    isinstance(cache_name, str) and bool(_ENV_NAME_RE.match(cache_name)),
-                    f"env.caches contains invalid name {cache_name!r}",
-                    item_where,
-                )
-        if "cuda" in env:
-            # Studio-managed CUDA environment resolved per active install
-            # (mirrors the installer's `build_env: cuda`). A string value is
-            # the DEFAULT CUDA version used when the active row has none.
-            cuda = env["cuda"]
-            if isinstance(cuda, str):
-                _check_str("env.cuda", cuda, item_where)
-            else:
-                _check_bool("env.cuda", cuda, item_where)
-        for req in env.get("required", []):
-            if isinstance(req, Mapping):
-                unknown = set(req) - {"name", "error"}
-                _require(
-                    not unknown,
-                    f"env.required entry has unknown keys {sorted(unknown)}",
-                    item_where,
-                )
-                _require(
-                    isinstance(req.get("name"), str) and bool(_ENV_NAME_RE.match(req["name"])),
-                    f"env.required contains invalid name {req.get('name')!r}",
-                    item_where,
-                )
-                _check_str("env.required.error", req.get("error"), item_where)
-                continue
-            _require(
-                isinstance(req, str) and bool(_ENV_NAME_RE.match(req)),
-                f"env.required contains invalid name {req!r}",
-                item_where,
-            )
-        defaults = env.get("defaults", {})
-        _require(isinstance(defaults, Mapping), "env.defaults must be a mapping", item_where)
-        for env_name, env_value in defaults.items():
-            _require(
-                isinstance(env_name, str) and bool(_ENV_NAME_RE.match(env_name)),
-                f"env.defaults contains invalid name {env_name!r}",
-                item_where,
-            )
-            _check_str(f"env.defaults.{env_name}", env_value, item_where)
-        if "prepend_bin_to_path" in env:
-            _check_bool("env.prepend_bin_to_path", env["prepend_bin_to_path"], item_where)
-        if "cwd" in env:
-            _require(
-                env["cwd"] in {"venv_root", "none"},
-                f"env.cwd must be 'venv_root' or 'none', got {env['cwd']!r}",
-                item_where,
-            )
-    if "scan" in value:
-        scan = value["scan"]
-        _require(isinstance(scan, Mapping), "scan must be a mapping", item_where)
-        unknown = set(scan) - {"probe_argv_prefix", "unavailable_hint"}
-        _require(not unknown, f"scan has unknown keys {sorted(unknown)}", item_where)
-        if "probe_argv_prefix" in scan:
-            _check_argv_list("scan.probe_argv_prefix", scan["probe_argv_prefix"], item_where)
-        if "unavailable_hint" in scan:
-            _check_str("scan.unavailable_hint", scan["unavailable_hint"], item_where)
-    if "runtime_switch" in value:
-        switch = value["runtime_switch"]
-        _require(isinstance(switch, Mapping), "runtime_switch must be a mapping", item_where)
-        unknown = set(switch) - {"config_key", "default", "variants"}
-        _require(
-            not unknown,
-            f"runtime_switch has unknown keys {sorted(unknown)}",
-            item_where,
-        )
-        _check_str("runtime_switch.config_key", switch.get("config_key"), item_where)
-        _check_str("runtime_switch.default", switch.get("default"), item_where)
-        variants = switch.get("variants")
-        _require(
-            isinstance(variants, Mapping) and bool(variants),
-            "runtime_switch.variants must be a non-empty mapping",
-            item_where,
-        )
-        for variant_name, variant in variants.items():
-            variant_where = f"{item_where}.runtime_switch.variants.{variant_name}"
-            _require(
-                isinstance(variant_name, str) and bool(_TOKEN_RE.match(variant_name)),
-                f"invalid runtime variant name {variant_name!r}",
-                item_where,
-            )
-            _require(
-                isinstance(variant, Mapping),
-                "runtime variant must be a mapping",
-                variant_where,
-            )
-            unknown = set(variant) - {"argv_prefix", "scanned_catalog"}
-            _require(
-                not unknown,
-                f"runtime variant has unknown keys {sorted(unknown)}",
-                variant_where,
-            )
-            if "argv_prefix" in variant:
-                _check_argv_list("argv_prefix", variant["argv_prefix"], variant_where)
-            if "scanned_catalog" in variant:
-                _check_str("scanned_catalog", variant["scanned_catalog"], variant_where)
-    return dict(value)
+    return validate_profile(name, value, where)
 
 
 _FORK_OPTION_KEYS = frozenset(

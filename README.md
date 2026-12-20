@@ -99,16 +99,23 @@ The npm backend scripts invoke `python`, so activate the environment first. Use
 | SGLang V100       | `sglang_v100`   | safetensors snapshots                                    | Dedicated source/build workflow and managed Python/CUDA. |
 | SGLang SXM2       | `sglang_sxm2`   | safetensors snapshots                                    | Dedicated source/build workflow and managed Python/CUDA. |
 | ReVolta           | `revolta`       | safetensors snapshots                                    | Managed Python environment; V100/SM70 release wheel.     |
-| audio.cpp         | `audio_cpp`     | Prepared audio packages and discovered audio GGUF models | Source/CMake build; validated through 0.9.5.             |
+| audio.cpp         | `audio_cpp`     | Prepared audio packages and discovered audio GGUF models | Source/CMake build; validated through 0.9.8.             |
+| NInfer-All        | `ninfer_all`    | `.ninfer` files and the pinned NInfer-All model catalog  | Published Linux prebuilt release archive.                |
 
 Available tasks and hardware support depend on the installed engine and selected model.
 Studio derives controls from the engine registry, scanned executable help, and structured
 model metadata rather than assuming one runtime's options apply to another.
 
-audio.cpp is validated through `0.9.5`. Newer releases remain installable and run
-unblocked, but Studio reports them as unsupported and does not claim their
-loader/inspect surface works; their Linux prebuilts may require a newer glibc
-than the host provides. See [audio.cpp engine compatibility](docs/audio-cpp-compatibility.md) for the matrix
+Python engines launched against an active Studio-managed CUDA 12 toolkit pin their runtime
+JIT host compiler to an installed GCC version that nvcc supports (for example `g++-14`
+for CUDA 12.8/12.9). CUDA 13 keeps the distro compiler, and explicit engine profile pins
+still take precedence.
+
+audio.cpp is validated through `0.9.8`, the first OpenAPI-capable release. Newer
+releases remain installable and run unblocked, but Studio reports them as
+unsupported and does not claim their loader/inspect surface works; their Linux
+prebuilts may require a newer glibc than the host provides. See
+[audio.cpp engine compatibility](docs/audio-cpp-compatibility.md) for the matrix
 and the source-build path.
 
 ## Configuration and serving model
@@ -337,7 +344,8 @@ inference origin (`:2000/v1/audio/...`). See the
 | `config/proxy-accounting.sqlite3` and associated WAL files                                                  | Client usage, reservations, request metadata, and statistics state.                         |
 | `runtime/models/`                                                                                           | Immutable launch generations, published pointers, runtime receipts, journals, and sidecars. |
 | `models/`, `hf-cache/`                                                                                      | Model artifacts and provider cache.                                                         |
-| `llama-cpp/`, `unsloth-llama/`, `lmdeploy/`, `1cat-vllm/`, `vllm/`, `sglang/`, `sglang-v100/`, `audio-cpp/` | Engine sources, builds, environments, distributions, and their per-version `caches/` compile/JIT trees. |
+| `llama-cpp/`, `unsloth-llama/`, `ninfer-all/`, `lmdeploy/`, `1cat-vllm/`, `vllm/`, `sglang/`, `sglang-v100/`, `audio-cpp/` | Engine sources, builds, environments, distributions, and their per-version `caches/` compile/JIT trees. |
+| `model-catalog/`                                                                                            | Content-addressed files installed from definition-declared model catalogs (for example `.ninfer` artifacts). |
 | `cuda/`                                                                                                     | Managed CUDA toolkit installations and active path.                                         |
 | `logs/`, `temp/`                                                                                            | Background/install logs and temporary work.                                                 |
 
@@ -419,6 +427,7 @@ ownership, recovery boundaries, and environment-dependent checks.
 | [Runtime behavior cases](docs/launch-manifests-use-cases.md)     | Concrete save/apply, routing, cancellation, and recovery behavior.                                               |
 | [Audio contract and discovery](docs/audio-cpp-discovery.md)      | Engine/model metadata, task routing, typed options, voices, and audio transport.                                 |
 | [Audio codec shim](docs/audio-codec-shim.md)                     | Engine-agnostic codec negotiation, live Opus/MP3/AAC/FLAC/WebM transcoding, streaming, and limits.               |
+| [NInfer-All engine](docs/ninfer-all-engine.md)                   | `.ninfer` installation, pinned model catalog, companion artifacts, launch profile, parameter discovery, limits.  |
 | [Engineering reference](docs/current-engineering-status.md)      | Persistence, authorization boundaries, operations, source modules, and quality checks.                           |
 | [Documentation index](docs/README.md)                            | Navigation across all reference documentation.                                                                   |
 

@@ -1,0 +1,122 @@
+# NInfer-All engine
+
+NInfer-All (`ninfer_all`) is a native NVIDIA inference engine with its own
+`.ninfer` model format, parameter set and curated model catalog. Studio
+defines the engine entirely in
+[`backend/engines/definitions/ninfer_all.yaml`](../backend/engines/definitions/ninfer_all.yaml);
+the shared release-archive host, recipe primitives and manifest catalog
+provider carry the reusable mechanisms.
+
+Upstream: <https://github.com/iamwavecut/ninfer-all>. This integration targets
+the engine as of upstream commit `30d5c900cb3663d665ff5e10b824300837c0aaa6`
+(release `2026-12-19.10`).
+
+## Installation
+
+Studio installs the published **Linux x64, dual CUDA 12.9 + 13.4** package:
+
+- asset pattern `ninfer-linux-x64-cuda12.9-13.4-*.tar.zst.001`
+- matching `SHA256SUMS-<stem>.txt` manifest
+- every numbered `.tar.zst.NNN` part from the same GitHub release
+
+The `release_archive` host resolves the release and split archive parts from
+the declarative `release_assets` policy. The YAML `release` recipe downloads
+and verifies each part's size and SHA-256, joins the parts, extracts the
+`tar.zst` archive, locates `ninfer-serve`, and publishes the version. The
+package bundles its CUDA runtime libraries; no CUDA Toolkit installation is
+needed, but a compatible NVIDIA driver is required. Pascal/Volta cards need
+CUDA 12-era drivers, and Blackwell cards need CUDA 13-era drivers; the bundled
+launcher selects a backend per `--devices` set.
+
+Only the Linux package is integrated. The upstream Windows `.7z` package and
+a source-build recipe are not part of this definition. The studio Docker image
+installs the `zstd` package used to extract the split archive (see the
+`Dockerfile`); a bare host must provide a `zstd` executable on `PATH`.
+
+The engine uses the generic `/api/engines/ninfer_all` lifecycle: `install`
+(with an optional `version`/saved release version, otherwise the latest GitHub
+release), `check-updates`, `status`, `build-settings`, `cancel`, `remove`, and
+`logs`. Installed versions use the standard activate/delete actions.
+
+## Models and the dedicated catalog
+
+A model artifact is one `.ninfer` file. The engine's `artifact_formats` is
+`["ninfer"]`, so model records with that format can only infer NInfer-All
+compatibility and `default_engine_for_format("ninfer")` resolves to
+`ninfer_all`.
+
+NInfer-All's catalog is snapshotted from upstream `scripts/model-catalog.txt`
+and `configs/*.ini` into
+[`backend/engines/definitions/assets/ninfer_all/`](../backend/engines/definitions/assets/ninfer_all/).
+The definition declares a manifest catalog provider (`catalog.manifests`), and
+the manifest provider parses the snapshot without engine-id dispatch. The
+snapshot contains 76 rows: 67 installable models/adapters and 9 supporting
+tables/drafters. Supporting rows are not standalone models; their files are
+bundled automatically when a model needs them.
+
+Each model/adapter row becomes one catalog item with an install variant that
+pins repository, revision, filename, byte size and SHA-256 for:
+
+- the served `.ninfer` file;
+- any required n-gram table or Engram table (`ngram_table`);
+- a base model for a loop adapter (`model` role);
+- the loop adapter overlay (`loop_adapter`);
+- the recommended launch config (`config`), when the catalog names one.
+
+Catalog installs re-resolve the trusted manifest entry on the server; they do
+not accept client-supplied URLs. Files are downloaded into content-addressed
+blobs below `<data>/model-catalog/ninfer_all/`, verified before use, and
+recorded as a normal model with its engine configuration set to `ninfer_all`.
+Shared tables/base models are reused across catalog entries. Removing a model
+removes only blobs no other stored model references.
+
+The catalog is a pinned snapshot, not a live mirror of the upstream
+repository. Installed manifest models report that upstream updates are not
+tracked automatically; re-install from the catalog after a refresh to adopt
+newer revisions. Refresh the snapshot deliberately when upstream changes the
+catalog or configs: copy the new `model-catalog.txt` and `configs/` into
+`backend/engines/definitions/assets/ninfer_all/`, update the snapshot
+`source_revision` in the definition, and follow
+[`SNAPSHOT.md`](../backend/engines/definitions/assets/ninfer_all/SNAPSHOT.md).
+Model entries carry upstream digests, so a republished file fails verification
+instead of being silently accepted.
+
+## Launch and parameters
+
+The default runtime profile compiles:
+
+```text
+<ninfer-serve> <model.ninfer> [--config FILE] [--ngram-table PATH]
+  [--loop-adapter PATH] [--draft-model PATH] --port <port>
+```
+
+Model companions come from the model record's `artifact.companions` map; the
+YAML profile's `companion_args` declares which record fields become flags.
+`ninfer-serve` binds `127.0.0.1` by default, and Studio owns `--port`.
+Model-native config arguments are passed before the port flag. Because
+NInfer-All's launch files resolve relative paths from the process working
+directory and command-line options override file options, the catalog stores
+absolute companion paths and passes the model path positionally.
+
+Parameter discovery runs `ninfer-serve --help` through the declared
+`ninfer_help` parser. That parser understands the engine's fixed-width help
+layout and records sections, defaults, types and reserved flags in the same
+parameter catalog used by other engines.
+
+The profile declares `XDG_CACHE_HOME` and `CUDA_CACHE_PATH` as managed caches
+below the active installation, so NInfer-All's device profiles and any driver
+JIT cache persist across starts of that version.
+
+## Validation scope
+
+Automated tests cover definition loading and schema validation, catalog
+dependency bundling, catalog-service filtering, `.ninfer` model
+normalization, profile argv compilation with companions and managed caches,
+split-archive plan/checksum validation, verified part joining, manifest
+install bookkeeping and help parsing. The release-archive host is also
+selected through the shared native-host adapter.
+
+No GPU hardware was available for this change: no release archive was
+downloaded, no `ninfer-serve` GPU inference was run, and no throughput,
+driver, or model-quality claim is made. Validate the installed package and a
+small catalog model on the target GPU before relying on it in production.

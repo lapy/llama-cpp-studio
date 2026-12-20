@@ -79,6 +79,7 @@ SHARED_PRIMITIVES = frozenset(
         "vcs.seal_checkout",
         "exec.run_logged",
         "archive.download",
+        "archive.download_parts",
         "archive.verify_sha256",
         "archive.verify_checksums_file",
         "archive.extract_tar",
@@ -166,7 +167,9 @@ async def run_shared_primitive(
         return {"version": str(context.get("input.requested_version") or "")}
 
     if primitive == "venv.create":
-        installer._ensure_venv()  # engine overrides (e.g. vLLM's Python gate) apply
+        # The venv bootstrap can run `python -m venv` for up to 300s; engine
+        # overrides (e.g. vLLM's Python gate) apply on the worker thread.
+        await asyncio.to_thread(installer._ensure_venv)
         return {"venv": installer._venv_path}
 
     if primitive == "pip.install_package":
@@ -221,9 +224,11 @@ async def run_shared_primitive(
                 requirements, with_, str(kwargs.get("cwd") or "") or None
             )
         code = await installer._run_pip(args, stage, **kwargs)
-        if code != 0 and with_.get("check_exit", True):
-            # 1Cat-vLLM's release bootstrap pip ignored the exit code
-            # outright; every other legacy call site failed on non-zero.
+        # A recipe opts OUT of exit-code checking two ways: ``check_exit:
+        # false`` (the 1Cat-vLLM release bootstrap ignored the code outright)
+        # or an ``accepted_exit_codes`` list on the plan step.
+        accepted = tuple(getattr(step, "accepted_exit_codes", ()) or ())
+        if code != 0 and with_.get("check_exit", True) and code not in accepted:
             raise PrimitiveExecutionError(error_template.format(code=code), exit_code=code)
         return {}
 
@@ -440,14 +445,131 @@ async def run_shared_primitive(
             )
         return {}
 
+    if primitive == "archive.download_parts":
+        await _emit_progress(installer, step, requirements)
+        plan = requirements.get(str(step.with_.get("plan_from") or "release_plan")) or {}
+        archive_path = str(plan.get("archive_path") or "")
+        parts = [part for part in (plan.get("parts") or []) if isinstance(part, Mapping)]
+        if not archive_path or not parts:
+            raise PrimitiveExecutionError(
+                "archive.download_parts requires release_plan with archive_path and parts"
+            )
+        os.makedirs(os.path.dirname(archive_path) or ".", exist_ok=True)
+        part_paths = []
+        try:
+            for part in parts:
+                url = str(part.get("url") or "")
+                path = str(part.get("path") or "")
+                if not url or not path:
+                    raise PrimitiveExecutionError(
+                        "archive.download_parts plan entry requires url and path"
+                    )
+                os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
+                part_paths.append(path)
+                await installer._download_file(url, path)
+                want_size = int(part.get("size") or 0)
+                if want_size > 0 and os.path.getsize(path) != want_size:
+                    raise PrimitiveExecutionError(
+                        f"Size mismatch for {part.get('name') or os.path.basename(path)}: "
+                        f"expected {want_size} bytes, got {os.path.getsize(path)}"
+                    )
+                want_sha = str(part.get("sha256") or "").strip().lower()
+                if want_sha and (await asyncio.to_thread(_sha256_file, path)).lower() != want_sha:
+                    raise PrimitiveExecutionError(
+                        f"Checksum mismatch for {part.get('name') or os.path.basename(path)}"
+                    )
+
+            def _join_parts() -> None:
+                # Multi-GB joins stay off the event loop; failure cleanup is
+                # handled by the surrounding except path.
+                with open(archive_path, "wb") as output:
+                    for path in part_paths:
+                        with open(path, "rb") as source:
+                            while True:
+                                chunk = source.read(1024 * 1024)
+                                if not chunk:
+                                    break
+                                output.write(chunk)
+
+            await asyncio.to_thread(_join_parts)
+            for path in part_paths:
+                if os.path.isfile(path):
+                    os.remove(path)
+        except Exception:
+            for path in part_paths:
+                if os.path.isfile(path):
+                    try:
+                        os.remove(path)
+                    except OSError:
+                        pass
+            if os.path.isfile(archive_path):
+                try:
+                    os.remove(archive_path)
+                except OSError:
+                    pass
+            raise
+        if step.with_.get("progress_done") is not None:
+            await installer._update_progress_task(
+                int(step.with_["progress_done"]),
+                str(step.with_.get("progress_message_done") or "Archive downloaded"),
+            )
+        return {}
+
     if primitive == "archive.extract_tar":
         import tarfile
 
         await _emit_progress(installer, step, requirements)
         archive_path = str(requirements.get(str(step.with_.get("archive_from") or "archive")) or "")
         dest = str(requirements.get(str(step.with_.get("dest_from") or "path")) or "")
-        with tarfile.open(archive_path, "r:gz") as archive:
-            _safe_extract_tar(archive, dest)
+
+        def _extract() -> None:
+            os.makedirs(dest, exist_ok=True)
+            lower = archive_path.lower()
+            if lower.endswith(".zst"):
+                import shutil
+                import subprocess
+
+                zstd = shutil.which("zstd")
+                if not zstd:
+                    raise PrimitiveExecutionError(
+                        "zstandard archive extraction requires the 'zstd' executable on PATH"
+                    )
+                process = subprocess.Popen(
+                    [zstd, "-dc", "--", archive_path],
+                    stdout=subprocess.PIPE,
+                    # Quiet mode; a full stderr pipe buffer would stall the
+                    # stream while tarfile consumes stdout, so keep it empty
+                    # and rely on the exit code plus zstd's own diagnostics.
+                    stderr=subprocess.DEVNULL,
+                )
+                try:
+                    with tarfile.open(fileobj=process.stdout, mode="r|") as archive:
+                        # Stream mode + the stdlib 'data' filter rejects absolute
+                        # paths, traversal and escaping links, matching _safe_extract_tar.
+                        archive.extractall(dest, filter="data")
+                finally:
+                    if process.stdout:
+                        process.stdout.close()
+                    code = process.wait()
+                if code != 0:
+                    raise PrimitiveExecutionError(
+                        f"zstd failed to extract {os.path.basename(archive_path)} "
+                        f"(exit code {code}; check the 'zstd' executable and "
+                        f"available disk space)"
+                    )
+                return
+            if lower.endswith((".tar.gz", ".tgz")):
+                mode = "r:gz"
+            elif lower.endswith((".tar.bz2", ".tbz2")):
+                mode = "r:bz2"
+            elif lower.endswith((".tar.xz", ".txz")):
+                mode = "r:xz"
+            else:
+                mode = "r:"
+            with tarfile.open(archive_path, mode) as archive:
+                _safe_extract_tar(archive, dest)
+
+        await asyncio.to_thread(_extract)
         if step.with_.get("delete_after") and os.path.exists(archive_path):
             os.remove(archive_path)
         return {}

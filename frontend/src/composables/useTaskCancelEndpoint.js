@@ -34,7 +34,12 @@ const TYPE_CANCEL_ENDPOINTS = {
 
 export function cancelEndpointForTask(task) {
   if (!task) return null
-  if (task.task_id && (task.type === 'audio_model_install' || task.type === 'audio_model_import')) {
+  if (
+    task.task_id &&
+    (task.type === 'audio_model_install' ||
+      task.type === 'audio_model_import' ||
+      task.type === 'model_catalog_install')
+  ) {
     return `/api/model-catalog/tasks/${encodeURIComponent(task.task_id)}/cancel`
   }
   const manager = task.metadata?.manager

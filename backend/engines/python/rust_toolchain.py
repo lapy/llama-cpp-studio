@@ -8,15 +8,26 @@ root, and (when still missing) install rustup into that managed root.
 Inputs are explicit: the host (for logged commands/progress), the environment
 to mutate, the managed root path, and the rustup installer URL. Output is the
 same environment with cargo/rustc on PATH.
+
+The ``*_sync`` helpers below do blocking filesystem probes (``shutil.which``,
+``os.access``, ``os.makedirs``) and stay synchronous on purpose: their async
+callers dispatch them to a worker thread so the single API event loop never
+waits on them.
 """
 
 from __future__ import annotations
 
+import asyncio
 import os
 import shutil
 from typing import Any, Dict, List, Optional
 
 RUSTUP_INIT_URL = "https://sh.rustup.rs"
+
+
+def _prepare_managed_roots(cargo_home: str, rustup_home: str) -> None:
+    os.makedirs(cargo_home, exist_ok=True)
+    os.makedirs(rustup_home, exist_ok=True)
 
 
 def _exe(name: str) -> str:
@@ -87,7 +98,7 @@ def discover_rust_bin_dir(
     return None
 
 
-def compose_rust_env(
+def compose_rust_env_sync(
     host,
     env: Dict[str, str],
     managed_root: str,
@@ -108,6 +119,19 @@ def compose_rust_env(
     return env
 
 
+async def compose_rust_env(
+    host,
+    env: Dict[str, str],
+    managed_root: str,
+    *,
+    candidates: Optional[List[str]] = None,
+) -> Dict[str, str]:
+    """``compose_rust_env_sync`` off the event loop (blocking probes)."""
+    return await asyncio.to_thread(
+        compose_rust_env_sync, host, env, managed_root, candidates=candidates
+    )
+
+
 async def _rustc_usable(host, env: Dict[str, str]) -> bool:
     try:
         return await host._run_logged(["rustc", "--version"], "rust_check", env=env) == 0
@@ -124,10 +148,12 @@ async def ensure_rust(
     candidates: Optional[List[str]] = None,
 ) -> None:
     """Ensure cargo/rustc are available, installing rustup into ``managed_root``."""
-    _retarget_unwritable_homes(managed_root, env)
-    rust_bin = discover_rust_bin_dir(env, managed_root, candidates=candidates)
+    await asyncio.to_thread(_retarget_unwritable_homes, managed_root, env)
+    rust_bin = await asyncio.to_thread(
+        discover_rust_bin_dir, env, managed_root, candidates=candidates
+    )
     if rust_bin:
-        _apply_bin_dir(host, env, rust_bin)
+        await asyncio.to_thread(_apply_bin_dir, host, env, rust_bin)
         # rustup shims can exist without a default toolchain (a fresh or
         # half-installed rustup). Select stable once so cargo/rustc work.
         rustup_present = bool(shutil.which("rustup", path=env.get("PATH") or None))
@@ -138,15 +164,19 @@ async def ensure_rust(
                     "Rustup is present but has no usable toolchain; install a stable "
                     "Rust toolchain (rustup default stable) and retry."
                 )
-            rust_bin = discover_rust_bin_dir(env, managed_root, candidates=candidates) or rust_bin
-            _apply_bin_dir(host, env, rust_bin)
+            rust_bin = (
+                await asyncio.to_thread(
+                    discover_rust_bin_dir, env, managed_root, candidates=candidates
+                )
+                or rust_bin
+            )
+            await asyncio.to_thread(_apply_bin_dir, host, env, rust_bin)
         await host._broadcast_log_line(f"Using Rust toolchain at {rust_bin}")
         return
 
     cargo_home = os.path.join(managed_root, "cargo")
     rustup_home = os.path.join(managed_root, "rustup")
-    os.makedirs(cargo_home, exist_ok=True)
-    os.makedirs(rustup_home, exist_ok=True)
+    await asyncio.to_thread(_prepare_managed_roots, cargo_home, rustup_home)
     env["CARGO_HOME"] = cargo_home
     env["RUSTUP_HOME"] = rustup_home
     host._prepend_path(env, os.path.join(cargo_home, "bin"))
@@ -179,12 +209,12 @@ async def ensure_rust(
         "install_rust",
         env=env,
     )
-    rust_bin = discover_rust_bin_dir(env, managed_root)
+    rust_bin = await asyncio.to_thread(discover_rust_bin_dir, env, managed_root)
     if install_code != 0 or not rust_bin:
         raise RuntimeError(
             "Rust toolchain is required to build 1Cat-vLLM from source "
             "(cargo/rustc not found). Install rustup from https://rustup.rs "
             "and retry."
         )
-    _apply_bin_dir(host, env, rust_bin)
+    await asyncio.to_thread(_apply_bin_dir, host, env, rust_bin)
     await host._broadcast_log_line(f"Rust toolchain installed at {rust_bin}")

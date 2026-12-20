@@ -233,6 +233,7 @@ def _model(engine: str, **section):
         "id": f"catalog-{engine}",
         "proxy_name": f"model-{engine}",
         "huggingface_id": f"org/{engine}",
+        "local_path": f"/tmp/{engine}/model.ninfer",
         "quantization": "Q4_K_M",
         "files": ["model.gguf"],
         "config": {"engine": engine, "engines": {engine: section}},

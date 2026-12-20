@@ -22,7 +22,7 @@ Rules:
 - The definition's `native_host` selects the host. No engine-ID map or route
   branch may select it.
 - A host is addressed by a stable host name (`cmake_source`, `release_assets`,
-  `audio_cpp`), not by an engine ID.
+  `release_archive`, `audio_cpp`), not by an engine ID.
 - A second engine declaring the same host must need YAML only.
 - Host code lives under `backend/engines/python/` (generic mechanisms) or the
   domain package (audio).
@@ -44,7 +44,7 @@ Python host edit; adding an audio-family engine needs no installer edit.
 - launch policy and `ui_kind`
 
 The frontend presentation overlay is optional and keyed by `ui_kind`
-(`audio`, `sglang`, `native`, `venv`) or a local descriptor. It owns icons,
+(`audio`, `sglang`, `native`, `venv`, `ninfer`) or a local descriptor. It owns icons,
 card subtitles, dialog copy and specialty panels.
 
 Rules:

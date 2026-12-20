@@ -1,0 +1,302 @@
+"""Runtime-profile and catalog-surface validation for schema-v2 definitions.
+
+Extracted verbatim from :mod:`backend.engines.definitions.schema` so that
+schema module stays within its size budget.  The schema delegates here at call
+time; all validation helpers and vocabularies remain owned by the schema
+module and are imported lazily through it.
+"""
+
+from __future__ import annotations
+
+from typing import Any, Dict, Mapping, Sequence
+
+from backend.engines.definitions.schema import (
+    _ENV_NAME_RE,
+    _TOKEN_RE,
+    FAMILY_PROFILE_KEYS,
+    LAUNCH_ARG_KEYS,
+    LAUNCH_FAMILIES,
+    MODEL_BINDING_MODES,
+    MODEL_BINDING_SOURCES,
+    PROFILE_EXECUTABLE_KINDS,
+    PROFILE_KEYS,
+    _check_argv_list,
+    _check_bool,
+    _check_kind,
+    _check_str,
+    _require,
+)
+
+
+COMPANION_ARG_KEYS = frozenset({"key", "flag", "required"})
+
+CATALOG_MANIFEST_KEYS = frozenset(
+    {"path", "configs", "format", "label", "source_repo", "source_revision", "homepage"}
+)
+
+
+def validate_catalog_manifest(provider_id: Any, manifest: Any, where: str) -> None:
+    """Validate one ``catalog.manifests`` entry; raises on drift."""
+    mwhere = f"{where}.catalog.manifests.{provider_id}"
+    _require(
+        isinstance(provider_id, str) and bool(_TOKEN_RE.match(provider_id)),
+        f"invalid catalog manifest provider {provider_id!r}",
+        where,
+    )
+    _require(isinstance(manifest, Mapping), "catalog manifest must be a mapping", mwhere)
+    unknown = set(manifest) - CATALOG_MANIFEST_KEYS
+    _require(not unknown, f"catalog manifest has unknown keys {sorted(unknown)}", mwhere)
+    for field_name in ("path", "configs"):
+        if field_name not in manifest:
+            continue
+        relative = _check_str(f"catalog manifest {field_name}", manifest[field_name], mwhere)
+        _require(
+            not relative.startswith(("/", "\\"))
+            and ".." not in relative.replace("\\", "/").split("/"),
+            f"catalog manifest {field_name} must stay below the definitions directory",
+            mwhere,
+        )
+    if "format" in manifest:
+        fmt = _check_str("catalog manifest format", manifest["format"], mwhere)
+        _require(bool(_TOKEN_RE.match(fmt)), f"invalid catalog manifest format {fmt!r}", mwhere)
+    if "label" in manifest:
+        _check_str("catalog manifest label", manifest["label"], mwhere)
+
+
+def validate_profile(name: str, value: Any, where: str) -> Dict[str, Any]:
+    item_where = f"{where}.runtime_profiles.{name}"
+    _require(isinstance(value, Mapping), f"profile {name!r} must be a mapping", item_where)
+    unknown = set(value) - PROFILE_KEYS
+    _require(not unknown, f"profile {name!r} has unknown keys {sorted(unknown)}", item_where)
+
+    if "launch_family" in value:
+        # Family profile: the named mechanism composes the launch, so the
+        # profile declares only the parts Studio still chooses (port flag).
+        family = _check_kind(
+            "launch_family", value.get("launch_family"), LAUNCH_FAMILIES, item_where
+        )
+        disallowed = set(value) - FAMILY_PROFILE_KEYS
+        _require(
+            not disallowed,
+            f"profile {name!r} declaring launch_family {family!r} cannot also "
+            f"declare {sorted(disallowed)}: the family mechanism composes those",
+            item_where,
+        )
+        _require(
+            "port_binding" in value,
+            f"profile {name!r} requires 'port_binding'",
+            item_where,
+        )
+        launch_args = value.get("launch_args")
+        if launch_args is not None:
+            _require(
+                isinstance(launch_args, Mapping),
+                "launch_args must be a mapping",
+                item_where,
+            )
+            unknown = set(launch_args) - LAUNCH_ARG_KEYS
+            _require(
+                not unknown,
+                f"launch_args has unknown keys {sorted(unknown)}",
+                item_where,
+            )
+            for key, flag in launch_args.items():
+                _check_str(f"launch_args.{key}", flag, item_where)
+    else:
+        for required in ("executable", "model_binding", "port_binding"):
+            _require(required in value, f"profile {name!r} requires '{required}'", item_where)
+
+        executable = value["executable"]
+        _require(isinstance(executable, Mapping), "executable must be a mapping", item_where)
+        unknown = set(executable) - {"kind", "name"}
+        _require(not unknown, f"executable has unknown keys {sorted(unknown)}", item_where)
+        kind = _check_kind(
+            "executable.kind", executable.get("kind"), PROFILE_EXECUTABLE_KINDS, item_where
+        )
+        if kind == "venv_console_script":
+            _check_str("executable.name", executable.get("name"), item_where)
+
+        binding = value["model_binding"]
+        _require(isinstance(binding, Mapping), "model_binding must be a mapping", item_where)
+        unknown = set(binding) - {"mode", "flag", "source"}
+        _require(not unknown, f"model_binding has unknown keys {sorted(unknown)}", item_where)
+        mode = _check_kind(
+            "model_binding.mode", binding.get("mode"), MODEL_BINDING_MODES, item_where
+        )
+        _check_kind(
+            "model_binding.source", binding.get("source"), MODEL_BINDING_SOURCES, item_where
+        )
+        if mode == "flag":
+            _check_str("model_binding.flag", binding.get("flag"), item_where)
+
+    port_binding = value["port_binding"]
+    _require(isinstance(port_binding, Mapping), "port_binding must be a mapping", item_where)
+    unknown = set(port_binding) - {"flag"}
+    _require(not unknown, f"port_binding has unknown keys {sorted(unknown)}", item_where)
+    _check_str("port_binding.flag", port_binding.get("flag"), item_where)
+
+    if "argv_prefix" in value:
+        _check_argv_list("argv_prefix", value["argv_prefix"], item_where)
+    if "default" in value:
+        _check_bool("default", value["default"], item_where)
+    if "description" in value:
+        _check_str("description", value["description"], item_where)
+    if "env" in value:
+        env = value["env"]
+        _require(isinstance(env, Mapping), "env must be a mapping", item_where)
+        unknown = set(env) - {
+            "required",
+            "defaults",
+            "prepend_bin_to_path",
+            "cwd",
+            "cuda",
+            "caches",
+        }
+        _require(not unknown, f"env has unknown keys {sorted(unknown)}", item_where)
+        if "launch_family" in value:
+            # The family mechanism composes cwd/CUDA/required/path itself;
+            # only the Studio-owned managed cache declarations belong here.
+            disallowed_env = set(env) - {"caches"}
+            _require(
+                not disallowed_env,
+                f"profile {name!r} declaring launch_family cannot also "
+                f"declare env {sorted(disallowed_env)}: the family mechanism "
+                "composes those",
+                item_where,
+            )
+        if "caches" in env:
+            # Managed JIT/kernel caches resolved to <install_dir>/caches/<var>.
+            # The variable NAMES are data; Studio owns the path and the flush.
+            caches = env["caches"]
+            _require(
+                isinstance(caches, list) and bool(caches),
+                "env.caches must be a non-empty list of environment variable names",
+                item_where,
+            )
+            for cache_name in caches:
+                _require(
+                    isinstance(cache_name, str) and bool(_ENV_NAME_RE.match(cache_name)),
+                    f"env.caches contains invalid name {cache_name!r}",
+                    item_where,
+                )
+        if "cuda" in env:
+            # Studio-managed CUDA environment resolved per active install
+            # (mirrors the installer's `build_env: cuda`). A string value is
+            # the DEFAULT CUDA version used when the active row has none.
+            cuda = env["cuda"]
+            if isinstance(cuda, str):
+                _check_str("env.cuda", cuda, item_where)
+            else:
+                _check_bool("env.cuda", cuda, item_where)
+        for req in env.get("required", []):
+            if isinstance(req, Mapping):
+                unknown = set(req) - {"name", "error"}
+                _require(
+                    not unknown,
+                    f"env.required entry has unknown keys {sorted(unknown)}",
+                    item_where,
+                )
+                _require(
+                    isinstance(req.get("name"), str) and bool(_ENV_NAME_RE.match(req["name"])),
+                    f"env.required contains invalid name {req.get('name')!r}",
+                    item_where,
+                )
+                _check_str("env.required.error", req.get("error"), item_where)
+                continue
+            _require(
+                isinstance(req, str) and bool(_ENV_NAME_RE.match(req)),
+                f"env.required contains invalid name {req!r}",
+                item_where,
+            )
+        defaults = env.get("defaults", {})
+        _require(isinstance(defaults, Mapping), "env.defaults must be a mapping", item_where)
+        for env_name, env_value in defaults.items():
+            _require(
+                isinstance(env_name, str) and bool(_ENV_NAME_RE.match(env_name)),
+                f"env.defaults contains invalid name {env_name!r}",
+                item_where,
+            )
+            _check_str(f"env.defaults.{env_name}", env_value, item_where)
+        if "prepend_bin_to_path" in env:
+            _check_bool("env.prepend_bin_to_path", env["prepend_bin_to_path"], item_where)
+        if "cwd" in env:
+            _require(
+                env["cwd"] in {"venv_root", "none"},
+                f"env.cwd must be 'venv_root' or 'none', got {env['cwd']!r}",
+                item_where,
+            )
+    if "scan" in value:
+        scan = value["scan"]
+        _require(isinstance(scan, Mapping), "scan must be a mapping", item_where)
+        unknown = set(scan) - {"probe_argv_prefix", "unavailable_hint"}
+        _require(not unknown, f"scan has unknown keys {sorted(unknown)}", item_where)
+        if "probe_argv_prefix" in scan:
+            _check_argv_list("scan.probe_argv_prefix", scan["probe_argv_prefix"], item_where)
+        if "unavailable_hint" in scan:
+            _check_str("scan.unavailable_hint", scan["unavailable_hint"], item_where)
+    if "runtime_switch" in value:
+        switch = value["runtime_switch"]
+        _require(isinstance(switch, Mapping), "runtime_switch must be a mapping", item_where)
+        unknown = set(switch) - {"config_key", "default", "variants"}
+        _require(
+            not unknown,
+            f"runtime_switch has unknown keys {sorted(unknown)}",
+            item_where,
+        )
+        _check_str("runtime_switch.config_key", switch.get("config_key"), item_where)
+        _check_str("runtime_switch.default", switch.get("default"), item_where)
+        variants = switch.get("variants")
+        _require(
+            isinstance(variants, Mapping) and bool(variants),
+            "runtime_switch.variants must be a non-empty mapping",
+            item_where,
+        )
+        for variant_name, variant in variants.items():
+            variant_where = f"{item_where}.runtime_switch.variants.{variant_name}"
+            _require(
+                isinstance(variant_name, str) and bool(_TOKEN_RE.match(variant_name)),
+                f"invalid runtime variant name {variant_name!r}",
+                item_where,
+            )
+            _require(
+                isinstance(variant, Mapping),
+                "runtime variant must be a mapping",
+                variant_where,
+            )
+            unknown = set(variant) - {"argv_prefix", "scanned_catalog"}
+            _require(
+                not unknown,
+                f"runtime variant has unknown keys {sorted(unknown)}",
+                variant_where,
+            )
+            if "argv_prefix" in variant:
+                _check_argv_list("argv_prefix", variant["argv_prefix"], variant_where)
+            if "scanned_catalog" in variant:
+                _check_str("scanned_catalog", variant["scanned_catalog"], variant_where)
+    if "companion_args" in value:
+        # Optional model-record file arguments (for example a ninfer launch
+        # config or ngram table). Keys name entries in artifact.companions;
+        # the launcher appends the flag/value only when the record has one.
+        companion_args = value["companion_args"]
+        _require(
+            isinstance(companion_args, Sequence)
+            and not isinstance(companion_args, (str, bytes))
+            and bool(companion_args),
+            "companion_args must be a non-empty list",
+            item_where,
+        )
+        seen_keys: set = set()
+        for index, entry in enumerate(companion_args):
+            ewhere = f"{item_where}.companion_args[{index}]"
+            _require(isinstance(entry, Mapping), "companion arg must be a mapping", ewhere)
+            unknown = set(entry) - COMPANION_ARG_KEYS
+            _require(not unknown, f"companion arg has unknown keys {sorted(unknown)}", ewhere)
+            key = _check_str("companion arg key", entry.get("key"), ewhere)
+            _require(bool(_TOKEN_RE.match(key)), f"invalid companion arg key {key!r}", ewhere)
+            _require(key not in seen_keys, f"duplicate companion arg key {key!r}", ewhere)
+            seen_keys.add(key)
+            flag = _check_str("companion arg flag", entry.get("flag"), ewhere)
+            _require(flag.startswith("-"), "companion arg flag must start with '-'", ewhere)
+            if "required" in entry:
+                _check_bool("companion arg required", entry["required"], ewhere)
+    return dict(value)

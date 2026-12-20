@@ -10,6 +10,11 @@ from fastapi import APIRouter, Body, HTTPException
 from backend.engines.registry import VALID_ENGINE_IDS
 from backend.logging_config import get_logger, log_failure
 from backend.model_catalog import ModelCatalogService
+from backend.model_catalog.manifest import find_manifest_provider
+from backend.model_catalog.manifest_install import (
+    MANIFEST_INSTALL_TASK_TYPE,
+    schedule_manifest_install,
+)
 from backend.operations.action_recovery import ActionAdmissionError, huggingface_resource_key
 from backend.operations.supervisor import ResourceBusyError, get_supervisor
 from backend.store_io import StoreDurabilityError
@@ -114,10 +119,25 @@ async def _run_audio_install(task_id: str, package_id: str, options: dict) -> No
 async def install_catalog_item(payload: dict = Body(default_factory=dict)):
     payload = payload or {}
     provider = str(payload.get("provider") or "")
+    if find_manifest_provider(provider) is not None:
+        item_id = str(
+            payload.get("provider_item_id")
+            or payload.get("variant_id")
+            or payload.get("package_id")
+            or ""
+        ).strip()
+        if not item_id:
+            raise HTTPException(status_code=400, detail="provider_item_id is required")
+        variant_id = str(payload.get("variant_id") or "").strip() or None
+        return await schedule_manifest_install(provider, item_id, variant_id)
     if provider != "audio_cpp":
         raise HTTPException(
             status_code=400,
-            detail="Catalog installs are currently available for audio.cpp packages; use the existing model download flow for Hugging Face results.",
+            detail=(
+                "Catalog installs are available for audio.cpp packages and "
+                "definition-declared manifest catalogs; use the existing model "
+                "download flow for Hugging Face results."
+            ),
         )
     package_id = str(
         payload.get("provider_item_id")
@@ -278,6 +298,7 @@ async def cancel_audio_install(task_id: str):
     if not task or task.get("type") not in {
         "audio_model_install",
         "audio_model_import",
+        MANIFEST_INSTALL_TASK_TYPE,
     }:
         raise HTTPException(status_code=404, detail="Audio install task not found")
     if task.get("status") == "cancelling":
@@ -297,9 +318,13 @@ async def cancel_audio_install(task_id: str):
         message="Cancellation was requested. The install has not been verified as stopped.",
     )
     from backend.operations.supervisor import get_supervisor
+    from backend.task_cancel_registry import request_task_cancel
 
     get_supervisor().note_cancellation(task_id)
-    cancelled = await get_audio_model_installer().cancel(task_id)
+    if task.get("type") == MANIFEST_INSTALL_TASK_TYPE:
+        cancelled = request_task_cancel(task_id)
+    else:
+        cancelled = await get_audio_model_installer().cancel(task_id)
     return {
         "success": bool(cancelled),
         "terminated": False,

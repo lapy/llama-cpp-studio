@@ -207,7 +207,8 @@ def test_family_profile_may_only_declare_managed_caches():
         validate_definition(bad, source="family.yaml")
 
 
-def test_venv_source_build_uses_the_runtime_profile_caches(tmp_path):
+@pytest.mark.asyncio
+async def test_venv_source_build_uses_the_runtime_profile_caches(tmp_path):
     """A source build fills the same managed caches the server will read."""
     from backend.engines.python.generic import GenericVenvInstaller
 
@@ -254,7 +255,7 @@ def test_venv_source_build_uses_the_runtime_profile_caches(tmp_path):
         base_dir=str(tmp_path / "cachecraft"),
     )
 
-    env = installer._compose_build_env()
+    env = await installer._compose_build_env()
 
     assert env["TRITON_CACHE_DIR"] == str(tmp_path / "cachecraft" / "caches" / "triton-cache-dir")
     assert env["CUDA_CACHE_PATH"] == str(tmp_path / "cachecraft" / "caches" / "cuda-cache-path")

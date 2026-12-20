@@ -5,10 +5,10 @@ behavior migration. Inputs to the parity checklist for
 `docs/config-driven-engine-refactoring-plan.md` (Phase 1). See the JSON twin
 for machine consumption.
 
-- Engines: 11
+- Engines: 12
 - `/api` routes: 127
 - Scanner kinds dispatched: audio_cpp, llama_help
-- Shadow definitions loaded: 11
+- Shadow definitions loaded: 12
 
 ## Hardcoded engine-ID literals (outside `backend/engines/` homes)
 
@@ -24,6 +24,7 @@ where a specialized id nests in a family id (`sglang_v100` also matches
 | `ik_llama` | 66 | 18 | `frontend/src/stores/engines.venv.test.js` (20), `frontend/src/engines/registry.js` (8), `scripts/parity-inventory.py` (5), `backend/proxy/commands.py` (4) |
 | `llama_cpp` | 147 | 37 | `frontend/src/components/system/VersionTable.test.js` (20), `frontend/src/stores/engines.test.js` (20), `frontend/src/stores/engines.venv.test.js` (15), `frontend/src/views/ModelConfig.test.js` (15) |
 | `lmdeploy` | 68 | 17 | `frontend/src/stores/engines.venv.test.js` (12), `frontend/src/test-fixtures/taskFixtures.js` (12), `frontend/src/stores/engines.js` (9), `frontend/src/engines/registry.js` (7) |
+| `ninfer_all` | 6 | 2 | `frontend/src/utils/catalogDownloads.test.js` (4), `scripts/parity-inventory.py` (2) |
 | `revolta` | 0 | 0 |  |
 | `sglang` | 53 | 14 | `frontend/src/stores/engines.venv.test.js` (15), `frontend/src/engines/registry.js` (13), `frontend/src/stores/engines.js` (8), `scripts/parity-inventory.py` (5) |
 | `sglang_sxm2` | 0 | 0 |  |
@@ -44,6 +45,7 @@ difference) before its legacy router can retire.
 | `ik_llama` | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 | `llama_cpp` | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 | `lmdeploy` | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| `ninfer_all` | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 | `revolta` | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 | `sglang` | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 | `sglang_sxm2` | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
@@ -63,6 +65,7 @@ before legacy routers retire; today they differ per engine.
 | `ik_llama` | — | — | — | — |
 | `llama_cpp` | — | — | — | — |
 | `lmdeploy` | — | — | — | — |
+| `ninfer_all` | — | — | — | — |
 | `revolta` | — | — | — | — |
 | `sglang` | — | — | — | — |
 | `sglang_sxm2` | — | — | — | — |
@@ -82,6 +85,7 @@ Persisted defaults each engine must keep producing after migration
 | `ik_llama` | `backend/engines/llama_cpp/build_options.py:default_build_settings (shared llama-server family)` | `accelerate`, `all_warnings`, `amx_bf16`, `amx_int8`, `amx_tile`, `avx`, `avx2`, `avx512`, `avx512_bf16`, `avx512_vbmi`, `avx512_vnni`, `avx_vnni`, `backend_dir`, `backend_dl`, `blas`, `blas_vendor`, `bmi2`, `build_app`, `build_common`, `build_examples`, `build_mtmd`, `build_server`, `build_tests`, `build_tools`, `build_type`, `build_ui`, `ccache`, `cflags`, `cpu`, `cpu_all_variants`, `cpu_arm_arch`, `cpu_hbm`, `cpu_kleidiai`, `cpu_powerpc_cputype`, `cpu_repack`, `cuda`, `cuda_architectures`, `cuda_compression_mode`, `cuda_dmmv_x`, `cuda_f16`, `cuda_fa`, `cuda_fa_quants`, `cuda_force_cublas`, `cuda_force_dmmv`, `cuda_force_mmq`, `cuda_fusion`, `cuda_graphs`, `cuda_iqk_force_bf16`, `cuda_kquants_iter`, `cuda_min_batch_offload`, `cuda_mmv_y`, `cuda_nccl`, `cuda_no_peer_copy`, `cuda_no_vmm`, `cuda_peer_max_batch_size`, `cuda_toolkit`, `custom_cmake_args`, `cxxflags`, `expert_chunking`, `f16c`, `fatal_warnings`, `flash_attention`, `fma`, `gprof`, `install_tests`, `install_tools`, `iqk_fa_all_quants`, `iqk_flash_attention`, `iqk_mul_mat`, `lasx`, `llamafile`, `llguidance`, `lsx`, `lto`, `max_contexts`, `native`, `nccl`, `openmp`, `openmp_fetch`, `openssl`, `rv_zfh`, `rv_zicbop`, `rv_zihintpause`, `rv_zvfbfwma`, `rv_zvfh`, `rvv`, `sanitize_address`, `sanitize_thread`, `sanitize_undefined`, `sched_max_copies`, `sched_no_realloc`, `sse42`, `static`, `subprocess`, `sve`, `use_prebuilt_ui`, `vxe`, `xtheadvector` |
 | `llama_cpp` | `backend/engines/llama_cpp/build_options.py:default_build_settings (shared llama-server family)` | `accelerate`, `all_warnings`, `amx_bf16`, `amx_int8`, `amx_tile`, `avx`, `avx2`, `avx512`, `avx512_bf16`, `avx512_vbmi`, `avx512_vnni`, `avx_vnni`, `backend_dir`, `backend_dl`, `blas`, `blas_vendor`, `bmi2`, `build_app`, `build_common`, `build_examples`, `build_mtmd`, `build_server`, `build_tests`, `build_tools`, `build_type`, `build_ui`, `ccache`, `cflags`, `cpu`, `cpu_all_variants`, `cpu_arm_arch`, `cpu_hbm`, `cpu_kleidiai`, `cpu_powerpc_cputype`, `cpu_repack`, `cuda`, `cuda_architectures`, `cuda_compression_mode`, `cuda_dmmv_x`, `cuda_f16`, `cuda_fa`, `cuda_fa_quants`, `cuda_force_cublas`, `cuda_force_dmmv`, `cuda_force_mmq`, `cuda_fusion`, `cuda_graphs`, `cuda_iqk_force_bf16`, `cuda_kquants_iter`, `cuda_min_batch_offload`, `cuda_mmv_y`, `cuda_nccl`, `cuda_no_peer_copy`, `cuda_no_vmm`, `cuda_peer_max_batch_size`, `cuda_toolkit`, `custom_cmake_args`, `cxxflags`, `expert_chunking`, `f16c`, `fatal_warnings`, `flash_attention`, `fma`, `gprof`, `install_tests`, `install_tools`, `iqk_fa_all_quants`, `iqk_flash_attention`, `iqk_mul_mat`, `lasx`, `llamafile`, `llguidance`, `lsx`, `lto`, `max_contexts`, `native`, `nccl`, `openmp`, `openmp_fetch`, `openssl`, `rv_zfh`, `rv_zicbop`, `rv_zihintpause`, `rv_zvfbfwma`, `rv_zvfh`, `rvv`, `sanitize_address`, `sanitize_thread`, `sanitize_undefined`, `sched_max_copies`, `sched_no_realloc`, `sse42`, `static`, `subprocess`, `sve`, `use_prebuilt_ui`, `vxe`, `xtheadvector` |
 | `lmdeploy` | `backend/venv_install_settings.py:default_install_settings` | `compat_sm70`, `compat_torch_index_url`, `compat_torch_spec`, `pip_version`, `source_branch`, `source_repo` |
+| `ninfer_all` | `definition settings_defaults + lifecycle` | `release_version`, `source_branch`, `source_repo` |
 | `revolta` | `backend/venv_install_settings.py:default_install_settings` | `release_version`, `source_branch`, `source_repo` |
 | `sglang` | `backend/venv_install_settings.py:default_install_settings` | `pip_version`, `source_branch`, `source_repo` |
 | `sglang_sxm2` | `backend/venv_install_settings.py:default_install_settings` | `source_branch`, `source_repo` |

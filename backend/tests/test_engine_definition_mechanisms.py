@@ -187,7 +187,8 @@ class _VenvBuildHost:
         env["PATH"] = os.pathsep.join([part for part in [*parts, existing] if part])
 
 
-def test_venv_build_env_derives_nvcc_threads(monkeypatch):
+@pytest.mark.asyncio
+async def test_venv_build_env_derives_nvcc_threads(monkeypatch):
     """Every venv engine that reads NVCC_THREADS gets a host-derived value."""
     import backend.cuda_installer as cuda_installer
     from backend.engines.python import fork_build, generic
@@ -200,14 +201,14 @@ def test_venv_build_env_derives_nvcc_threads(monkeypatch):
     monkeypatch.setattr(fork_build, "safe_jobs", lambda: 32)
     monkeypatch.delenv("NVCC_THREADS", raising=False)
 
-    def compose(build_env_vars):
+    async def compose(build_env_vars):
         lifecycle = {"build_env": "cuda", "build_env_vars": build_env_vars}
-        return generic.GenericVenvInstaller._compose_build_env(_VenvBuildHost(lifecycle))
+        return await generic.GenericVenvInstaller._compose_build_env(_VenvBuildHost(lifecycle))
 
-    assert compose({"TORCH_CUDA_ARCH_LIST": "7.0"})["NVCC_THREADS"] == "1"
-    assert compose({"TORCH_CUDA_ARCH_LIST": "7.0;7.5;8.0"})["NVCC_THREADS"] == "3"
+    assert (await compose({"TORCH_CUDA_ARCH_LIST": "7.0"}))["NVCC_THREADS"] == "1"
+    assert (await compose({"TORCH_CUDA_ARCH_LIST": "7.0;7.5;8.0"}))["NVCC_THREADS"] == "3"
     # A definition may still pin it, and the pin wins over the host default.
-    pinned = compose({"TORCH_CUDA_ARCH_LIST": "7.0;7.5", "NVCC_THREADS": "1"})
+    pinned = await compose({"TORCH_CUDA_ARCH_LIST": "7.0;7.5", "NVCC_THREADS": "1"})
     assert pinned["NVCC_THREADS"] == "1"
 
 

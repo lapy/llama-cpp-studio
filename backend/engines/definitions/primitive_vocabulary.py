@@ -44,6 +44,7 @@ INSTALL_PRIMITIVES: FrozenSet[str] = frozenset(
         "artifact.remove_bundle",
         "artifact.read_checksum",
         "archive.download",
+        "archive.download_parts",
         "archive.verify_sha256",
         "archive.verify_checksums_file",
         "archive.extract_tar",

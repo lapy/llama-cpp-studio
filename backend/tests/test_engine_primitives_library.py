@@ -108,6 +108,45 @@ async def test_force_reinstall_flag_inserts_flag_before_package():
 
 
 @pytest.mark.asyncio
+async def test_check_exit_false_swallows_nonzero_exit():
+    """``check_exit: false`` keeps the 1Cat-vLLM legacy behavior (no raise)."""
+    installer = _FakeInstaller()
+
+    async def failing_pip(args, stage, **kwargs):
+        return 4
+
+    installer._run_pip = failing_pip
+    outputs = await _run(
+        installer,
+        "pip.install_package",
+        _step(packages=["pip"], check_exit=False),
+    )
+    assert outputs == {}
+
+
+@pytest.mark.asyncio
+async def test_accepted_exit_codes_on_the_step_are_tolerated():
+    """A plan-level ``accepted_exit_codes`` list tolerates listed codes only."""
+    installer = _FakeInstaller()
+
+    async def failing_pip(args, stage, **kwargs):
+        return 2
+
+    installer._run_pip = failing_pip
+    tolerated = SimpleNamespace(
+        id="s", primitive="x", with_={"packages": ["pip"]}, accepted_exit_codes=(0, 2)
+    )
+    assert await _run(installer, "pip.install_package", tolerated) == {}
+
+    unexpected = SimpleNamespace(
+        id="s", primitive="x", with_={"packages": ["pip"]}, accepted_exit_codes=(0, 3)
+    )
+    with pytest.raises(PrimitiveExecutionError) as excinfo:
+        await _run(installer, "pip.install_package", unexpected)
+    assert excinfo.value.exit_code == 2
+
+
+@pytest.mark.asyncio
 async def test_ccache_env_is_composed_around_cwd(monkeypatch):
     import shutil
 

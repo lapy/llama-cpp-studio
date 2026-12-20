@@ -6,7 +6,23 @@ import re
 from datetime import datetime, timezone
 from typing import Any, Dict, Iterable, Iterator, Optional
 
-MODEL_FILE_ROLES = frozenset({"weight", "shard", "mmproj", "mtp", "dflash", "dspark", "engram"})
+MODEL_FILE_ROLES = frozenset(
+    {
+        "weight",
+        "shard",
+        "mmproj",
+        "mtp",
+        "dflash",
+        "dspark",
+        "engram",
+        "model",
+        "ngram_table",
+        "loop_adapter",
+        "draft_model",
+        "config",
+        "companion",
+    }
+)
 
 
 def infer_file_role(filename: str) -> str:

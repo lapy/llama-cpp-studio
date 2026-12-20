@@ -16,8 +16,9 @@ name streamed events without loading the whole document; the full component
 schemas stay in ``upstream_openapi.schemas``.
 
 There is no fallback. The product does not support legacy audio.cpp versions or
-the custom audio.cpp#852 document: a version whose document lacks a usable
-``POST /v1/tasks/run`` cannot be composed, and
+the originally proposed custom audio.cpp#852 document (upstream closed #852
+with OpenAPI #1486 plus ``GET /v1/models`` discovery flags in #1722): a version
+whose document lacks a usable ``POST /v1/tasks/run`` cannot be composed, and
 :func:`compose_version_contract` raises :class:`AudioContractUnavailable` with
 an actionable message. There is no internal operation table either: every
 operation's path, method, encodings, responses, and schemas come from the

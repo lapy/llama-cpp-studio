@@ -229,7 +229,7 @@ const steps = computed(() => {
       label: hasModels.value ? 'Model in library' : 'Find a model',
       detail: hasModels.value
         ? `${quants.value.length} model${quants.value.length === 1 ? '' : 's'} in your library.`
-        : 'Search for a GGUF model that fits your engine and download a quantization.',
+        : 'Search for a model that fits your engine and download a quantization or catalog variant.',
       done: hasModels.value,
       to: '/search',
       action: hasModels.value ? 'Find more models' : 'Search models',
