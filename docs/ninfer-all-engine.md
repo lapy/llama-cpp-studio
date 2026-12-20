@@ -140,6 +140,14 @@ profile's `managed_args`:
 parameter catalog and hidden from the editable settings. `--device` and
 `--devices` stay editable for inherited-visibility configurations.
 
+`--vision` loads NInfer-All's image encoder and is declared as the engine's
+`launch_policy.input_modality_params` switch for the `image` input modality.
+When a model's saved `vision` setting is true, the compiled proxy capability
+block includes `image` alongside `text`, so Ollama-compatible `/api/show` lists
+`vision` and LM Studio-compatible `/api/v1/models` classifies the model as a
+`vlm`. With the flag absent or false the model stays text-only; the engine
+definition does not assume every NInfer-All model accepts images.
+
 Parameter discovery runs `ninfer-serve --help` through the declared
 `ninfer_help` parser. That parser understands the engine's fixed-width help
 layout and records sections, defaults, types and reserved flags in the same

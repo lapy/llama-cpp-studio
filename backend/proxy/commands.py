@@ -116,6 +116,30 @@ def _runtime_context_key(engine: Optional[str]) -> tuple:
     return (key,) if key else ()
 
 
+def _declared_input_modalities(
+    engine: Optional[str], config: Optional[Dict[str, Any]]
+) -> List[str]:
+    """Input modalities enabled by an engine-declared config parameter.
+
+    ``launch_policy.input_modality_params`` maps a modality to the model-config
+    key that enables it (for example NInfer-All's ``vision`` flag). Only an
+    explicitly enabled flag contributes the modality.
+    """
+    if not engine:
+        return []
+    spec = get_engine_spec(str(engine))
+    if spec is None:
+        return []
+    mapping = dict(spec.launch_policy).get("input_modality_params")
+    if not isinstance(mapping, dict):
+        return []
+    return [
+        str(modality)
+        for modality, key in mapping.items()
+        if _coerce_bool((config or {}).get(str(key))) is True
+    ]
+
+
 _PIPELINE_MODEL_MODALITIES = {
     "image-text-to-text": (("text", "image"), ("text",)),
     "visual-question-answering": (("text", "image"), ("text",)),
@@ -208,6 +232,9 @@ def _capability_modalities(
             raw_inputs = ["text", *raw_inputs]
         if "image" not in raw_inputs:
             raw_inputs.append("image")
+    for modality in _declared_input_modalities(engine, config):
+        if modality not in raw_inputs:
+            raw_inputs.append(modality)
     if _embedding_model(model, config):
         raw_outputs = [item for item in raw_outputs if item != "text"]
         if "text" not in raw_inputs:

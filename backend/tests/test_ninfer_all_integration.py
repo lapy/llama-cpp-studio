@@ -84,6 +84,48 @@ def test_ninfer_all_definition_is_yaml_owned():
         "remove",
         "remove_version",
     }
+    assert dict(definition.launch_policy)["input_modality_params"] == {"image": "vision"}
+
+
+def test_ninfer_vision_flag_adds_image_input_capability():
+    from backend.proxy.commands import model_capabilities
+    from backend.proxy.studio.compat import lmstudio_models, ollama_show
+
+    model = {
+        "id": "ninfer_all--nemochonk-nano",
+        "name": "nemochonk-nano",
+        "display_name": "NemoChonk Nano 95B-A7B Preview MXFP4",
+        "tasks": ["text-generation"],
+        "pipeline_tag": "text-generation",
+        "input_modalities": ["text"],
+        "output_modalities": ["text"],
+    }
+    enabled = model_capabilities(
+        ENGINE_ID,
+        model=model,
+        config={"engine": ENGINE_ID, "vision": True, "max_context": 262144},
+    )
+    assert enabled == {
+        "in": ["text", "image"],
+        "out": ["text"],
+        "context": 262144,
+        "disableAuto": True,
+    }
+    row = {"id": "nemochonk-nano", "engine": ENGINE_ID, "capabilities": enabled}
+    assert "vision" in ollama_show(row)["capabilities"]
+    assert lmstudio_models([row])["models"][0]["type"] == "vlm"
+    # The saved flag may round-trip as a string from the form.
+    as_string = model_capabilities(
+        ENGINE_ID, model=model, config={"engine": ENGINE_ID, "vision": "true"}
+    )
+    assert as_string["in"] == ["text", "image"]
+    # Without the flag no image input is advertised for this engine.
+    for config in (
+        {"engine": ENGINE_ID},
+        {"engine": ENGINE_ID, "vision": False},
+        {"engine": ENGINE_ID, "vision": "false"},
+    ):
+        assert "image" not in model_capabilities(ENGINE_ID, model=model, config=config)["in"]
 
 
 def test_release_archive_host_is_selected_by_declared_native_host():

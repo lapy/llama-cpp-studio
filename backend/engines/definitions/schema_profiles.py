@@ -1,4 +1,4 @@
-"""Runtime-profile and catalog-surface validation for schema-v2 definitions.
+"""Runtime-profile, launch-policy and catalog-surface validation for schema-v2 definitions.
 
 Extracted from :mod:`backend.engines.definitions.schema` so that the schema
 module stays within its size budget. The schema delegates here at call time.
@@ -9,7 +9,7 @@ and constants remain owned by the schema module.
 
 from __future__ import annotations
 
-from typing import Any, Dict, Mapping, Sequence
+from typing import Any, Dict, Mapping, Sequence, Tuple
 
 from backend.engines.definitions.schema import (
     _ENV_NAME_RE,
@@ -386,3 +386,80 @@ def validate_profile(name: str, value: Any, where: str) -> Dict[str, Any]:
             if "required" in entry:
                 _check_bool("companion arg required", entry["required"], ewhere)
     return dict(value)
+
+
+INPUT_MODALITIES = frozenset({"text", "image", "audio", "video"})
+
+
+def validate_launch_policy(value: Any, where: str) -> Tuple[Tuple[str, Any], ...]:
+    """Launch policy: CPU support, GPU archs, env invariants, ctx key, modality flags."""
+    _require(isinstance(value, Mapping), "launch_policy must be a mapping", where)
+    unknown = set(value) - {
+        "cpu_supported",
+        "gpu_archs",
+        "gpu_only_invariants",
+        "runtime_context_key",
+        "capcompat",
+        "input_modality_params",
+    }
+    _require(not unknown, f"launch_policy has unknown keys {sorted(unknown)}", where)
+    if "capcompat" in value:
+        _check_bool("launch_policy.capcompat", value["capcompat"], where)
+    if "cpu_supported" in value:
+        _check_bool("launch_policy.cpu_supported", value["cpu_supported"], where)
+    if "gpu_archs" in value:
+        archs = value["gpu_archs"]
+        _require(
+            isinstance(archs, Sequence) and not isinstance(archs, (str, bytes)) and bool(archs),
+            "launch_policy.gpu_archs must be a non-empty list",
+            where,
+        )
+        for arch in archs:
+            _require(
+                isinstance(arch, str) and bool(_TOKEN_RE.match(arch)),
+                f"launch_policy.gpu_archs contains invalid arch {arch!r}",
+                where,
+            )
+    if "gpu_only_invariants" in value:
+        invariants = value["gpu_only_invariants"]
+        _require(
+            isinstance(invariants, Sequence) and not isinstance(invariants, (str, bytes)),
+            "launch_policy.gpu_only_invariants must be a list of environment names",
+            where,
+        )
+        for name in invariants:
+            _require(
+                isinstance(name, str) and bool(_ENV_NAME_RE.match(name)),
+                f"launch_policy.gpu_only_invariants contains invalid name {name!r}",
+                where,
+            )
+    if "runtime_context_key" in value:
+        _check_str("launch_policy.runtime_context_key", value["runtime_context_key"], where)
+    if "input_modality_params" in value:
+        params = value["input_modality_params"]
+        _require(
+            isinstance(params, Mapping),
+            "launch_policy.input_modality_params must be a mapping",
+            where,
+        )
+        for modality, key in params.items():
+            _require(
+                isinstance(modality, str) and modality in INPUT_MODALITIES,
+                f"launch_policy.input_modality_params has invalid modality {modality!r}",
+                where,
+            )
+            _require(
+                isinstance(key, str) and bool(_TOKEN_RE.match(key)),
+                f"launch_policy.input_modality_params.{modality} must be a config parameter token",
+                where,
+            )
+    normalized = dict(value)
+    if "gpu_archs" in normalized:
+        normalized["gpu_archs"] = tuple(normalized["gpu_archs"])
+    if "gpu_only_invariants" in normalized:
+        normalized["gpu_only_invariants"] = tuple(normalized["gpu_only_invariants"])
+    if "input_modality_params" in normalized:
+        normalized["input_modality_params"] = {
+            str(modality): str(key) for modality, key in normalized["input_modality_params"].items()
+        }
+    return tuple((key, normalized[key]) for key in sorted(normalized))
