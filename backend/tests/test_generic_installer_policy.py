@@ -116,7 +116,8 @@ def test_python_range_guard_allows_the_running_interpreter(tmp_path, monkeypatch
     assert called == [True]
 
 
-def test_build_env_cuda_adds_env_and_runtime_metadata(tmp_path, monkeypatch):
+@pytest.mark.asyncio
+async def test_build_env_cuda_adds_env_and_runtime_metadata(tmp_path, monkeypatch):
     definition = _definition({"build_env": "cuda"})
     installer = _installer(tmp_path, definition)
     fake = SimpleNamespace(
@@ -125,7 +126,7 @@ def test_build_env_cuda_adds_env_and_runtime_metadata(tmp_path, monkeypatch):
     )
     monkeypatch.setattr("backend.cuda_installer.get_cuda_installer", lambda: fake)
 
-    env = installer._compose_build_env()
+    env = await installer._compose_build_env()
     assert env["CUDA_HOME"] == "/opt/cuda"
     assert env["VIRTUAL_ENV"] == installer._venv_path
     runtime = installer._runtime_metadata()
@@ -133,10 +134,11 @@ def test_build_env_cuda_adds_env_and_runtime_metadata(tmp_path, monkeypatch):
     assert runtime["cuda_path"] == "/opt/cuda"
 
 
-def test_build_env_default_has_no_cuda_metadata(tmp_path):
+@pytest.mark.asyncio
+async def test_build_env_default_has_no_cuda_metadata(tmp_path):
     installer = _installer(tmp_path, _definition())
     assert installer._runtime_metadata() == {}
-    assert "CUDA_HOME" not in installer._compose_build_env() or True
+    assert "CUDA_HOME" not in await installer._compose_build_env() or True
 
 
 @pytest.mark.asyncio

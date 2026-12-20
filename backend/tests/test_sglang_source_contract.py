@@ -245,10 +245,14 @@ async def test_v100_source_runs_the_fork_builder_with_studio_env(tmp_path, monke
     installer, calls = _manager(tmp_path, monkeypatch, v100=True)
     _patch_clone(monkeypatch, calls)
     builder = str(tmp_path / "checkout" / "scripts" / "install_v100_studio.sh")
-    installer._compose_build_env = lambda: {
-        "SGLANG_STUDIO_PYTHON": "/studio/venv/bin/python",
-        "CUDA_HOME": "/studio/cuda/cuda-12.8",
-    }
+
+    async def fake_compose_build_env():
+        return {
+            "SGLANG_STUDIO_PYTHON": "/studio/venv/bin/python",
+            "CUDA_HOME": "/studio/cuda/cuda-12.8",
+        }
+
+    installer._compose_build_env = fake_compose_build_env
     installer._runtime_metadata = lambda: {"cuda_version": "12.8"}
     installer._git_head = lambda path: _async("feedfacecafebeef")
 

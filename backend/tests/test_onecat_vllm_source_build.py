@@ -15,7 +15,7 @@ import pytest
 
 from backend.engines.python import rust_toolchain
 from backend.engines.python.rust_toolchain import (
-    compose_rust_env,
+    compose_rust_env_sync,
     discover_rust_bin_dir,
     ensure_rust,
 )
@@ -75,7 +75,7 @@ def test_build_env_moves_readonly_rustup_home(tmp_path: Path, monkeypatch):
     monkeypatch.setenv("RUSTUP_HOME", str(rustup))
     monkeypatch.setenv("CARGO_HOME", str(cargo))
     try:
-        env = compose_rust_env(
+        env = compose_rust_env_sync(
             manager,
             {
                 "PATH": str(tmp_path / "no-rust-on-path"),
@@ -104,7 +104,7 @@ def test_build_env_prepends_managed_cargo_bin(tmp_path: Path, monkeypatch):
     _write_executable(cargo_bin / "rustc")
     _write_executable(cargo_bin / "cargo")
 
-    env = compose_rust_env(
+    env = compose_rust_env_sync(
         manager,
         {"PATH": str(tmp_path / "no-rust-on-path"), "HOME": str(tmp_path / "home")},
         manager._managed_tools_dir("rust"),
@@ -135,7 +135,7 @@ async def test_ensure_rust_skips_install_when_present(tmp_path: Path, monkeypatc
     monkeypatch.setattr(manager, "_run_logged", fake_run_logged)
     monkeypatch.setattr(manager, "_broadcast_log_line", fake_broadcast)
 
-    env = compose_rust_env(
+    env = compose_rust_env_sync(
         manager,
         {"PATH": str(tmp_path / "no-rust-on-path"), "HOME": str(tmp_path / "home")},
         manager._managed_tools_dir("rust"),
