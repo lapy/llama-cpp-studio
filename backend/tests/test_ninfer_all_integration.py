@@ -332,6 +332,110 @@ def test_release_archive_resolver_uses_policy_and_tag(monkeypatch, tmp_path):
     assert len(outputs["release_plan"]["parts"]) == 2
 
 
+async def test_release_recipe_installs_and_publishes_the_server_binary(monkeypatch, tmp_path):
+    """End-to-end release recipe: locate_binary's output reaches publish.install.
+
+    Regression for a live install failure ("step did not produce declared
+    outputs ['server']"): the recipe declared ``produces: [server]`` on its
+    ``artifact.locate`` step and publish.install reads
+    ``server_binary_path_from: server``, but the shared primitive emits the key
+    named by ``with.label`` (default ``binary``). Without ``label: server`` the
+    install failed after the archive had been downloaded and extracted.
+    """
+    from backend.data_store import DataStore
+    from backend.engines.python import native as native_mod
+
+    store = DataStore(config_dir=str(tmp_path / "config"))
+    monkeypatch.setattr(native_mod, "get_store", lambda: store)
+    activations: list = []
+
+    async def fake_activate(engine_id, version_name, *, covered_by=None, row=None):
+        activations.append(
+            {"engine_id": engine_id, "version": version_name, "row": dict(row or {})}
+        )
+
+    monkeypatch.setattr(native_mod, "activate_engine_version", fake_activate)
+
+    tag = "2026-12-19.10"
+    stem = "ninfer-linux-x64-cuda12.9-13.4-30d5c900cb36"
+    part_name = f"{stem}.tar.zst.001"
+    archive_bytes = b"fake zstd ignores this payload and cats TAR_SOURCE"
+    digest = hashlib.sha256(archive_bytes).hexdigest()
+    release = {
+        "tag_name": tag,
+        "html_url": f"https://github.com/iamwavecut/ninfer-all/releases/tag/{tag}",
+        "assets": [
+            {
+                "name": part_name,
+                "browser_download_url": f"https://example.invalid/{part_name}",
+                "size": len(archive_bytes),
+            },
+            {
+                "name": f"SHA256SUMS-{stem}.txt",
+                "browser_download_url": f"https://example.invalid/SHA256SUMS-{stem}.txt",
+                "size": 100,
+            },
+        ],
+    }
+    checksum_text = f"{digest}  {part_name}\n"
+
+    async def fake_release(repository, tag=None):
+        assert repository == "iamwavecut/ninfer-all"
+        return release
+
+    async def fake_text(url):
+        assert url.endswith(f"SHA256SUMS-{stem}.txt")
+        return checksum_text
+
+    monkeypatch.setattr("backend.engines.python.release_archive.fetch_github_release", fake_release)
+    monkeypatch.setattr("backend.engines.python.release_archive._fetch_text", fake_text)
+
+    # A real tarball, decompressed by a fake zstd that just cats TAR_SOURCE.
+    tar_payload = tmp_path / "payload.tar"
+    staged = tmp_path / "staging" / "ninfer-all" / "bin" / "ninfer-serve"
+    staged.parent.mkdir(parents=True)
+    staged.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
+    with tarfile.open(tar_payload, "w") as archive:
+        archive.add(staged.parent.parent, arcname="ninfer-all")
+    fake_bin = tmp_path / "fake-bin"
+    fake_bin.mkdir()
+    fake_zstd = fake_bin / "zstd"
+    fake_zstd.write_text('#!/bin/sh\nexec cat "$TAR_SOURCE"\n', encoding="utf-8")
+    fake_zstd.chmod(0o755)
+    monkeypatch.setenv("PATH", f"{fake_bin}{os.pathsep}{os.environ.get('PATH', '')}")
+    monkeypatch.setenv("TAR_SOURCE", str(tar_payload))
+
+    installer = ReleaseArchiveInstaller(
+        _definition(),
+        install_root=str(tmp_path / "ninfer-all"),
+        log_path=str(tmp_path / "ninfer-all.log"),
+    )
+
+    async def fake_download(url, dest):
+        assert url.endswith(part_name)
+        Path(dest).parent.mkdir(parents=True, exist_ok=True)
+        Path(dest).write_bytes(archive_bytes)
+
+    installer._download_file = fake_download
+
+    await installer.install_release(version=tag)
+
+    rows = store.get_engine_versions(ENGINE_ID)
+    assert len(rows) == 1
+    row = rows[0]
+    assert row["version"] == tag
+    assert row["install_type"] == "release"
+    assert row["install_dir"] == str(tmp_path / "ninfer-all" / tag)
+    server_path = Path(row["server_binary_path"])
+    assert server_path.name == "ninfer-serve"
+    assert server_path.is_file()
+    assert server_path == Path(row["install_dir"]) / "ninfer-all" / "bin" / "ninfer-serve"
+    assert os.access(server_path, os.X_OK)
+    assert len(activations) == 1
+    assert activations[0]["engine_id"] == ENGINE_ID
+    assert activations[0]["row"]["server_binary_path"] == str(server_path)
+
+
 def test_archive_download_parts_joins_and_verifies(tmp_path):
     from backend.engines.definitions.plan import PlannedStep
     from backend.engines.definitions.primitives import run_shared_primitive
