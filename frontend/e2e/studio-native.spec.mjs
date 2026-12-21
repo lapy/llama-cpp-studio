@@ -90,6 +90,8 @@ test('request parameter aliases save, reload, validate and remove without losing
   await page.goto('/models/demo-model/config')
   await page.getByRole('tab', { name: 'Names', exact: true }).click()
   await page.getByRole('button', { name: 'Add request alias', exact: true }).click()
+  await expect(page.locator('.request-aliases__card')).toHaveCount(1)
+  await expect(page.locator('.request-aliases__hint')).toBeVisible()
   await page.getByRole('button', { name: 'Add chat template', exact: true }).click()
   await page.getByRole('combobox', { name: 'Boolean value', exact: true }).click()
   await page.getByRole('option', { name: 'Off', exact: true }).click()

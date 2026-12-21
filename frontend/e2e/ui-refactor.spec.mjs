@@ -343,9 +343,11 @@ test('shared headers stay compact and page guidance opens on demand', async ({ p
       await page.goto(path)
       await expect(page.locator('main h1').first()).toBeVisible()
       const header = page.locator('main .page-header').first()
+      await expect(header).toBeVisible()
       const bounds = await header.boundingBox()
-      if (width === 1440) expect(bounds.height, path).toBeLessThanOrEqual(64)
+      if (width === 1440) expect(bounds?.height ?? 999, path).toBeLessThanOrEqual(64)
       const appHeader = page.locator('.layout-header')
+      await expect(appHeader).toBeVisible()
       const appBounds = await appHeader.boundingBox()
       expect(appBounds.height, `${width} global header`).toBeLessThanOrEqual(57)
       await expect

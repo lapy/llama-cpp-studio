@@ -30,6 +30,9 @@ export function installTouchTooltips() {
 
   function onPointerDown(event) {
     if (event.pointerType !== 'touch' && event.pointerType !== 'pen') return
+    // A cancelled first-tap gesture may not emit a click at all. Always start
+    // each new gesture with a clean suppression slot.
+    suppressClick = null
     const trigger = triggerFor(event.target)
     if (!trigger) {
       hide()
@@ -43,6 +46,11 @@ export function installTouchTooltips() {
     trigger.dispatchEvent(new window.MouseEvent('mouseenter'))
     activeTrigger = trigger
     suppressClick = trigger
+    // Touch pointers still synthesize compatibility click events unless the
+    // pointer stream is cancelled. Cancelling pointerdown makes the pin
+    // deterministic; the next tap takes the open-trigger branch and is not
+    // cancelled, so it activates the control normally.
+    event.preventDefault()
   }
 
   function onClick(event) {
@@ -64,13 +72,13 @@ export function installTouchTooltips() {
     if (activeTrigger) hide(activeTrigger)
   }
 
-  document.addEventListener('pointerdown', onPointerDown, true)
+  document.addEventListener('pointerdown', onPointerDown, { capture: true, passive: false })
   document.addEventListener('click', onClick, true)
   document.addEventListener('keydown', onKeydown, true)
   window.addEventListener('scroll', onScroll, true)
 
   return () => {
-    document.removeEventListener('pointerdown', onPointerDown, true)
+    document.removeEventListener('pointerdown', onPointerDown, { capture: true, passive: false })
     document.removeEventListener('click', onClick, true)
     document.removeEventListener('keydown', onKeydown, true)
     window.removeEventListener('scroll', onScroll, true)
