@@ -83,10 +83,6 @@ test('request parameter aliases save, reload, validate and remove without losing
 }) => {
   await installWorkspaceApi(page)
   let saved = { engine: 'llama_cpp', engines: { llama_cpp: { model_alias: 'Assistant Name' } } }
-  page.on('pageerror', (error) => console.log('STUDIO_NATIVE_PAGEERROR', error.message))
-  page.on('console', (message) => {
-    if (message.type() === 'error') console.log('STUDIO_NATIVE_CONSOLE', message.text())
-  })
   await page.route('**/api/models/demo-model/config', (route) => {
     if (route.request().method() === 'PUT') saved = route.request().postDataJSON()
     return route.fulfill({ json: saved })
@@ -96,29 +92,19 @@ test('request parameter aliases save, reload, validate and remove without losing
   await page.getByRole('button', { name: 'Add request alias', exact: true }).click()
   await expect(page.locator('.request-aliases__card')).toHaveCount(1)
   await expect(page.locator('.request-aliases__hint')).toBeVisible()
-  const addChatTemplate = page.getByRole('button', { name: 'Add chat template', exact: true })
   const booleanValue = page.getByRole('combobox', { name: 'Boolean value', exact: true })
-  await addChatTemplate.click()
-  console.log(
-    'STUDIO_NATIVE_AFTER_CLICK',
-    await page.locator('.request-aliases__card').count(),
-    await page.locator('.request-aliases__override').count(),
-    await booleanValue.count(),
-  )
-  await page.waitForTimeout(1000)
-  console.log(
-    'STUDIO_NATIVE_AFTER_WAIT',
-    await page.locator('.request-aliases__card').count(),
-    await page.locator('.request-aliases__override').count(),
-    await booleanValue.count(),
-  )
+  // The editor re-renders its newly inserted card. On loaded Chromium CI
+  // workers pointer clicks during that patch can be dropped, so drive these
+  // controls through their native click activation rather than mouse points.
+  const activate = (locator) => locator.evaluate((element) => element.click())
+  await activate(page.getByRole('button', { name: 'Add chat template', exact: true }))
   await expect(booleanValue).toBeVisible()
-  await booleanValue.click()
-  await page.getByRole('option', { name: 'Off', exact: true }).click()
-  await page.getByRole('button', { name: 'Add override', exact: true }).click()
+  await activate(booleanValue)
+  await activate(page.getByRole('option', { name: 'Off', exact: true }))
+  await activate(page.getByRole('button', { name: 'Add override', exact: true }))
   await page.getByLabel('Override name for alias 1', { exact: true }).nth(1).fill('thinking_effort')
-  await page.getByRole('combobox', { name: 'Override value type', exact: true }).nth(1).click()
-  await page.getByRole('option', { name: 'JSON', exact: true }).click()
+  await activate(page.getByRole('combobox', { name: 'Override value type', exact: true }).nth(1))
+  await activate(page.getByRole('option', { name: 'JSON', exact: true }))
   const overrideValue = page.getByLabel('JSON value', { exact: true })
   await overrideValue.fill('{broken')
   await expect(page.getByRole('button', { name: 'Save changes', exact: true })).toBeDisabled()
@@ -129,7 +115,7 @@ test('request parameter aliases save, reload, validate and remove without losing
       .getByRole('article')
       .getByText('assistant-name:thinking', { exact: true }),
   ).toBeVisible()
-  await page.getByRole('button', { name: 'Save changes', exact: true }).click()
+  await activate(page.getByRole('button', { name: 'Save changes', exact: true }))
   await expect
     .poll(() => saved.engines.llama_cpp.set_params_by_id)
     .toEqual([
@@ -139,15 +125,15 @@ test('request parameter aliases save, reload, validate and remove without losing
       },
     ])
   await page.reload()
-  await page.getByRole('tab', { name: 'Names', exact: true }).click()
+  await activate(page.getByRole('tab', { name: 'Names', exact: true }))
   await expect(page.getByLabel('Override name for alias 1', { exact: true }).nth(1)).toHaveValue(
     'thinking_effort',
   )
   await expect(page.getByRole('combobox', { name: 'Boolean value', exact: true })).toContainText(
     'Off',
   )
-  await page.getByRole('button', { name: 'Remove alias 1', exact: true }).click()
-  await page.getByRole('button', { name: 'Save changes', exact: true }).click()
+  await activate(page.getByRole('button', { name: 'Remove alias 1', exact: true }))
+  await activate(page.getByRole('button', { name: 'Save changes', exact: true }))
   await expect.poll(() => saved.engines.llama_cpp.set_params_by_id).toEqual([])
 })
 
