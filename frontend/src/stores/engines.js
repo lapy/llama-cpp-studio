@@ -759,7 +759,7 @@ export const useEnginesStore = defineStore('engines', () => {
 
     fetchAudioCppStatus,
     fetchAudioCppBuildOptions,
-
+    fetchGpuInfo,
     fetchGpuList,
     fetchSystemStats,
     fetchSystemStatus,

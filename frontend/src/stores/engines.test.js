@@ -271,6 +271,16 @@ describe('engines store', () => {
     expect(store.loading).toBe(false)
   })
 
+  it('exports fetchGpuInfo for hardware polling', async () => {
+    const gpuInfo = { gpus: [{ index: 0, name: 'RTX 4090' }] }
+    vi.mocked(axios.get).mockResolvedValue({ data: gpuInfo })
+    const store = useEnginesStore()
+    expect(store.fetchGpuInfo).toBeTypeOf('function')
+    await expect(store.fetchGpuInfo()).resolves.toEqual(gpuInfo)
+    expect(store.gpuInfo).toEqual(gpuInfo)
+    expect(axios.get).toHaveBeenCalledWith('/api/gpu-info')
+  })
+
   it('fetchRuntimePlan keeps the previous default on failure', async () => {
     vi.spyOn(console, 'warn').mockImplementation(() => {})
     vi.mocked(axios.get).mockRejectedValue(new Error('pending failed'))
