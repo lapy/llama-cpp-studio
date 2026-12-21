@@ -185,6 +185,34 @@ def test_build_progress_tracker_handles_makefile_target_restarts():
     assert tracker.complete() == 92
 
 
+def test_build_progress_tracker_advances_through_rust_compiles_only_at_its_ceiling():
+    from backend.engines.native_progress import RustBuildProgressTracker
+
+    tracker = RustBuildProgressTracker(
+        BuildProgressTracker(floor=48, ceil=90, progress=48), rust_progress=True
+    )
+    for index in range(100):
+        step = tracker.apply_line(f"   Compiling crate{index} v1.0.{index}")
+        assert step is not None and step[1] == "Compiling Rust"
+    assert 48 < tracker.progress < 90
+    tracker.complete()
+    assert tracker.progress == 90
+
+
+def test_build_progress_tracker_idle_wait_advances_a_rust_window(monkeypatch):
+    from backend.engines import native_progress
+
+    now = [100.0]
+    monkeypatch.setattr(native_progress.time, "monotonic", lambda: now[0])
+    tracker = native_progress.RustBuildProgressTracker(
+        BuildProgressTracker(floor=48, ceil=90, progress=48), rust_progress=True
+    )
+    now[0] += 120.0
+    step = tracker.advance_idle()
+    assert step is not None and step[1] == "Compiling Rust"
+    assert 48 < tracker.progress < 90
+
+
 def test_split_cmake_cli_warning_flags_moves_nvcc_flag():
     from backend.build_progress import (
         apply_relocated_cuda_warning_flags,

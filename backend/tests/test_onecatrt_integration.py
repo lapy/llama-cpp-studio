@@ -119,6 +119,15 @@ def test_onecatrt_sync_uses_the_sync_executor_checkout_primitive():
     assert checkout.primitive == "vcs.sync"
 
 
+def test_onecatrt_source_and_sync_share_the_progress_bands():
+    for recipe in ("source", "sync"):
+        steps = {step.id: step for step in materialize_plan(_definition(), recipe).steps}
+        assert steps["configure_sm70"].with_["progress"] == 20
+        assert steps["build_sm70"].with_["stage"] == "native_cmake_build"
+        assert steps["build_onecat"].with_["stage"] == "native_rust_build"
+        assert steps["install_cuda_library"].with_["stage"] == "native_install_artifact"
+
+
 def test_legacy_definition_tracks_the_archived_python_line():
     legacy = load_default_engine_definitions().get(LEGACY_ENGINE_ID)
     assert legacy is not None
@@ -631,7 +640,15 @@ async def test_onecatrt_source_recipe_builds_cmake_cargo_and_publishes(monkeypat
     commands: list = []
 
     async def fake_run(argv, *, stage, cwd=None, env=None, **kwargs):
-        commands.append({"argv": list(argv), "stage": stage, "cwd": cwd, "env": dict(env or {})})
+        commands.append(
+            {
+                "argv": list(argv),
+                "stage": stage,
+                "cwd": cwd,
+                "env": dict(env or {}),
+                "options": dict(kwargs),
+            }
+        )
         if list(argv[:2]) == ["git", "clone"]:
             checkout = Path(argv[-1])
             (checkout / ".git").mkdir(parents=True, exist_ok=True)
@@ -703,6 +720,18 @@ async def test_onecatrt_source_recipe_builds_cmake_cargo_and_publishes(monkeypat
         "--bin",
         "onecat",
     ]
+    cargo_options = next(
+        command["options"] for command in commands if command["argv"][0] == "cargo"
+    )
+    assert cargo_options == {
+        "base_message": "Compiling Rust library",
+        "progress_window": (48, 90),
+    }
+    cmake_build_command = next(
+        command for command in commands if command["argv"][:2] == ["cmake", "--build"]
+    )
+    assert cmake_build_command["stage"] == "native_cmake_build"
+    assert cmake_build_command["options"]["progress"] == 30
     install_library = next(argv for argv in argvs if argv[0] == "install")
     assert install_library[-2:] == [
         "build/cpp/lib1cat_sm70.so",
