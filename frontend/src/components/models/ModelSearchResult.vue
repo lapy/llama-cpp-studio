@@ -438,6 +438,13 @@ const downloadedCount = computed(
     gap: 0.65rem;
   }
 
+  .result-name__tags {
+    flex-wrap: wrap;
+    justify-content: flex-start;
+    max-inline-size: 100%;
+    margin-left: 0;
+  }
+
   .install-variant--summary {
     flex-direction: column;
     align-items: stretch;

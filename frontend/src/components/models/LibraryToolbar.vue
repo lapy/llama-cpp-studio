@@ -1,5 +1,8 @@
 <template>
-  <PageToolbar label="Library filters" class="library-toolbar compact-toolbar">
+  <PageToolbar
+    label="Library filters"
+    :class="['library-toolbar compact-toolbar', { 'library-toolbar--filters-open': filtersOpen }]"
+  >
     <template #search>
       <label class="sr-only" for="library-search">Search library</label>
       <InputText
@@ -168,12 +171,89 @@ const sortOptions = [
 
 @media (max-width: 640px), (pointer: coarse) {
   .library-toolbar__select {
-    flex: 1 1 auto;
-    width: 100%;
+    flex: 1 1 8rem;
+    width: auto;
+    min-width: 0;
   }
 
   .library-toolbar__secondary {
     grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* On desktop the filter bar is a compact control cluster, not a page-wide
+   empty slab: cap the search field and let the controls sit together. */
+@media (min-width: 641px) {
+  .library-toolbar.compact-toolbar {
+    width: fit-content;
+    max-width: 100%;
+    gap: 0.4rem;
+    padding: 0.45rem 0.5rem;
+  }
+
+  .library-toolbar :deep(.page-toolbar__search) {
+    flex: 0 1 24rem;
+    width: 24rem;
+    min-width: 12rem;
+  }
+
+  .library-toolbar :deep(.page-toolbar__actions) {
+    margin-left: 0;
+  }
+}
+
+/* On phones the closed filter bar is one line: search, Filters, view switch.
+   Status, presets, engine/task/sort expand only when Filters is opened. */
+@media (max-width: 640px), (pointer: coarse) {
+  .library-toolbar.compact-toolbar {
+    display: flex;
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    width: 100%;
+    gap: 0.4rem;
+    padding: 0.45rem;
+  }
+
+  .library-toolbar :deep(.page-toolbar__search) {
+    flex: 1 1 5rem;
+    width: auto;
+    min-width: 0;
+  }
+
+  .library-toolbar :deep(.page-toolbar__actions) {
+    flex: 0 0 auto;
+    width: auto;
+    margin-left: 0;
+    justify-content: flex-end;
+  }
+
+  .library-toolbar:not(.library-toolbar--filters-open) :deep(.page-toolbar__group) {
+    display: contents;
+  }
+
+  .library-toolbar:not(.library-toolbar--filters-open) .library-toolbar__select,
+  .library-toolbar:not(.library-toolbar--filters-open) :deep(.library-presets),
+  .library-toolbar:not(.library-toolbar--filters-open) .library-toolbar__secondary {
+    display: none;
+  }
+
+  .library-toolbar--filters-open :deep(.page-toolbar__group) {
+    display: flex;
+    flex: 1 1 100%;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.4rem;
+    order: 2;
+    width: 100%;
+  }
+
+  .library-toolbar--filters-open .library-toolbar__select {
+    width: auto;
+  }
+
+  .library-toolbar :deep(.library-toolbar__secondary) {
+    flex-basis: 100%;
   }
 }
 </style>

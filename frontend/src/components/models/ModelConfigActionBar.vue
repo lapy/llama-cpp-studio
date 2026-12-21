@@ -377,12 +377,23 @@ function closeSecondaryActionsMenu(event) {
   }
 
   .config-action-bar .config-secondary-actions {
+    position: static;
     margin-left: 0;
   }
 
   .config-action-bar .config-secondary-actions__menu {
     left: auto;
     right: 0;
+  }
+}
+
+/* A sticky multi-row save bar would cover the section it links to, and at
+   high zoom it can consume the whole viewport. Only keep it sticky when the
+   layout can afford the space. */
+@media (max-width: 1100px), (max-height: 720px) {
+  .config-action-bar {
+    position: relative;
+    top: auto;
   }
 }
 </style>

@@ -1,12 +1,13 @@
 <template>
   <div class="table-shell library-list">
     <div class="table-shell__scroll">
-      <table aria-label="Model library">
+      <table class="library-list__table" aria-label="Model library">
         <thead>
           <tr>
             <th scope="col">Model</th>
+            <th scope="col">Runtime</th>
             <th scope="col">Status</th>
-            <th scope="col" class="library-list__size-heading">File size</th>
+            <th scope="col" class="library-list__size-heading">Size</th>
             <th scope="col" class="library-list__actions-heading">Actions</th>
           </tr>
         </thead>
@@ -21,7 +22,7 @@
             }"
           >
             <td class="library-list__model">
-              <div class="library-list__title">
+              <div class="library-list__identity">
                 <input
                   v-if="line.quant"
                   type="checkbox"
@@ -30,25 +31,56 @@
                   :aria-label="`Select ${line.title}`"
                   @change="$emit('toggle-selection', line.quant.id)"
                 />
-                <span class="library-list__name" :title="line.title">{{ line.title }}</span>
+                <div class="library-list__identity-text">
+                  <span class="library-list__name" :title="line.title">{{ line.title }}</span>
+                  <span v-if="line.repo && line.kind !== 'variant'" class="library-list__repo">{{
+                    line.repo
+                  }}</span>
+                  <div
+                    v-if="line.taskLabels?.length"
+                    class="library-list__tasks"
+                    aria-label="Tasks"
+                  >
+                    <Tag
+                      v-for="task in line.taskLabels"
+                      :key="`task-${line.key}-${task}`"
+                      :value="task"
+                      severity="success"
+                    />
+                  </div>
+                </div>
               </div>
-              <div v-if="line.meta" class="library-list__meta">{{ line.meta }}</div>
+            </td>
+            <td class="library-list__runtime">
+              <div class="library-list__runtime-cluster">
+                <Tag v-if="line.engine" :value="line.engine" severity="secondary" />
+                <Tag v-if="line.format" :value="line.format" severity="info" />
+                <Tag v-if="line.variant" :value="line.variant" severity="secondary" />
+                <span
+                  v-if="line.kind === 'group' && line.variantCount"
+                  class="library-list__variant-count"
+                >
+                  {{ line.variantCount }} {{ line.variantCount === 1 ? 'variant' : 'variants' }}
+                </span>
+              </div>
             </td>
             <td class="library-list__state">
-              <span
+              <Tag
                 v-if="line.status"
-                class="library-list__status"
-                :data-status="line.statusKey"
+                :value="line.status"
+                :severity="line.statusSeverity || 'secondary'"
                 :title="line.statusDetail"
                 role="status"
-                >{{ line.status }}</span
-              >
-              <span v-else class="library-list__status library-list__status--quiet">{{
-                line.kind === 'group' ? 'Variants' : 'Stopped'
-              }}</span>
+              />
+              <Tag
+                v-else
+                :value="line.kind === 'group' ? 'Variants' : 'Stopped'"
+                severity="secondary"
+                role="status"
+              />
             </td>
             <td class="library-list__size">
-              {{ line.size || '—' }}
+              <strong>{{ line.size || '—' }}</strong>
               <small v-if="line.kind === 'group'">Total on disk</small>
             </td>
             <td class="library-list__actions">
@@ -84,6 +116,7 @@
 </template>
 
 <script setup>
+import Tag from 'primevue/tag'
 import ModelCardActions from '@/components/models/ModelCardActions.vue'
 
 defineProps({
@@ -107,23 +140,84 @@ defineEmits([
 </script>
 
 <style scoped>
-.library-list__title {
+.library-list__table {
+  width: 100%;
+  table-layout: fixed;
+}
+
+.library-list__table th {
+  color: var(--text-secondary);
+  font-size: var(--text-xs);
+  font-weight: 650;
+  letter-spacing: 0.025em;
+}
+
+.library-list__table th:nth-child(2) {
+  width: 12.5rem;
+}
+
+.library-list__table th:nth-child(3) {
+  width: 7.25rem;
+}
+
+.library-list__table th:nth-child(4) {
+  width: 5.75rem;
+}
+
+.library-list__table th:nth-child(5) {
+  width: 17rem;
+}
+
+.library-list__table td {
+  vertical-align: middle;
+}
+
+.library-list__identity {
   display: flex;
-  align-items: baseline;
-  gap: 0.45rem;
+  align-items: flex-start;
+  gap: 0.55rem;
+  min-width: 0;
+}
+
+.library-list__identity-text {
   min-width: 0;
 }
 
 .library-list__name {
+  display: block;
   font-weight: 650;
+  font-size: 0.95rem;
+  line-height: 1.25;
   overflow-wrap: anywhere;
 }
 
-.library-list__meta {
-  margin-top: 0.1rem;
+.library-list__repo {
+  display: block;
+  margin-top: 0.15rem;
+  color: var(--text-secondary);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: var(--text-xs);
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+.library-list__tasks,
+.library-list__runtime-cluster {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.3rem;
+  min-width: 0;
+}
+
+.library-list__tasks {
+  margin-top: 0.35rem;
+}
+
+.library-list__variant-count {
   color: var(--text-secondary);
   font-size: var(--text-xs);
-  overflow-wrap: anywhere;
+  white-space: nowrap;
 }
 
 .library-list__row--variant .library-list__name {
@@ -137,31 +231,6 @@ defineEmits([
   box-shadow: inset 2px 0 0 var(--status-success);
 }
 
-.library-list__status {
-  font-size: var(--text-xs);
-  font-weight: 650;
-}
-
-.library-list__status[data-status='running'] {
-  color: var(--status-success);
-}
-
-.library-list__status[data-status='starting'],
-.library-list__status[data-status='stopping'],
-.library-list__status[data-status='stale'],
-.library-list__status[data-status='unknown'] {
-  color: var(--status-warning);
-}
-
-.library-list__status[data-status='error'] {
-  color: var(--status-error);
-}
-
-.library-list__status--quiet {
-  color: var(--text-secondary);
-  font-weight: 400;
-}
-
 .library-list__size {
   color: var(--text-secondary);
   font-size: 0.82rem;
@@ -171,6 +240,11 @@ defineEmits([
   white-space: nowrap;
 }
 
+.library-list__size strong {
+  color: var(--text-primary);
+  font-weight: 650;
+}
+
 .library-list__size small {
   display: block;
   color: var(--text-secondary);
@@ -178,12 +252,14 @@ defineEmits([
   font-weight: 400;
 }
 
-.library-list__size-heading {
-  text-align: right;
+.library-list__size-heading,
+.library-list__actions-heading {
+  text-align: right !important;
 }
 
 .library-list__actions {
   min-width: 10rem;
+  text-align: right;
 }
 
 .library-list__actions :deep(.model-actions) {
@@ -193,11 +269,20 @@ defineEmits([
   justify-content: flex-end;
 }
 
+.library-list__actions :deep(.model-actions--compact) {
+  flex-wrap: nowrap;
+}
+
+.library-list__actions :deep(.model-actions--compact .model-actions__primary) {
+  flex: 0 0 7.5rem;
+  inline-size: 7.5rem;
+}
+
 .library-list__select {
   flex: none;
   width: 1rem;
   height: 1rem;
-  margin: 0;
+  margin: 0.15rem 0 0;
   accent-color: var(--accent-primary);
 }
 
@@ -240,23 +325,47 @@ defineEmits([
     white-space: nowrap;
   }
 
+  .library-list__table,
+  .library-list__table tbody {
+    display: block;
+  }
+
   .library-list__row {
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto;
     grid-template-areas:
-      'model model'
-      'state size'
+      'model state'
+      'runtime size'
       'actions actions';
-    gap: 0.4rem 0.75rem;
-    padding: 0.7rem 0.8rem;
+    align-items: start;
+    gap: 0.55rem 0.75rem;
+    padding: 0.85rem 0.9rem;
+    border-bottom: 1px solid var(--border-primary);
+  }
+
+  .library-list__row:last-child {
+    border-bottom: 0;
+  }
+
+  .library-list__row td {
+    display: block;
+    min-width: 0;
+    padding: 0;
+    border-bottom: 0;
   }
 
   .library-list__model {
     grid-area: model;
   }
 
+  .library-list__runtime {
+    grid-area: runtime;
+  }
+
   .library-list__state {
     grid-area: state;
+    justify-self: end;
+    align-self: start;
   }
 
   .library-list__size {
@@ -266,13 +375,9 @@ defineEmits([
 
   .library-list__actions {
     grid-area: actions;
-  }
-}
-
-@media (max-width: 640px) {
-  .library-list__size-heading,
-  .library-list__actions-heading {
-    white-space: nowrap;
+    display: flex;
+    justify-content: flex-end;
+    padding-top: 0.15rem;
   }
 }
 </style>

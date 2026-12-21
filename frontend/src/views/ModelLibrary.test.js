@@ -961,6 +961,35 @@ describe('ModelLibrary running glow', () => {
     wrapper.unmount()
   })
 
+  it('uses raw task ids for the task filter while showing friendly labels', async () => {
+    modelStore.models = [
+      {
+        huggingface_id: 'org/text',
+        base_model_name: 'Text model',
+        tasks: ['text-generation'],
+        quantizations: [{ id: 'text', quantization: 'Q4', is_active: false, status: 'stopped' }],
+      },
+      {
+        huggingface_id: 'org/speech',
+        base_model_name: 'Speech model',
+        tasks: ['asr'],
+        quantizations: [{ id: 'speech', quantization: 'Q4', is_active: false, status: 'stopped' }],
+      },
+    ]
+    const wrapper = await mountLibraryWithToolbar()
+
+    const taskSelect = wrapper.get('#library-task')
+    expect(taskSelect.find('option[value="text-generation"]').text()).toBe('Text generation')
+    expect(taskSelect.find('option[value="asr"]').text()).toBe('Transcription')
+
+    await taskSelect.setValue('asr')
+    await flushPromises()
+
+    expect(wrapper.text()).toContain('Speech model')
+    expect(wrapper.text()).not.toContain('Text model')
+    wrapper.unmount()
+  })
+
   it('shows the shared token notice for a gated library without a token', async () => {
     modelStore.hasHuggingfaceToken = false
     modelStore.models = [

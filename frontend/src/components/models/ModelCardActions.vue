@@ -13,7 +13,10 @@
 
     <Button
       ref="primaryRef"
-      class="model-actions__primary"
+      :class="[
+        'model-actions__primary',
+        { 'model-actions__primary--connect': primary.action === 'connect' },
+      ]"
       :label="primary.label"
       :icon="primary.icon"
       :severity="primary.severity"
@@ -32,9 +35,9 @@
       <Button
         v-if="showStop"
         ref="stopRef"
-        class="model-actions__chip model-actions__stop"
+        class="model-actions__chip model-actions__stop model-actions__chip--stop"
         :label="compact ? undefined : 'Stop'"
-        :icon="compact ? 'pi pi-stop-circle' : undefined"
+        icon="pi pi-stop-circle"
         size="small"
         :aria-label="stopLabel"
         v-tooltip.top="stopTooltip"
@@ -43,9 +46,9 @@
 
       <Button
         v-if="isAudio && runtimeState.key !== 'running'"
-        class="model-actions__chip"
+        class="model-actions__chip model-actions__chip--audio"
         :label="compact ? undefined : 'Open Audio'"
-        :icon="compact ? 'pi pi-volume-up' : undefined"
+        icon="pi pi-volume-up"
         size="small"
         :aria-label="`Open audio for ${label}`"
         v-tooltip.top="'Open audio'"
@@ -54,9 +57,9 @@
 
       <Button
         v-if="!needsSetup"
-        class="model-actions__chip"
+        class="model-actions__chip model-actions__chip--configure"
         :label="compact ? undefined : 'Configure'"
-        :icon="compact ? 'pi pi-cog' : undefined"
+        icon="pi pi-cog"
         size="small"
         :aria-label="`Configure ${label}`"
         v-tooltip.top="'Configure'"
@@ -64,11 +67,24 @@
       />
 
       <details class="model-actions__menu" @click.stop>
-        <summary class="model-actions__chip" :aria-label="`More actions for ${label}`">
-          <i v-if="compact" class="pi pi-ellipsis-v" aria-hidden="true" />
-          <template v-else>More</template>
+        <summary
+          class="model-actions__chip model-actions__chip--more"
+          :aria-label="`More actions for ${label}`"
+        >
+          <i class="pi pi-ellipsis-v" aria-hidden="true" />
+          <span v-if="!compact" class="model-actions__more-label">More</span>
         </summary>
         <div class="model-actions__menu-panel">
+          <button
+            v-if="primary.action === 'connect'"
+            type="button"
+            class="model-actions__connect-menu"
+            :aria-label="`Connect ${label}`"
+            @click="activate('connect', $event)"
+          >
+            <i class="pi pi-link" aria-hidden="true" />
+            Connect
+          </button>
           <button
             v-if="needsSetup"
             type="button"
@@ -77,6 +93,7 @@
             title="Start without reviewing settings. The engine and context defaults are used."
             @click="activate('start', $event)"
           >
+            <i class="pi pi-play" aria-hidden="true" />
             Start with defaults
           </button>
           <ModelWarmupButton
@@ -84,6 +101,7 @@
             :disabled="runtimeState.key === 'starting' || runtimeState.key === 'stopping'"
           />
           <button type="button" class="model-actions__delete" @click="activate('delete', $event)">
+            <i class="pi pi-trash" aria-hidden="true" />
             Delete
           </button>
         </div>
@@ -402,6 +420,43 @@ watch(
   outline-offset: 2px;
 }
 
+.model-actions .model-actions__secondary .model-actions__chip--stop {
+  color: var(--status-error);
+  border-color: color-mix(in srgb, var(--status-error) 40%, var(--border-primary));
+  background: color-mix(in srgb, var(--status-error) 10%, transparent);
+}
+
+.model-actions .model-actions__secondary .model-actions__chip--stop:enabled:hover {
+  color: var(--status-error);
+  border-color: var(--status-error);
+  background: color-mix(in srgb, var(--status-error) 16%, transparent);
+}
+
+[data-theme='light'] .model-actions .model-actions__secondary .model-actions__chip--stop {
+  color: #b91c1c;
+}
+
+[data-theme='light']
+  .model-actions
+  .model-actions__secondary
+  .model-actions__chip--stop:enabled:hover {
+  color: #991b1b;
+}
+
+.model-actions .model-actions__secondary .model-actions__chip--configure,
+.model-actions .model-actions__secondary .model-actions__chip--audio {
+  color: var(--accent-cyan);
+  border-color: color-mix(in srgb, var(--accent-cyan) 36%, var(--border-primary));
+  background: color-mix(in srgb, var(--accent-cyan) 8%, transparent);
+}
+
+.model-actions .model-actions__secondary .model-actions__chip--configure:enabled:hover,
+.model-actions .model-actions__secondary .model-actions__chip--audio:enabled:hover {
+  color: var(--accent-cyan);
+  border-color: var(--accent-cyan);
+  background: color-mix(in srgb, var(--accent-cyan) 14%, transparent);
+}
+
 .model-actions__menu {
   display: flex;
   flex-direction: column;
@@ -435,7 +490,9 @@ watch(
 }
 
 .model-actions__menu-panel button {
-  display: block;
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
   inline-size: 100%;
   margin: 0;
   padding: 0.3rem 0.5rem;
@@ -451,6 +508,11 @@ watch(
 
 .model-actions__menu-panel .model-actions__delete {
   color: var(--status-error);
+}
+
+.model-actions__menu-panel .model-actions__connect-menu {
+  display: none;
+  color: var(--accent-cyan);
 }
 
 .model-actions__error {
@@ -525,7 +587,29 @@ watch(
    screens. Match it on the summary so the secondary row stays one size. */
 @media (max-width: 768px) {
   .model-actions:not(.model-actions--compact) .model-actions__secondary .model-actions__chip {
-    min-block-size: 2.5rem;
+    min-block-size: 2.75rem;
+  }
+
+  .model-actions--compact {
+    --model-action-height: 2.75rem;
+  }
+
+  .model-actions--compact .model-actions__secondary .model-actions__chip,
+  .model-actions--compact .model-actions__menu,
+  .model-actions--compact .model-actions__menu > summary {
+    inline-size: 2.75rem;
+  }
+}
+
+@media (max-width: 900px) {
+  .model-actions:not(.model-actions--compact) .model-actions__primary--connect {
+    display: none;
+  }
+
+  .model-actions:not(.model-actions--compact)
+    .model-actions__menu-panel
+    .model-actions__connect-menu {
+    display: flex;
   }
 }
 
@@ -534,9 +618,66 @@ watch(
     --model-action-gap: 0.25rem;
   }
 
-  .model-actions .model-actions__secondary .model-actions__chip {
-    padding-inline: 0.25rem;
-    font-size: 0.75rem;
+  .model-actions:not(.model-actions--compact) {
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-end;
+  }
+
+  .model-actions:not(.model-actions--compact) .model-actions__status,
+  .model-actions:not(.model-actions--compact) .model-actions__error {
+    flex: 1 0 100%;
+    max-inline-size: 100%;
+    justify-content: flex-start;
+  }
+
+  .model-actions:not(.model-actions--compact) .model-actions__primary {
+    flex: 1 1 7rem;
+    inline-size: auto;
+    min-inline-size: 0;
+  }
+
+  .model-actions:not(.model-actions--compact) .model-actions__secondary {
+    display: flex;
+    flex: 0 1 auto;
+    flex-wrap: nowrap;
+    gap: var(--model-action-gap);
+    inline-size: auto;
+    margin-inline-start: auto;
+  }
+
+  .model-actions:not(.model-actions--compact) .model-actions__secondary .model-actions__chip {
+    flex: none;
+    inline-size: 2.75rem;
+    padding-inline: 0;
+    gap: 0;
+    font-size: 0;
+  }
+
+  .model-actions:not(.model-actions--compact)
+    .model-actions__secondary
+    .model-actions__chip
+    :deep(.p-button-label),
+  .model-actions:not(.model-actions--compact) .model-actions__more-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    clip-path: inset(50%);
+    white-space: nowrap;
+    border: 0;
+  }
+
+  .model-actions:not(.model-actions--compact)
+    .model-actions__secondary
+    .model-actions__chip
+    :deep(.p-button-icon) {
+    margin: 0;
+    font-size: 1rem;
   }
 
   .model-actions__error {

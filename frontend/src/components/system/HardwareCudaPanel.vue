@@ -398,10 +398,9 @@ function confirmCleanupCudaInstallers() {
 }
 
 .ev-version-row {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
   align-items: center;
-  justify-content: space-between;
   gap: 0.75rem;
   padding: 0.6rem 0;
   border-top: 1px solid var(--border-primary);
@@ -437,7 +436,7 @@ function confirmCleanupCudaInstallers() {
 }
 
 .ev-version-row .cuda-compat-warning {
-  flex-basis: 100%;
+  grid-column: 1 / -1;
 }
 
 .cuda-compat-warning .pi {
@@ -459,5 +458,11 @@ function confirmCleanupCudaInstallers() {
   font-size: var(--text-xs);
   font-variant-numeric: tabular-nums;
   overflow-wrap: anywhere;
+}
+
+@media (max-width: 360px) {
+  .ev-version-row {
+    gap: 0.4rem;
+  }
 }
 </style>

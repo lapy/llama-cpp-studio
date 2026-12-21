@@ -1,6 +1,9 @@
 <template>
   <div class="search-controls">
-    <PageToolbar label="Model search" class="search-bar compact-toolbar">
+    <PageToolbar
+      label="Model search"
+      :class="['search-bar compact-toolbar', { 'search-bar--filters-open': filtersOpen }]"
+    >
       <template #search>
         <div class="search-input-wrap">
           <i class="pi pi-search search-icon" aria-hidden="true" />
@@ -247,5 +250,93 @@ const filtersLabel = computed(() =>
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));
   gap: var(--toolbar-gap);
+}
+
+/* Desktop search is a compact query-and-scope cluster. The query keeps a
+   deliberate reading width and Task no longer stretches to match it. */
+@media (min-width: 641px) {
+  .search-controls .search-bar.compact-toolbar {
+    width: fit-content;
+    max-width: 100%;
+    gap: 0.4rem;
+    padding: 0.45rem 0.5rem;
+  }
+
+  .search-controls .search-bar :deep(.page-toolbar__search) {
+    flex: 0 1 30rem;
+    width: 30rem;
+    min-width: 16rem;
+  }
+
+  .search-controls .search-bar :deep(.page-toolbar__group) {
+    flex: 0 0 12rem;
+    width: 12rem;
+    min-width: 0;
+  }
+
+  .search-controls .search-bar :deep(.catalog-filter--task) {
+    width: 100%;
+    min-width: 0;
+  }
+
+  .search-controls .search-bar :deep(.page-toolbar__actions) {
+    margin-left: 0;
+    flex-wrap: nowrap;
+    gap: 0.4rem;
+  }
+}
+
+/* The closed search bar is one line: query, Search, Filters. Task and the
+   secondary filters expand together only when Filters is opened. */
+@media (max-width: 640px), (pointer: coarse) {
+  .search-controls .search-bar.compact-toolbar {
+    display: flex;
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    width: 100%;
+    gap: 0.4rem;
+    padding: 0.45rem;
+  }
+
+  .search-controls .search-bar :deep(.page-toolbar__search) {
+    flex: 1 1 5rem;
+    width: auto;
+    min-width: 0;
+  }
+
+  .search-controls .search-bar:not(.search-bar--filters-open) :deep(.page-toolbar__group) {
+    display: none;
+  }
+
+  .search-controls .search-bar--filters-open :deep(.page-toolbar__group) {
+    display: flex;
+    flex: 1 1 100%;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.4rem;
+    order: 2;
+    width: 100%;
+  }
+
+  .search-controls .search-bar :deep(.catalog-filter--task) {
+    flex: 1 1 auto;
+    width: 100%;
+    min-width: 0;
+  }
+
+  .search-controls .search-bar :deep(.page-toolbar__actions) {
+    flex: 0 0 auto;
+    width: auto;
+    margin-left: 0;
+    flex-wrap: nowrap;
+    justify-content: flex-end;
+    gap: 0.4rem;
+  }
+
+  .search-controls .catalog-filters {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.5rem;
+  }
 }
 </style>

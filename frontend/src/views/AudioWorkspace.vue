@@ -287,6 +287,7 @@
           :clips="resultAudioClips"
           :text="taskResult"
           :loading="taskLoading"
+          placeholder="Generated audio and text will appear here after you run the task."
           @download="onDownloadClip"
         />
       </div>

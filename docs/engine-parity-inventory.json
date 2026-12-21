@@ -1368,12 +1368,12 @@
           "count": 6,
           "file": "frontend/e2e/ui-refactor.spec.mjs",
           "lines": [
-            55,
-            57,
-            242,
-            257,
-            271,
-            279
+            63,
+            65,
+            253,
+            268,
+            282,
+            290
           ]
         },
         {
@@ -1445,10 +1445,10 @@
           "count": 4,
           "file": "frontend/e2e/model-journey.spec.mjs",
           "lines": [
-            4,
-            5,
-            55,
-            143
+            12,
+            13,
+            63,
+            151
           ]
         },
         {
@@ -1508,6 +1508,14 @@
           "lines": [
             100,
             103
+          ]
+        },
+        {
+          "count": 2,
+          "file": "frontend/src/utils/libraryPresentation.test.js",
+          "lines": [
+            174,
+            177
           ]
         },
         {
@@ -1623,6 +1631,13 @@
           "file": "frontend/src/views/ModelSearch.catalog.test.js",
           "lines": [
             176
+          ]
+        },
+        {
+          "count": 1,
+          "file": "frontend/e2e/ui-viewport-regressions.spec.mjs",
+          "lines": [
+            147
           ]
         },
         {

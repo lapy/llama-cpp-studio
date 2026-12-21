@@ -1,5 +1,13 @@
 import { expect, test } from '@playwright/test'
 
+async function openConnect(page, name = 'Demo') {
+  const connect = page.getByRole('button', { name: `Connect ${name}`, exact: true })
+  if (!(await connect.isVisible())) {
+    await page.locator(`summary[aria-label="More actions for ${name}"]`).click()
+  }
+  await connect.click()
+}
+
 const INITIAL_CONFIG = {
   engine: 'llama_cpp',
   engines: { llama_cpp: { ctx_size: 4096 } },
@@ -563,7 +571,7 @@ test('install, configure, apply, start, and connect under fixture control', asyn
 
   await page.goto('/models')
   await page.getByRole('button', { name: 'Start Demo' }).click()
-  await page.getByRole('button', { name: 'Connect Demo' }).click()
+  await openConnect(page)
   const connect = page.getByRole('dialog', { name: 'Connect' })
   const send = connect.getByRole('button', { name: 'Send test' })
   const result = connect.getByRole('status', { name: 'Connection test result' })
@@ -653,7 +661,11 @@ test('confirms start only for a verified running model', async ({ page }) => {
   await page.getByRole('button', { name: 'Start Demo' }).click()
   await expect(page.getByText('Model started')).toBeVisible()
   await expect(page.getByText('Startup not confirmed')).toHaveCount(0)
-  await expect(page.getByRole('button', { name: 'Connect Demo' })).toBeVisible()
+  const connect = page.getByRole('button', { name: 'Connect Demo' })
+  if (!(await connect.isVisible())) {
+    await page.locator('summary[aria-label="More actions for Demo"]').click()
+  }
+  await expect(connect).toBeVisible()
   expect(errors).toEqual([])
 })
 

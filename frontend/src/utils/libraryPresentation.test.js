@@ -158,4 +158,43 @@ describe('library presentation', () => {
     })
     expect(lines[0]).toMatchObject({ status: 'Starting', statusKey: 'starting' })
   })
+
+  it('exposes structured runtime and identity fields for the list layout', () => {
+    const groups = [
+      {
+        huggingface_id: 'org/group',
+        base_model_name: 'Group Model',
+        tasks: ['text-generation', 'asr'],
+        quantizations: [
+          {
+            id: 'g-q4',
+            quantization: 'Q4_K_M',
+            format: 'gguf',
+            tasks: ['text-generation'],
+            config: { engine: 'llama_cpp' },
+            size: 1000,
+          },
+          { id: 'g-q8', quantization: 'Q8_0', format: 'gguf', config: { engine: 'llama_cpp' } },
+        ],
+      },
+    ]
+    const [group, variant] = buildLibraryLines(groups)
+
+    expect(group).toMatchObject({
+      kind: 'group',
+      repo: 'org/group',
+      engine: 'llama.cpp',
+      format: 'GGUF',
+      variantCount: 2,
+      taskLabels: ['Transcription'],
+    })
+    expect(variant).toMatchObject({
+      kind: 'variant',
+      repo: '',
+      engine: 'llama.cpp',
+      format: 'GGUF',
+      variant: '',
+      taskLabels: [],
+    })
+  })
 })

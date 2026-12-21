@@ -80,6 +80,7 @@
         :items="tabItems"
         id-prefix="proxy"
         single-panel
+        responsive-grid
         aria-label="Proxy sections"
       />
       <div
@@ -1075,7 +1076,6 @@ onUnmounted(() => {
   min-height: 0;
   grid-template-rows: auto minmax(0, 1fr) auto;
 }
-
 :global(.layout-main:has(.proxy-page)) {
   max-width: none;
   min-height: 0;

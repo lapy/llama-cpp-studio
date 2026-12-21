@@ -33,6 +33,19 @@ describe('AudioResultPanel', () => {
     expect(wrapper.get('.audio-result-region').attributes('role')).toBe('status')
   })
 
+  it('shows the provided placeholder before any result exists', () => {
+    const wrapper = mountPanel({ placeholder: 'Generated audio will appear here.' })
+    expect(wrapper.get('.audio-result-placeholder').text()).toContain(
+      'Generated audio will appear here.',
+    )
+  })
+
+  it('shows an inline loading state while generating without prior content', () => {
+    const wrapper = mountPanel({ loading: true })
+    expect(wrapper.get('.audio-result-pending').text()).toContain('Generating task output')
+    expect(wrapper.get('.audio-result-region').attributes('aria-busy')).toBe('true')
+  })
+
   it('exposes a polite live region and busy state for results', async () => {
     const wrapper = mountPanel({ loading: true })
     const region = wrapper.get('.audio-result-region')
