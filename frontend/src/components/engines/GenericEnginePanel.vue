@@ -11,7 +11,14 @@
       <template #header="{ headerId }">
         <EngineDialogHeader :title="displayLabel" :heading-id="headerId">
           <template #leading>
-            <i :class="headerIconClass" aria-hidden="true" />
+            <img
+              v-if="headerLogo"
+              :src="headerLogo"
+              :class="['engine-dialog-logo', presentation.card?.mark?.className]"
+              alt=""
+              aria-hidden="true"
+            />
+            <i v-else :class="headerIconClass" aria-hidden="true" />
           </template>
           <template #tags>
             <span
@@ -513,6 +520,7 @@ const headerIconClass = computed(() => {
   const icon = String(presentation.value.icon || 'pi-server').trim()
   return icon.startsWith('pi ') ? icon : `pi ${icon}`
 })
+const headerLogo = computed(() => presentation.value.card?.mark?.image || '')
 
 // CMake-build engines (declared by the presentation overlay, never by id)
 // share one native build surface: build options, frozen per-version config,

@@ -256,16 +256,21 @@ const filtersLabel = computed(() =>
    deliberate reading width and Task no longer stretches to match it. */
 @media (min-width: 641px) {
   .search-controls .search-bar.compact-toolbar {
-    width: fit-content;
-    max-width: 100%;
+    display: flex;
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    width: auto;
+    max-width: 54rem;
     gap: 0.4rem;
     padding: 0.45rem 0.5rem;
   }
 
   .search-controls .search-bar :deep(.page-toolbar__search) {
-    flex: 0 1 30rem;
-    width: 30rem;
-    min-width: 16rem;
+    flex: 1 1 8rem;
+    width: auto;
+    min-width: 8rem;
+    max-width: 30rem;
   }
 
   .search-controls .search-bar :deep(.page-toolbar__group) {
@@ -288,7 +293,7 @@ const filtersLabel = computed(() =>
 
 /* The closed search bar is one line: query, Search, Filters. Task and the
    secondary filters expand together only when Filters is opened. */
-@media (max-width: 640px), (pointer: coarse) {
+@media (max-width: 640px) {
   .search-controls .search-bar.compact-toolbar {
     display: flex;
     flex-direction: row;

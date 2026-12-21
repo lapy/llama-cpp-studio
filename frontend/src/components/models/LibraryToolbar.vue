@@ -169,7 +169,7 @@ const sortOptions = [
   background: var(--accent-cyan-soft);
 }
 
-@media (max-width: 640px), (pointer: coarse) {
+@media (max-width: 640px) {
   .library-toolbar__select {
     flex: 1 1 8rem;
     width: auto;
@@ -185,16 +185,21 @@ const sortOptions = [
    empty slab: cap the search field and let the controls sit together. */
 @media (min-width: 641px) {
   .library-toolbar.compact-toolbar {
-    width: fit-content;
-    max-width: 100%;
+    display: flex;
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    width: auto;
+    max-width: 52rem;
     gap: 0.4rem;
     padding: 0.45rem 0.5rem;
   }
 
   .library-toolbar :deep(.page-toolbar__search) {
-    flex: 0 1 24rem;
-    width: 24rem;
-    min-width: 12rem;
+    flex: 1 1 8rem;
+    width: auto;
+    min-width: 8rem;
+    max-width: 24rem;
   }
 
   .library-toolbar :deep(.page-toolbar__actions) {
@@ -204,7 +209,7 @@ const sortOptions = [
 
 /* On phones the closed filter bar is one line: search, Filters, view switch.
    Status, presets, engine/task/sort expand only when Filters is opened. */
-@media (max-width: 640px), (pointer: coarse) {
+@media (max-width: 640px) {
   .library-toolbar.compact-toolbar {
     display: flex;
     flex-direction: row;
@@ -216,7 +221,7 @@ const sortOptions = [
   }
 
   .library-toolbar :deep(.page-toolbar__search) {
-    flex: 1 1 5rem;
+    flex: 1 1 4rem;
     width: auto;
     min-width: 0;
   }

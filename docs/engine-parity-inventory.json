@@ -112,11 +112,11 @@
           "count": 5,
           "file": "frontend/src/engines/registry.js",
           "lines": [
-            179,
-            191,
-            193,
-            194,
-            201
+            185,
+            197,
+            199,
+            200,
+            207
           ]
         },
         {
@@ -476,12 +476,12 @@
           "count": 6,
           "file": "frontend/src/engines/registry.js",
           "lines": [
-            327,
-            334,
-            335,
-            348,
-            352,
-            363
+            333,
+            340,
+            341,
+            354,
+            358,
+            369
           ]
         },
         {
@@ -916,14 +916,14 @@
           "count": 8,
           "file": "frontend/src/engines/registry.js",
           "lines": [
-            96,
-            97,
-            102,
-            104,
-            108,
-            115,
-            719,
-            741
+            99,
+            100,
+            105,
+            107,
+            111,
+            118,
+            725,
+            747
           ]
         },
         {
@@ -1404,10 +1404,10 @@
           "file": "frontend/src/engines/registry.js",
           "lines": [
             57,
-            63,
-            71,
-            137,
-            712
+            66,
+            74,
+            143,
+            718
           ]
         },
         {
@@ -1508,14 +1508,6 @@
           "lines": [
             100,
             103
-          ]
-        },
-        {
-          "count": 2,
-          "file": "frontend/src/utils/libraryPresentation.test.js",
-          "lines": [
-            174,
-            177
           ]
         },
         {
@@ -1631,13 +1623,6 @@
           "file": "frontend/src/views/ModelSearch.catalog.test.js",
           "lines": [
             176
-          ]
-        },
-        {
-          "count": 1,
-          "file": "frontend/e2e/ui-viewport-regressions.spec.mjs",
-          "lines": [
-            147
           ]
         },
         {
@@ -1771,12 +1756,12 @@
           "file": "frontend/src/engines/registry.js",
           "lines": [
             34,
-            153,
             159,
             165,
-            167,
-            168,
-            175
+            171,
+            173,
+            174,
+            181
           ]
         },
         {
@@ -2019,15 +2004,15 @@
             51,
             52,
             53,
-            205,
-            209,
-            210,
             211,
-            222,
+            215,
+            216,
+            217,
             228,
-            323,
-            480,
-            553
+            234,
+            329,
+            486,
+            559
           ]
         },
         {
@@ -2231,10 +2216,10 @@
           "count": 4,
           "file": "frontend/src/engines/registry.js",
           "lines": [
-            235,
-            239,
-            259,
-            270
+            241,
+            245,
+            265,
+            276
           ]
         },
         {
@@ -2376,13 +2361,13 @@
           "count": 7,
           "file": "frontend/src/engines/registry.js",
           "lines": [
-            132,
-            138,
-            142,
-            143,
-            146,
-            726,
-            742
+            135,
+            144,
+            148,
+            149,
+            152,
+            732,
+            748
           ]
         },
         {
@@ -2543,15 +2528,15 @@
           "lines": [
             14,
             15,
-            297,
-            298,
-            301,
-            302,
             303,
+            304,
+            307,
+            308,
             309,
-            314,
-            322,
-            464
+            315,
+            320,
+            328,
+            470
           ]
         },
         {

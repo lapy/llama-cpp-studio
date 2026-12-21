@@ -171,10 +171,9 @@ describe('library presentation', () => {
             quantization: 'Q4_K_M',
             format: 'gguf',
             tasks: ['text-generation'],
-            config: { engine: 'llama_cpp' },
             size: 1000,
           },
-          { id: 'g-q8', quantization: 'Q8_0', format: 'gguf', config: { engine: 'llama_cpp' } },
+          { id: 'g-q8', quantization: 'Q8_0', format: 'gguf' },
         ],
       },
     ]

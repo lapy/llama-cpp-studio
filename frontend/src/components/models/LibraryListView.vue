@@ -252,21 +252,24 @@ defineEmits([
   font-weight: 400;
 }
 
-.library-list__size-heading,
-.library-list__actions-heading {
+.library-list__size-heading {
   text-align: right !important;
+}
+
+.library-list__actions-heading {
+  text-align: left !important;
 }
 
 .library-list__actions {
   min-width: 10rem;
-  text-align: right;
+  text-align: left;
 }
 
 .library-list__actions :deep(.model-actions) {
   margin: 0;
   padding: 0;
   border: 0;
-  justify-content: flex-end;
+  justify-content: flex-start;
 }
 
 .library-list__actions :deep(.model-actions--compact) {
@@ -376,7 +379,7 @@ defineEmits([
   .library-list__actions {
     grid-area: actions;
     display: flex;
-    justify-content: flex-end;
+    justify-content: flex-start;
     padding-top: 0.15rem;
   }
 }

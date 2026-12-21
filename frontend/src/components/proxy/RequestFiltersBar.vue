@@ -137,6 +137,11 @@ const dirty = computed(() => Object.values(props.filters).some((value) => value 
 }
 
 @media (min-width: 641px) {
+  .request-filters__bar.compact-toolbar {
+    flex-direction: row;
+    align-items: center;
+  }
+
   .request-filters :deep(.page-toolbar__search) {
     flex: 0 1 18rem;
     min-width: 12rem;
@@ -153,7 +158,7 @@ const dirty = computed(() => Object.values(props.filters).some((value) => value 
   }
 }
 
-@media (max-width: 640px), (pointer: coarse) {
+@media (max-width: 1100px) {
   .request-filters__bar {
     display: flex;
     flex-direction: row;

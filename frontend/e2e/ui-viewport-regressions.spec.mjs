@@ -100,7 +100,7 @@ test('model list reads as aligned runtime, status, size and action columns', asy
         .evaluateAll((heads) =>
           heads.slice(-2).map((head) => window.getComputedStyle(head).textAlign),
         )
-      expect(headingAlign).toEqual(['right', 'right'])
+      expect(headingAlign).toEqual(['right', 'left'])
     }
 
     const primaryButtons = table.locator('.library-list__actions .model-actions__primary')
@@ -144,7 +144,7 @@ test('model search results and pagination fit at 320px', async ({ page }) => {
     tasks: ['text-generation', 'image-text-to-text'],
     features: ['multimodal', 'mtp', 'dflash'],
     gated: false,
-    compatible_engines: ['llama_cpp'],
+    compatible_engines: [],
     input_modalities: ['text'],
     output_modalities: ['text'],
     metadata: {
@@ -196,6 +196,31 @@ test('model search results and pagination fit at 320px', async ({ page }) => {
       `${name} should not have clipped label text`,
     ).toBe(true)
   }
+})
+
+test('engine cards use bundled upstream brand marks and keep the audio fallback', async ({
+  page,
+}) => {
+  await installWorkspaceApi(page, { audio: true })
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto('/engines')
+  const cards = page.locator('.engine-card')
+  await expect(cards.first()).toBeVisible()
+  const logos = cards.locator('img')
+  await expect(logos).toHaveCount(3)
+  const sources = await logos.evaluateAll((images) =>
+    images.map((image) => ({
+      src: image.getAttribute('src'),
+      loaded: image.complete && image.naturalWidth > 0,
+    })),
+  )
+  expect(sources.map((logo) => logo.src).sort()).toEqual([
+    '/engine-logos/llama-mark.svg',
+    '/engine-logos/lmd-mark.svg',
+    '/engine-logos/sloth-mark.png',
+  ])
+  expect(sources.every((logo) => logo.loaded)).toBe(true)
+  await expect(page.locator('.engine-card .engine-mark--audio')).toHaveText('A')
 })
 
 test('proxy tabs stay visible on phones and short windows use page scrolling', async ({ page }) => {
@@ -261,15 +286,15 @@ test('presets and more-actions popovers open inside the viewport', async ({ page
 test('dense filter bars use matching control heights and shapes', async ({ page }) => {
   await installWorkspaceApi(page)
 
-  for (const width of [1440, 390]) {
+  for (const width of [1440, 1024, 768, 390, 320]) {
     await page.setViewportSize({ width, height: 900 })
     await page.goto('/models')
     await expect(page.locator('.library-toolbar')).toBeVisible()
     await page.evaluate(() => document.fonts.ready)
     await page.waitForTimeout(100)
+    const bar = await rect(page.locator('.library-toolbar'))
+    expect(bar.height).toBeLessThanOrEqual(width <= 640 ? 70 : 60)
     if (width <= 640) {
-      const bar = await rect(page.locator('.library-toolbar'))
-      expect(bar.height).toBeLessThanOrEqual(70)
       const rowTops = await Promise.all([
         rect(page.locator('#library-search')),
         rect(page.getByRole('button', { name: /^Filters/ })),
@@ -282,6 +307,18 @@ test('dense filter bars use matching control heights and shapes', async ({ page 
       await page.getByRole('button', { name: /^Filters/ }).click()
       await expect(page.locator('.library-toolbar__select')).toBeVisible()
       await expect(page.locator('.library-presets__toggle')).toBeVisible()
+    } else {
+      const desktopRow = await Promise.all([
+        rect(page.locator('#library-search')),
+        rect(page.locator('.library-toolbar__select')),
+        rect(page.getByRole('button', { name: /^Filters/ })),
+        rect(page.locator('.library-presets__toggle')),
+        rect(page.getByRole('button', { name: 'Cards', exact: true })),
+      ])
+      expect(
+        Math.max(...desktopRow.map((box) => box.y)) - Math.min(...desktopRow.map((box) => box.y)),
+        `${width}px desktop library toolbar should stay one row`,
+      ).toBeLessThanOrEqual(2)
     }
     const controls = await page.evaluate(() => {
       const selectors = [

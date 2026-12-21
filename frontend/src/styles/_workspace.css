@@ -236,6 +236,12 @@ textarea {
 .p-toast {
   max-width: calc(100vw - 2rem);
 }
+
+/* Upstream llama.cpp publishes its mark in black; invert it on dark chrome. */
+[data-theme='dark'] .engine-mark--llama img,
+[data-theme='dark'] .engine-dialog-logo.engine-mark--llama {
+  filter: invert(1);
+}
 .page-card-grid {
   gap: 1rem;
 }

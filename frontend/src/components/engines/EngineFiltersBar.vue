@@ -55,6 +55,9 @@ const emit = defineEmits(['reset'])
 .engine-filters.compact-toolbar {
   width: fit-content;
   max-width: 100%;
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
   gap: 0.4rem;
   padding: 0.45rem 0.5rem;
 }
@@ -78,10 +81,11 @@ const emit = defineEmits(['reset'])
   margin-left: 0;
 }
 
-@media (max-width: 640px), (pointer: coarse) {
+@media (max-width: 640px) {
   .engine-filters.compact-toolbar {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
+    display: flex;
+    flex-direction: row;
+    flex-wrap: wrap;
     align-items: center;
     gap: 0.4rem;
     width: 100%;
@@ -89,10 +93,23 @@ const emit = defineEmits(['reset'])
   }
 
   .engine-filters :deep(.page-toolbar__group) {
-    grid-column: 1 / -1;
+    flex: 1 1 auto;
     flex-wrap: nowrap;
     gap: 0.4rem;
     width: auto;
+  }
+
+  .engine-filters :deep(.compact-label) {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    clip-path: inset(50%);
+    white-space: nowrap;
+    border: 0;
   }
 
   .engine-filters .compact-field {
@@ -118,7 +135,7 @@ const emit = defineEmits(['reset'])
   }
 
   .engine-filters :deep(.page-toolbar__actions) {
-    grid-column: 2;
+    flex: 0 0 auto;
     width: auto;
     flex-wrap: nowrap;
     justify-content: flex-end;

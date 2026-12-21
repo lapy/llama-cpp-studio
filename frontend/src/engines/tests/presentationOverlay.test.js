@@ -45,4 +45,22 @@ describe('presentationForEngine', () => {
     expect(presentation.card.subtitle).toBe('Multi-model native suite via its Python HTTP API.')
     expect(presentation.card.mark.icon).toBe('pi pi-sparkles')
   })
+
+  it('uses each published upstream mark, with a monogram fallback for audio.cpp', () => {
+    const images = {
+      llama_cpp: '/engine-logos/llama-mark.svg',
+      ik_llama: '/engine-logos/ik-mark.svg',
+      unsloth_llama: '/engine-logos/sloth-mark.png',
+      lmdeploy: '/engine-logos/lmd-mark.svg',
+      '1cat_vllm': '/engine-logos/cat-mark.png',
+      sglang: '/engine-logos/sg-mark.svg',
+      sglang_v100: '/engine-logos/sg-mark.svg',
+      sglang_sxm2: '/engine-logos/sg-mark.svg',
+      vllm: '/engine-logos/ve-mark.png',
+    }
+    for (const [engineId, image] of Object.entries(images)) {
+      expect(ENGINE_DESCRIPTORS[engineId].card.mark.image, engineId).toBe(image)
+    }
+    expect(ENGINE_DESCRIPTORS.audio_cpp.card.mark).toMatchObject({ text: 'A' })
+  })
 })
