@@ -570,7 +570,19 @@ watch(
 
 .model-actions--compact .model-actions__menu {
   flex: none;
+  position: relative;
   inline-size: 2rem;
+}
+
+.model-actions--compact .model-actions__menu[open] {
+  z-index: 30;
+}
+
+.model-actions--compact .model-actions__menu-panel {
+  position: absolute;
+  z-index: 1;
+  inset-block-start: calc(100% + 0.35rem);
+  inset-inline-end: 0;
 }
 
 .model-actions--compact .model-actions__menu > summary {

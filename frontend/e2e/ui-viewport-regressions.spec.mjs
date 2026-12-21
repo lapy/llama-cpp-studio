@@ -132,6 +132,68 @@ test('model list reads as aligned runtime, status, size and action columns', asy
   }
 })
 
+test('model list actions menu opens below the row controls without being clipped', async ({
+  page,
+}) => {
+  await installWorkspaceApi(page)
+
+  for (const width of [1440, 390, 320]) {
+    await page.setViewportSize({ width, height: 1000 })
+    await page.goto('/models?layout=list')
+    await expect(page.getByRole('table', { name: 'Model library' })).toBeVisible()
+    await page.evaluate(() => document.fonts.ready)
+    const rows = page.locator('.library-list__row')
+    await expect(rows).toHaveCount(2)
+    for (const row of await rows.all()) {
+      const summary = row.locator('.model-actions__menu > summary')
+      await summary.click()
+      const panel = row.locator('.model-actions__menu-panel')
+      await expect(panel).toBeVisible()
+      const geometry = await panel.evaluate((element) => {
+        const box = element.getBoundingClientRect()
+        const hit = (node) => {
+          const bounds = node.getBoundingClientRect()
+          const target = document.elementFromPoint(
+            bounds.left + bounds.width / 2,
+            bounds.top + bounds.height / 2,
+          )
+          return Boolean(target && (target === node || node.contains(target)))
+        }
+        return {
+          box: { x: box.x, y: box.y, width: box.width, height: box.height, bottom: box.bottom },
+          panelHit: hit(element),
+          buttons: [...element.querySelectorAll('button')]
+            .filter((button) => button.getClientRects().length > 0)
+            .map((button) => ({
+              text: button.textContent.trim(),
+              hit: hit(button),
+            })),
+        }
+      })
+      const controls = await row
+        .locator('.model-actions__primary, .model-actions__secondary .model-actions__chip')
+        .evaluateAll((elements) =>
+          elements.map((element) => {
+            const box = element.getBoundingClientRect()
+            return { bottom: box.bottom }
+          }),
+        )
+      expect(
+        geometry.box.y,
+        `${width}px menu should open below the row controls instead of covering them`,
+      ).toBeGreaterThanOrEqual(Math.max(...controls.map((control) => control.bottom)) - 1)
+      expect(geometry.box.x).toBeGreaterThanOrEqual(0)
+      expect(geometry.box.x + geometry.box.width).toBeLessThanOrEqual(width)
+      expect(await documentWidth(page)).toBeLessThanOrEqual(width)
+      expect(geometry.panelHit).toBe(true)
+      expect(geometry.buttons.length).toBeGreaterThan(0)
+      expect(geometry.buttons.every((button) => button.hit)).toBe(true)
+      await summary.click()
+      await expect(panel).toBeHidden()
+    }
+  }
+})
+
 test('model search results and pagination fit at 320px', async ({ page }) => {
   await installWorkspaceApi(page, { audio: true })
   const result = {

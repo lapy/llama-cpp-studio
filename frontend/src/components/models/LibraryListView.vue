@@ -140,6 +140,11 @@ defineEmits([
 </script>
 
 <style scoped>
+.library-list.table-shell:has(.model-actions__menu[open]),
+.library-list.table-shell:has(.model-actions__menu[open]) .table-shell__scroll {
+  overflow: visible;
+}
+
 .library-list__table {
   width: 100%;
   table-layout: fixed;
