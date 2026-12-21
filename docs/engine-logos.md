@@ -1,11 +1,12 @@
 # Engine brand marks
 
 Engine cards and engine pickers use each project's own mark where the upstream
-project publishes one. The files are bundled locally under
-`frontend/public/engine-logos/` so the UI does not call third-party image hosts
-at runtime. Marks identify the respective projects; all trademarks remain the
-property of their owners. Engines without a published mark keep a neutral
-monogram or icon fallback.
+project publishes one. The files are imported from
+`frontend/src/assets/engine-logos/`, so Vite fingerprints them into the hashed
+`/assets` bundle that the production server already serves. The UI does not
+call third-party image hosts at runtime. Marks identify the respective
+projects; all trademarks remain the property of their owners. Engines without
+a published mark keep a neutral monogram or icon fallback.
 
 | Engine(s)                           | Local asset      | Upstream source                                                                                                                                                         | Local treatment                                                                |
 | ----------------------------------- | ---------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------ |
