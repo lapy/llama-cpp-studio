@@ -125,21 +125,21 @@
               @click="$emit('select-engine', eng.value)"
             >
               <div class="engine-option-label">
-                <template v-if="engineMark(eng.value)">
+                <template v-if="engineMark(eng)">
                   <span
-                    v-if="engineMark(eng.value).image"
-                    :class="['engine-mark', 'engine-mark--image', engineMark(eng.value).className]"
+                    v-if="engineMark(eng).image"
+                    :class="['engine-mark', 'engine-mark--image', engineMark(eng).className]"
                     aria-hidden="true"
                   >
-                    <img :src="engineMark(eng.value).image" alt="" />
+                    <img :src="engineMark(eng).image" alt="" />
                   </span>
                   <span
-                    v-else-if="engineMark(eng.value).text"
-                    :class="['engine-mark', engineMark(eng.value).className]"
+                    v-else-if="engineMark(eng).text"
+                    :class="['engine-mark', engineMark(eng).className]"
                     aria-hidden="true"
-                    >{{ engineMark(eng.value).text }}</span
+                    >{{ engineMark(eng).text }}</span
                   >
-                  <i v-else :class="engineMark(eng.value).icon" aria-hidden="true" />
+                  <i v-else :class="engineMark(eng).icon" aria-hidden="true" />
                 </template>
                 <span class="engine-name">{{ eng.label }}</span>
               </div>
@@ -201,7 +201,7 @@ import Select from 'primevue/select'
 import Tag from 'primevue/tag'
 
 import PageSection from '@/components/common/PageSection.vue'
-import { ENGINE_DESCRIPTORS } from '@/engines/registry'
+import { presentationForEngine } from '@/engines/registry'
 import { formatLibraryBytes } from '@/utils/libraryPresentation'
 import { formatLabel } from '@/utils/modelPresentation'
 
@@ -379,8 +379,9 @@ const facts = computed(() => [
   applyFact.value,
 ])
 
-function engineMark(engineId) {
-  return ENGINE_DESCRIPTORS[engineId]?.card?.mark || null
+function engineMark(engine) {
+  const serverDescriptors = engine.descriptor ? [engine.descriptor] : []
+  return presentationForEngine(engine.value, serverDescriptors).card?.mark || null
 }
 
 function engineTabIndex(engine) {
