@@ -1,5 +1,16 @@
 import { describe, expect, it } from 'vitest'
 
+import markCat from '@/assets/engine-logos/cat-mark.png'
+import markCatrt from '@/assets/engine-logos/catrt-mark.png'
+import markIk from '@/assets/engine-logos/ik-mark.svg'
+import markLlama from '@/assets/engine-logos/llama-mark.svg'
+import markLmd from '@/assets/engine-logos/lmd-mark.svg'
+import markMx from '@/assets/engine-logos/mx-mark.png'
+import markNif from '@/assets/engine-logos/nif-mark.svg'
+import markSg from '@/assets/engine-logos/sg-mark.svg'
+import markSloth from '@/assets/engine-logos/sloth-mark.png'
+import markVe from '@/assets/engine-logos/ve-mark.png'
+
 import { presentationForEngine, ENGINE_DESCRIPTORS } from '../registry'
 
 describe('presentationForEngine', () => {
@@ -48,15 +59,15 @@ describe('presentationForEngine', () => {
 
   it('uses each published upstream mark, with a monogram fallback for audio.cpp', () => {
     const images = {
-      llama_cpp: '/engine-logos/llama-mark.svg',
-      ik_llama: '/engine-logos/ik-mark.svg',
-      unsloth_llama: '/engine-logos/sloth-mark.png',
-      lmdeploy: '/engine-logos/lmd-mark.svg',
-      '1cat_vllm': '/engine-logos/cat-mark.png',
-      sglang: '/engine-logos/sg-mark.svg',
-      sglang_v100: '/engine-logos/sg-mark.svg',
-      sglang_sxm2: '/engine-logos/sg-mark.svg',
-      vllm: '/engine-logos/ve-mark.png',
+      llama_cpp: markLlama,
+      ik_llama: markIk,
+      unsloth_llama: markSloth,
+      lmdeploy: markLmd,
+      '1cat_vllm': markCat,
+      sglang: markSg,
+      sglang_v100: markSg,
+      sglang_sxm2: markSg,
+      vllm: markVe,
     }
     for (const [engineId, image] of Object.entries(images)) {
       expect(ENGINE_DESCRIPTORS[engineId].card.mark.image, engineId).toBe(image)
@@ -66,10 +77,10 @@ describe('presentationForEngine', () => {
 
   it('gives the remaining server-described engine families their upstream marks', () => {
     const cases = [
-      ['1catrt', 'rust_native', '/engine-logos/catrt-mark.png'],
-      ['maya', 'maya', '/engine-logos/mx-mark.png'],
-      ['ninfer_all', 'ninfer', '/engine-logos/nif-mark.svg'],
-      ['revolta', 'venv', '/engine-logos/cat-mark.png'],
+      ['1catrt', 'rust_native', markCatrt],
+      ['maya', 'maya', markMx],
+      ['ninfer_all', 'ninfer', markNif],
+      ['revolta', 'venv', markCat],
     ]
     for (const [id, ui_kind, image] of cases) {
       const presentation = presentationForEngine(id, [{ id, label: id, ui_kind }])
