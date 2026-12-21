@@ -261,4 +261,22 @@ const sortOptions = [
     flex-basis: 100%;
   }
 }
+
+/* Linux Chromium font fallback renders the compact labels wider than Segoe UI.
+   Preserve the single 320px row instead of allowing the view switch to wrap by
+   a few pixels. */
+@media (max-width: 360px) {
+  .library-toolbar.compact-toolbar {
+    gap: 0.3rem;
+    padding: 0.45rem 0.35rem;
+  }
+
+  .library-toolbar.compact-toolbar :deep(.p-button) {
+    padding-inline: 0.45rem;
+  }
+
+  .library-toolbar :deep(.page-toolbar__search) {
+    flex-basis: 3rem;
+  }
+}
 </style>

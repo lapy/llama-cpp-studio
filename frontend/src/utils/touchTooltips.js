@@ -12,6 +12,7 @@ export function installTouchTooltips() {
 
   let activeTrigger = null
   let suppressClick = null
+  let hidingPinnedTooltip = false
 
   function isTooltipOpen(element) {
     const id = element.getAttribute('aria-describedby')
@@ -20,7 +21,11 @@ export function installTouchTooltips() {
 
   function hide(element = activeTrigger) {
     if (!element) return
+    // PrimeVue's hide path listens for this event, so bypass only our own
+    // dismissal gate below and let the directive remove its DOM tooltip.
+    hidingPinnedTooltip = true
     element.dispatchEvent(new window.MouseEvent('mouseleave'))
+    hidingPinnedTooltip = false
     if (activeTrigger === element) activeTrigger = null
   }
 
@@ -68,6 +73,16 @@ export function installTouchTooltips() {
     if (event.key === 'Escape' || event.code === 'Escape') hide()
   }
 
+  function onMouseLeave(event) {
+    // After a touch tap Chromium/Firefox may synthesize compatibility mouse
+    // events, including mouseleave bubbles across the whole hover chain.
+    // Those must not dismiss a tooltip that was deliberately pinned by tap.
+    if (activeTrigger && !hidingPinnedTooltip) {
+      event.stopImmediatePropagation()
+      event.stopPropagation()
+    }
+  }
+
   function onScroll() {
     if (activeTrigger) hide(activeTrigger)
   }
@@ -75,12 +90,14 @@ export function installTouchTooltips() {
   document.addEventListener('pointerdown', onPointerDown, { capture: true, passive: false })
   document.addEventListener('click', onClick, true)
   document.addEventListener('keydown', onKeydown, true)
+  document.addEventListener('mouseleave', onMouseLeave, true)
   window.addEventListener('scroll', onScroll, true)
 
   return () => {
     document.removeEventListener('pointerdown', onPointerDown, { capture: true, passive: false })
     document.removeEventListener('click', onClick, true)
     document.removeEventListener('keydown', onKeydown, true)
+    document.removeEventListener('mouseleave', onMouseLeave, true)
     window.removeEventListener('scroll', onScroll, true)
     suppressClick = null
     hide()
