@@ -74,6 +74,31 @@
   max-width: none;
 }
 
+/* The proxy workspace uses an inner scroll pane only when the viewport can
+   give that pane a usable height. On short windows and high zoom, let the
+   document scroll so the page header cannot collapse the panel to a sliver. */
+@media (max-height: 720px) {
+  html .layout-wrapper:has(.proxy-page) {
+    height: auto;
+    min-height: 100dvh;
+  }
+
+  html .layout-main:has(.proxy-page) {
+    overflow: visible;
+  }
+
+  html .layout-wrapper .proxy-page {
+    height: auto;
+    overflow: visible;
+  }
+
+  html .layout-wrapper .proxy-panels {
+    flex: none;
+    min-height: auto;
+    overflow: visible;
+  }
+}
+
 .page-shell {
   padding: 1rem clamp(1rem, 2.5vw, 2rem);
   gap: var(--panel-gap);
@@ -202,8 +227,20 @@ textarea {
 .p-dialog {
   max-width: calc(100vw - 2rem);
 }
+
+@media (max-width: 768px) {
+  .p-dialog {
+    max-width: calc(100vw - 1.5rem) !important;
+  }
+}
 .p-toast {
   max-width: calc(100vw - 2rem);
+}
+
+/* Upstream llama.cpp publishes its mark in black; invert it on dark chrome. */
+[data-theme='dark'] .engine-mark--llama img,
+[data-theme='dark'] .engine-dialog-logo.engine-mark--llama {
+  filter: invert(1);
 }
 .page-card-grid {
   gap: 1rem;
@@ -257,7 +294,7 @@ textarea {
   }
   .page-shell {
     padding: 0.75rem 1rem;
-    gap: 1rem;
+    gap: 0.75rem;
   }
 
   .page-empty {
@@ -472,6 +509,7 @@ textarea {
   .page-header {
     flex-direction: row;
     align-items: center;
+    row-gap: 0.4rem;
   }
   .page-header__actions {
     width: auto;
@@ -487,5 +525,62 @@ textarea {
   .page-header__help summary {
     width: 2.75rem;
     height: 2.75rem;
+  }
+}
+
+/* Every routed page keeps its title and actions on one compact mobile row.
+   Icon-bearing action buttons become icon-only while the visually-hidden
+   label preserves their accessible name. */
+@media (max-width: 640px) {
+  .page-header {
+    flex-wrap: nowrap;
+    align-items: center;
+    gap: 0.4rem;
+  }
+
+  .page-header__start {
+    align-items: center;
+    gap: 0.35rem;
+    min-width: 0;
+  }
+
+  .page-header__title-group {
+    gap: 0.35rem 0.5rem;
+  }
+
+  .page-title {
+    font-size: 1.5rem;
+  }
+
+  .page-header__actions {
+    flex-wrap: nowrap;
+    gap: 0.25rem;
+    margin-left: 0;
+  }
+
+  .page-header__actions .p-button:has(.p-button-icon) {
+    width: 2.75rem;
+    min-width: 2.75rem;
+    min-height: 2.75rem;
+    padding: 0;
+    justify-content: center;
+    gap: 0;
+  }
+
+  .page-header__actions .p-button:has(.p-button-icon) .p-button-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    clip-path: inset(50%);
+    white-space: nowrap;
+    border: 0;
+  }
+
+  .page-header__actions .p-button:has(.p-button-icon) .p-button-icon {
+    margin: 0;
   }
 }

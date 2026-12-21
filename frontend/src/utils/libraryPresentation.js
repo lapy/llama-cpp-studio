@@ -4,7 +4,7 @@
  * Keeping these out of ModelLibrary.vue lets the view own interactions while
  * card/list identity, formatting and flattening stay independently testable.
  */
-import { modelRuntimeState } from './modelPresentation'
+import { formatLabel, modelRuntimeState, taskLabel } from './modelPresentation'
 import { defaultEngineForFormat } from '@/engines/registry'
 import { engineLabel } from '@/composables/engineVersionDelete'
 
@@ -155,6 +155,29 @@ function listMeta(group, quant, includeVariant) {
   return parts.join(' · ')
 }
 
+/**
+ * Structured, display-ready values for the list layout. The legacy `meta`
+ * string above remains for compatibility, while the table renders distinct
+ * identity, runtime, task and status fields instead of one muted sentence.
+ */
+function linePresentation(group, quant, includeVariant) {
+  const title = groupTitle(group)
+  const repo = group?.huggingface_id
+  const tasks = new Set([...(quant?.tasks || []), ...(group?.tasks || [])])
+  return {
+    repo: repo && !sameIdentity(title, repo) ? repo : '',
+    engine: prettyEngine(quant?.config?.engine || groupEngine(group)),
+    format: quant?.format ? formatLabel(quant.format) : '',
+    variant:
+      includeVariant && quant?.quantization && quant.quantization !== title
+        ? quant.quantization
+        : '',
+    taskLabels: [...tasks]
+      .filter((task) => task && task !== 'text-generation')
+      .map((task) => taskLabel(task)),
+  }
+}
+
 function notableStatus(quant, stateFor) {
   const state = stateFor(quant)
   return state.key === 'stopped' ? null : state
@@ -172,6 +195,8 @@ export function buildLibraryLines(groups, { stateFor = modelRuntimeState } = {})
         kind: 'group',
         title,
         meta: listMeta(group, primaryQuant(group), false),
+        ...linePresentation(group, primaryQuant(group), false),
+        variantCount: quants.length,
         size: groupTotalFileSize(group) ? formatLibraryBytes(groupTotalFileSize(group)) : '',
         status: '',
         statusKey: '',
@@ -186,9 +211,13 @@ export function buildLibraryLines(groups, { stateFor = modelRuntimeState } = {})
           kind: 'variant',
           title: quant.quantization || quant.name || 'Variant',
           meta: '',
+          ...linePresentation(group, quant, false),
+          repo: '',
+          taskLabels: [],
           size: quant.file_size ? formatLibraryBytes(quant.file_size) : '',
           status: status?.label || '',
           statusKey: status?.key || '',
+          statusSeverity: status?.severity || 'secondary',
           statusDetail: status?.detail || '',
           running: lineIsRunning(quant),
           quant,
@@ -204,9 +233,11 @@ export function buildLibraryLines(groups, { stateFor = modelRuntimeState } = {})
       kind: 'single',
       title,
       meta: listMeta(group, quant, true),
+      ...linePresentation(group, quant, true),
       size: quant?.file_size ? formatLibraryBytes(quant.file_size) : '',
       status: status?.label || '',
       statusKey: status?.key || '',
+      statusSeverity: status?.severity || 'secondary',
       statusDetail: status?.detail || '',
       running: lineIsRunning(quant),
       quant,

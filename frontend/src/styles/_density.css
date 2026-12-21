@@ -132,3 +132,18 @@
     white-space: normal;
   }
 }
+
+/* PrimeVue's Select adds its own padding around the label; in dense filter
+   bars that made selects 7px taller than the adjacent inputs and buttons. */
+.compact-toolbar .p-select,
+.compact-fields .p-select {
+  align-items: center;
+  padding: 0;
+}
+
+@media (max-width: 640px), (pointer: coarse) {
+  .compact-toolbar .p-select-label,
+  .compact-fields .p-select-label {
+    padding: 0.5rem 0.65rem;
+  }
+}

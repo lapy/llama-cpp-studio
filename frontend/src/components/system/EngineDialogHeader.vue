@@ -119,6 +119,13 @@ onUnmounted(() => {
   color: var(--accent-primary);
 }
 
+.engine-dialog-header__leading :deep(.engine-dialog-logo) {
+  width: 1.75rem;
+  height: 1.75rem;
+  border-radius: var(--radius-sm);
+  object-fit: contain;
+}
+
 /* Engine monogram marks for the native llama-family dialogs. */
 .engine-dialog-header__leading :deep(.engine-mark) {
   display: inline-flex;

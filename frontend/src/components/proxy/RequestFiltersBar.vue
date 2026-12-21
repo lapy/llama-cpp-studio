@@ -5,7 +5,13 @@
     aria-label="Request filters"
     @submit.prevent="emit('apply')"
   >
-    <PageToolbar class="compact-toolbar" label="Request filters">
+    <PageToolbar
+      :class="[
+        'request-filters__bar compact-toolbar',
+        { 'request-filters__bar--filters-open': advancedOpen },
+      ]"
+      label="Request filters"
+    >
       <template #search>
         <div class="compact-field compact-field--wide">
           <label class="compact-label sr-only" for="request-filter-search">Search requests</label>
@@ -64,8 +70,19 @@
         />
       </div>
       <template #actions>
+        <Button
+          class="request-filters__toggle"
+          :label="advancedOpen ? 'Hide filters' : 'Filters'"
+          icon="pi pi-filter"
+          size="small"
+          severity="secondary"
+          outlined
+          :aria-expanded="advancedOpen ? 'true' : 'false'"
+          @click="advancedOpen = !advancedOpen"
+        />
         <Button label="Apply" size="small" :loading="loading" @click="emit('apply')" />
         <Button
+          v-if="dirty"
           label="Reset"
           size="small"
           severity="secondary"
@@ -79,7 +96,7 @@
 </template>
 
 <script setup>
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 import Button from 'primevue/button'
 import PageToolbar from '@/components/common/PageToolbar.vue'
 
@@ -90,6 +107,7 @@ const props = defineProps({
   loading: { type: Boolean, default: false },
 })
 const emit = defineEmits(['apply', 'reset', 'update:filter'])
+const advancedOpen = ref(false)
 function bindFilter(key) {
   return computed({
     get: () => props.filters[key],
@@ -111,9 +129,96 @@ const dirty = computed(() => Object.values(props.filters).some((value) => value 
   margin: 0;
 }
 
-/* Search and the apply/reset actions share the first toolbar row; the filter
-   fields flow underneath so the dense control row wraps as one unit. */
+/* The search field keeps a stable reading width; the fields share the rest
+   of the row and Apply/Reset stay at the end of the form. */
 .request-filters :deep(.page-toolbar__group) {
-  flex: 1 1 100%;
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+@media (min-width: 641px) {
+  .request-filters__bar.compact-toolbar {
+    flex-direction: row;
+    align-items: center;
+  }
+
+  .request-filters :deep(.page-toolbar__search) {
+    flex: 0 1 18rem;
+    min-width: 12rem;
+  }
+
+  .request-filters :deep(.page-toolbar__actions) {
+    flex: 0 0 auto;
+    flex-wrap: nowrap;
+    margin-left: 0;
+  }
+
+  .request-filters__toggle {
+    display: none;
+  }
+}
+
+@media (max-width: 1100px) {
+  .request-filters__bar {
+    display: flex;
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    width: 100%;
+    gap: 0.4rem;
+    padding: 0.45rem;
+  }
+
+  .request-filters__bar :deep(.page-toolbar__search) {
+    flex: 1 1 5rem;
+    width: auto;
+    min-width: 0;
+  }
+
+  .request-filters__bar :deep(.compact-label) {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    clip-path: inset(50%);
+    white-space: nowrap;
+    border: 0;
+  }
+
+  .request-filters__bar :deep(.page-toolbar__group) {
+    display: none;
+    flex: 1 1 100%;
+    order: 2;
+    width: 100%;
+  }
+
+  .request-filters__bar--filters-open :deep(.page-toolbar__group) {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: end;
+    gap: 0.4rem;
+  }
+
+  .request-filters__toggle {
+    display: inline-flex;
+  }
+
+  .request-filters :deep(.page-toolbar__group) > .compact-field {
+    flex: unset;
+    width: auto;
+    min-width: 0;
+  }
+
+  .request-filters__bar :deep(.page-toolbar__actions) {
+    flex: 0 0 auto;
+    width: auto;
+    margin-left: 0;
+    flex-wrap: nowrap;
+    justify-content: flex-end;
+    gap: 0.4rem;
+  }
 }
 </style>

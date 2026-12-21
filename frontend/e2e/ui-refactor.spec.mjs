@@ -2,6 +2,14 @@ import { expect, test } from '@playwright/test'
 import AxeBuilder from '@axe-core/playwright'
 import { installWorkspaceApi } from './fixtures/workspace.mjs'
 
+async function openConnect(page, name = 'Demo') {
+  const connect = page.getByRole('button', { name: `Connect ${name}`, exact: true })
+  if (!(await connect.isVisible())) {
+    await page.locator(`summary[aria-label="More actions for ${name}"]`).click()
+  }
+  await connect.click()
+}
+
 const registry = {
   sections: [
     {
@@ -96,7 +104,10 @@ test('library filters recover cleanly and single-model cards expose their main a
 }) => {
   await installWorkspaceApi(page)
   await page.goto('/models')
+  const more = page.locator('summary[aria-label="More actions for Demo"]')
+  await more.click()
   await expect(page.getByRole('button', { name: 'Connect Demo', exact: true })).toBeVisible()
+  await more.click()
   await page.getByRole('button', { name: /^Filters/ }).click()
   await page.getByLabel('Engine', { exact: true }).click()
   await page.getByRole('option', { name: 'audio.cpp', exact: true }).click()
@@ -134,7 +145,7 @@ test('Connect separates unavailable keys from policy, saves URLs deliberately an
     })
   })
   await page.goto('/models')
-  await page.getByRole('button', { name: 'Connect Demo', exact: true }).click()
+  await openConnect(page)
   const dialog = page.getByRole('dialog', { name: 'Connect', exact: true })
   await expect(dialog).toContainText('Could not load access keys')
   await expect(dialog).toContainText('An access key is required')
@@ -201,7 +212,7 @@ test('Connect request formats and error states pass automated accessibility chec
   for (const theme of ['dark', 'light']) {
     await page.addInitScript((value) => localStorage.setItem('theme', value), theme)
     await page.goto('/models')
-    await page.getByRole('button', { name: 'Connect Demo', exact: true }).click()
+    await openConnect(page)
     const dialog = page.getByRole('dialog', { name: 'Connect', exact: true })
     await expect(dialog.getByRole('button', { name: 'Copy cURL', exact: true })).toBeVisible()
     await dialog.getByRole('button', { name: 'JSON body', exact: true }).click()
@@ -332,9 +343,11 @@ test('shared headers stay compact and page guidance opens on demand', async ({ p
       await page.goto(path)
       await expect(page.locator('main h1').first()).toBeVisible()
       const header = page.locator('main .page-header').first()
+      await expect(header).toBeVisible()
       const bounds = await header.boundingBox()
-      if (width === 1440) expect(bounds.height, path).toBeLessThanOrEqual(64)
+      if (width === 1440) expect(bounds?.height ?? 999, path).toBeLessThanOrEqual(64)
       const appHeader = page.locator('.layout-header')
+      await expect(appHeader).toBeVisible()
       const appBounds = await appHeader.boundingBox()
       expect(appBounds.height, `${width} global header`).toBeLessThanOrEqual(57)
       await expect

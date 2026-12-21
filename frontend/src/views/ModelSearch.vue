@@ -2969,9 +2969,9 @@ onUnmounted(() => {
   flex-wrap: wrap;
   gap: 0.5rem;
 }
-
 .catalog-pagination {
   display: flex;
+  flex-wrap: wrap;
   justify-content: center;
   align-items: center;
   gap: 1rem;

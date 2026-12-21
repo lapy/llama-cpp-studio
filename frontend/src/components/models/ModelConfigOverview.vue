@@ -127,7 +127,14 @@
               <div class="engine-option-label">
                 <template v-if="engineMark(eng.value)">
                   <span
-                    v-if="engineMark(eng.value).text"
+                    v-if="engineMark(eng.value).image"
+                    :class="['engine-mark', 'engine-mark--image', engineMark(eng.value).className]"
+                    aria-hidden="true"
+                  >
+                    <img :src="engineMark(eng.value).image" alt="" />
+                  </span>
+                  <span
+                    v-else-if="engineMark(eng.value).text"
                     :class="['engine-mark', engineMark(eng.value).className]"
                     aria-hidden="true"
                     >{{ engineMark(eng.value).text }}</span
@@ -872,6 +879,18 @@ const reviewSummary = computed(() => {
   font-weight: 700;
   line-height: 1;
   letter-spacing: 0.04em;
+}
+
+.config-overview .engine-mark--image {
+  padding: 0;
+  overflow: hidden;
+}
+
+.config-overview .engine-mark--image img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
 }
 
 .config-overview .engine-disabled-reason {

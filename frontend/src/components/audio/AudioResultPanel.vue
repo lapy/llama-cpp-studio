@@ -29,12 +29,24 @@
         v-text="text"
       />
     </PageSection>
+    <PageSection v-else-if="loading" class="audio-result-pending" :title="title">
+      <LoadingState inline small message="Generating task output…" />
+    </PageSection>
+    <PageSection v-else-if="placeholder" class="audio-result-placeholder" :title="title">
+      <div class="audio-result-placeholder__body">
+        <span class="audio-result-placeholder__icon" aria-hidden="true">
+          <i class="pi pi-volume-up" />
+        </span>
+        <p>{{ placeholder }}</p>
+      </div>
+    </PageSection>
   </div>
 </template>
 
 <script setup>
 import { computed } from 'vue'
 import Button from 'primevue/button'
+import LoadingState from '@/components/common/LoadingState.vue'
 import PageSection from '@/components/common/PageSection.vue'
 import StateBanner from '@/components/common/StateBanner.vue'
 
@@ -44,6 +56,7 @@ const props = defineProps({
   clips: { type: Array, default: () => [] },
   text: { type: String, default: '' },
   loading: { type: Boolean, default: false },
+  placeholder: { type: String, default: '' },
 })
 
 defineEmits(['download'])
@@ -95,5 +108,36 @@ function downloadLabel(clip) {
 
 .task-audio-clip:first-of-type {
   margin-top: 0.35rem;
+}
+
+.audio-result-placeholder__body {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.75rem;
+  color: var(--text-secondary);
+  font-size: var(--text-sm);
+  line-height: 1.55;
+}
+
+.audio-result-placeholder__body p {
+  margin: 0;
+}
+
+.audio-result-placeholder__icon {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 2rem;
+  height: 2rem;
+  border-radius: 999px;
+  background: var(--accent-cyan-soft);
+  color: var(--accent-primary);
+}
+
+@media (max-width: 899px) {
+  .audio-result-placeholder {
+    display: none;
+  }
 }
 </style>

@@ -23,7 +23,7 @@
         />
         <Button
           label="Add model"
-          icon="pi pi-search"
+          icon="pi pi-plus"
           class="page-header__cta"
           @click="$router.push('/search')"
         />
@@ -675,7 +675,7 @@ const engineOptions = computed(() => [
 
 const taskOptions = computed(() => [
   { label: 'Any task', value: 'all' },
-  ...taskChoices.value.map((task) => ({ label: taskLabel(task), value: taskLabel(task) })),
+  ...taskChoices.value.map((task) => ({ label: taskLabel(task), value: task })),
 ])
 
 const displayGroups = computed(() => {
@@ -1175,7 +1175,6 @@ onUnmounted(() => {
 .group-header .group-title {
   flex: 1 1 100%;
 }
-
 .group-header .group-meta {
   width: 100%;
   justify-content: flex-end;
@@ -1183,6 +1182,8 @@ onUnmounted(() => {
 .group-header.safetensors-header {
   display: flex;
   flex-direction: column;
+  flex-wrap: nowrap;
+  justify-content: flex-start;
   align-items: stretch;
   flex: 1;
   gap: 0.65rem 1rem;
@@ -1208,7 +1209,6 @@ onUnmounted(() => {
     width: auto;
     flex-shrink: 0;
   }
-
   :deep(.quant-row) {
     grid-template-columns: minmax(0, 1fr) auto;
     grid-template-rows: auto auto;
@@ -1520,17 +1520,17 @@ onUnmounted(() => {
     min-width: 2.75rem;
     min-height: 2.75rem;
   }
+
+  .safetensors-header {
+    padding: 1rem;
+    gap: 0.55rem;
+  }
 }
 
 @container model-card (max-width: 28rem) {
-  .group-heading {
-    flex-wrap: wrap;
-  }
-  .group-heading .group-name {
-    flex: 1 1 100%;
-  }
   .group-repo {
-    flex: 1 1 100%;
+    flex: 0 1 auto;
+    min-width: 0;
     overflow-wrap: anywhere;
   }
   .group-meta > :deep(.p-button) {
@@ -1583,7 +1583,7 @@ onUnmounted(() => {
   gap: 0.5rem;
 }
 .safetensors-header .group-name {
-  flex: 1 1 100%;
+  flex: 1 1 auto;
   white-space: normal;
   overflow: visible;
   text-overflow: clip;

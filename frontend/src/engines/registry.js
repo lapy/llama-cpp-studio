@@ -58,7 +58,10 @@ export const ENGINE_DESCRIPTORS = Object.freeze({
     label: 'llama.cpp',
     ui_kind: 'native',
     card: Object.freeze({
-      mark: Object.freeze({ text: 'L', className: 'engine-mark--llama' }),
+      mark: Object.freeze({
+        image: '/engine-logos/llama-mark.svg',
+        className: 'engine-mark--llama',
+      }),
       subtitle: 'GGUF on CPU or GPU.',
       update: Object.freeze({ key: 'llamaCpp', formatter: 'plain' }),
     }),
@@ -97,7 +100,7 @@ export const ENGINE_DESCRIPTORS = Object.freeze({
     label: 'ik_llama.cpp',
     ui_kind: 'native',
     card: Object.freeze({
-      mark: Object.freeze({ text: 'IK', className: 'engine-mark--ik' }),
+      mark: Object.freeze({ image: '/engine-logos/ik-mark.svg', className: 'engine-mark--ik' }),
       subtitle: 'GGUF, including IQK quants.',
       update: Object.freeze({ key: 'ikLlama', formatter: 'plain' }),
     }),
@@ -133,7 +136,10 @@ export const ENGINE_DESCRIPTORS = Object.freeze({
     label: 'Unsloth llama.cpp',
     ui_kind: 'native',
     card: Object.freeze({
-      mark: Object.freeze({ text: 'US', className: 'engine-mark--unsloth' }),
+      mark: Object.freeze({
+        image: '/engine-logos/sloth-mark.png',
+        className: 'engine-mark--unsloth',
+      }),
       subtitle: 'GGUF with Unsloth llama-server.',
       update: Object.freeze({ key: 'unslothLlama', formatter: 'plain' }),
     }),
@@ -154,7 +160,7 @@ export const ENGINE_DESCRIPTORS = Object.freeze({
     label: 'LMDeploy',
     ui_kind: 'venv',
     card: Object.freeze({
-      mark: Object.freeze({ icon: 'pi pi-server' }),
+      mark: Object.freeze({ image: '/engine-logos/lmd-mark.svg' }),
       subtitle: 'Safetensors via a Python environment.',
       update: Object.freeze({ key: 'lmdeploy', formatter: 'v' }),
     }),
@@ -180,7 +186,7 @@ export const ENGINE_DESCRIPTORS = Object.freeze({
     label: '1Cat-vLLM',
     ui_kind: 'venv',
     card: Object.freeze({
-      mark: Object.freeze({ icon: 'pi pi-bolt' }),
+      mark: Object.freeze({ image: '/engine-logos/cat-mark.png' }),
       subtitle: 'Safetensors on SM70 GPUs.',
       update: Object.freeze({ key: 'onecatVllm', formatter: 'v' }),
     }),
@@ -211,7 +217,7 @@ export const ENGINE_DESCRIPTORS = Object.freeze({
       projectUrl: 'https://pypi.org/project/sglang/',
     }),
     card: Object.freeze({
-      mark: Object.freeze({ icon: 'pi pi-sparkles' }),
+      mark: Object.freeze({ image: '/engine-logos/sg-mark.svg' }),
       subtitle: 'Safetensors, OpenAI-compatible API.',
     }),
     repoSource: 'SGLang',
@@ -241,7 +247,7 @@ export const ENGINE_DESCRIPTORS = Object.freeze({
       projectUrl: 'https://github.com/haohervchb/sglang-V100',
     }),
     card: Object.freeze({
-      mark: Object.freeze({ icon: 'pi pi-bolt' }),
+      mark: Object.freeze({ image: '/engine-logos/sg-mark.svg' }),
       badge: Object.freeze({ value: 'SM70', severity: 'warn' }),
       subtitle: 'V100 / SM70 source build.',
     }),
@@ -272,7 +278,7 @@ export const ENGINE_DESCRIPTORS = Object.freeze({
       projectUrl: 'https://github.com/dg1kjd/sglang-sxm2',
     }),
     card: Object.freeze({
-      mark: Object.freeze({ icon: 'pi pi-bolt' }),
+      mark: Object.freeze({ image: '/engine-logos/sg-mark.svg' }),
       badge: Object.freeze({ value: 'SM70', severity: 'warn' }),
       subtitle: 'SXM2 / SM70 source build.',
     }),
@@ -303,7 +309,7 @@ export const ENGINE_DESCRIPTORS = Object.freeze({
       projectUrl: 'https://pypi.org/project/vllm/',
     }),
     card: Object.freeze({
-      mark: Object.freeze({ icon: 'pi pi-server' }),
+      mark: Object.freeze({ image: '/engine-logos/ve-mark.png' }),
       subtitle: 'Safetensors, OpenAI-compatible API.',
     }),
     repoSource: 'vLLM',
@@ -567,14 +573,14 @@ const PRESENTATION_BY_KIND = Object.freeze({
   ninfer: Object.freeze({
     icon: 'pi-bolt',
     card: Object.freeze({
-      mark: Object.freeze({ icon: 'pi pi-bolt' }),
+      mark: Object.freeze({ icon: 'pi pi-bolt', image: '/engine-logos/nif-mark.svg' }),
       subtitle: 'Native .ninfer models on NVIDIA GPUs.',
     }),
   }),
   rust_native: Object.freeze({
     icon: 'pi-bolt',
     card: Object.freeze({
-      mark: Object.freeze({ icon: 'pi pi-bolt' }),
+      mark: Object.freeze({ icon: 'pi pi-bolt', image: '/engine-logos/catrt-mark.png' }),
       subtitle: 'Rust + AOT CUDA SM70 on Tesla V100.',
     }),
   }),
@@ -588,10 +594,14 @@ const PRESENTATION_BY_KIND = Object.freeze({
   maya: Object.freeze({
     icon: 'pi-sparkles',
     card: Object.freeze({
-      mark: Object.freeze({ icon: 'pi pi-sparkles' }),
+      mark: Object.freeze({ icon: 'pi pi-sparkles', image: '/engine-logos/mx-mark.png' }),
       subtitle: 'Multi-model native suite via its Python HTTP API.',
     }),
   }),
+})
+
+const BRAND_MARK_BY_ENGINE_ID = Object.freeze({
+  revolta: Object.freeze({ image: '/engine-logos/cat-mark.png' }),
 })
 
 /**
@@ -609,8 +619,11 @@ export function presentationForEngine(engineId, serverDescriptors = []) {
   if (local) return local
   const server = (serverDescriptors || []).find((entry) => entry.id === engineId) || {}
   const kind = String(server.ui_kind || '')
+  const presentation = PRESENTATION_BY_KIND[kind] || GENERIC_PRESENTATION
+  const brandMark = BRAND_MARK_BY_ENGINE_ID[engineId]
   return {
-    ...(PRESENTATION_BY_KIND[kind] || GENERIC_PRESENTATION),
+    ...presentation,
+    ...(brandMark ? { card: { ...presentation.card, mark: brandMark } } : {}),
     label: String(server.label || engineId),
     ui_kind: kind,
     generic: true,

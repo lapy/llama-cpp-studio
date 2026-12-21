@@ -163,8 +163,17 @@ describe('ModelCardActions state matrix', () => {
 
     const stop = button(wrapper, 'Stop Q4_K_M')
     expect(stop.text()).toBe('Stop')
+    expect(stop.find('.pi-stop-circle').exists()).toBe(true)
     expect(stop.attributes('aria-label')).toBe('Stop Q4_K_M')
     expect(stop.classes()).toContain('model-actions__chip')
+    expect(stop.classes()).toContain('model-actions__chip--stop')
+    expect(button(wrapper, 'Configure Q4_K_M').find('.pi-cog').exists()).toBe(true)
+    expect(
+      wrapper.get('summary[aria-label="More actions for Q4_K_M"] .pi-ellipsis-v').exists(),
+    ).toBe(true)
+    expect(
+      wrapper.get('.model-actions__menu-panel button[aria-label="Connect Q4_K_M"]').exists(),
+    ).toBe(true)
     expect(wrapper.get('.model-actions__secondary').element.contains(stop.element)).toBe(true)
     wrapper.unmount()
   })

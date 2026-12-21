@@ -102,4 +102,18 @@ function activityText(item) {
   min-width: 0;
   overflow-wrap: anywhere;
 }
+
+@media (max-width: 600px) {
+  .activity-list li {
+    flex-wrap: wrap;
+    align-items: flex-start;
+    gap: 0.3rem 0.5rem;
+    padding: 0.55rem 0;
+  }
+
+  .activity-text {
+    flex: 1 1 100%;
+    line-height: 1.45;
+  }
+}
 </style>

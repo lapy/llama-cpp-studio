@@ -10,7 +10,14 @@
       <div class="engine-card-title">
         <template v-if="card">
           <span
-            v-if="card.mark?.text"
+            v-if="card.mark?.image"
+            :class="['engine-mark', 'engine-mark--image', card.mark.className]"
+            aria-hidden="true"
+          >
+            <img :src="card.mark.image" alt="" />
+          </span>
+          <span
+            v-else-if="card.mark?.text"
             :class="['engine-mark', card.mark.className]"
             aria-hidden="true"
             >{{ card.mark.text }}</span
@@ -143,6 +150,18 @@ const displayCount = computed(() => (props.card ? props.card.count : props.count
   font-weight: 700;
   line-height: 1;
   letter-spacing: 0.04em;
+}
+
+.engine-mark--image {
+  padding: 0;
+  overflow: hidden;
+}
+
+.engine-mark--image img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
 }
 
 .engine-card-icon {

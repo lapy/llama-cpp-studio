@@ -123,13 +123,17 @@ function removePreset(preset) {
 .library-presets__toggle {
   display: inline-flex;
   align-items: center;
-  min-height: 2.25rem;
-  padding: 0.2rem 0.55rem;
-  border: 1px solid var(--border-primary);
-  border-radius: var(--radius-md);
-  background: var(--bg-secondary);
-  color: var(--text-primary);
-  font-size: 0.8rem;
+  justify-content: center;
+  min-height: var(--compact-control-height, 2.125rem);
+  padding: 0.375rem 0.5rem;
+  border: 1px solid var(--border-secondary);
+  border-radius: var(--radius-sm);
+  background: var(--bg-tertiary);
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: 0.75rem;
+  font-weight: 600;
+  line-height: 1.2;
   list-style: none;
   cursor: pointer;
 }
@@ -276,7 +280,24 @@ function removePreset(preset) {
   }
 
   .library-presets__panel {
+    left: auto;
     right: 0;
+  }
+}
+
+@media (max-width: 640px) {
+  :global(.library-toolbar .page-toolbar__group) {
+    position: relative;
+  }
+
+  .library-presets {
+    position: static;
+  }
+
+  .library-presets__panel {
+    left: 0;
+    right: auto;
+    width: min(22rem, calc(100vw - 4rem));
   }
 }
 </style>

@@ -9,6 +9,7 @@ import Tooltip from 'primevue/tooltip'
 
 import App from './App.vue'
 import router from './router'
+import { installTouchTooltips } from './utils/touchTooltips'
 import './api/client.js'
 
 import 'primeicons/primeicons.css'
@@ -69,5 +70,6 @@ app.use(PrimeVue, {
 app.use(ConfirmationService)
 app.use(ToastService)
 app.directive('tooltip', Tooltip)
+installTouchTooltips()
 
 app.mount('#app')
