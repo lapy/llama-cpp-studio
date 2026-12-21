@@ -573,14 +573,14 @@ const PRESENTATION_BY_KIND = Object.freeze({
   ninfer: Object.freeze({
     icon: 'pi-bolt',
     card: Object.freeze({
-      mark: Object.freeze({ icon: 'pi pi-bolt' }),
+      mark: Object.freeze({ icon: 'pi pi-bolt', image: '/engine-logos/nif-mark.svg' }),
       subtitle: 'Native .ninfer models on NVIDIA GPUs.',
     }),
   }),
   rust_native: Object.freeze({
     icon: 'pi-bolt',
     card: Object.freeze({
-      mark: Object.freeze({ icon: 'pi pi-bolt' }),
+      mark: Object.freeze({ icon: 'pi pi-bolt', image: '/engine-logos/catrt-mark.png' }),
       subtitle: 'Rust + AOT CUDA SM70 on Tesla V100.',
     }),
   }),
@@ -594,10 +594,14 @@ const PRESENTATION_BY_KIND = Object.freeze({
   maya: Object.freeze({
     icon: 'pi-sparkles',
     card: Object.freeze({
-      mark: Object.freeze({ icon: 'pi pi-sparkles' }),
+      mark: Object.freeze({ icon: 'pi pi-sparkles', image: '/engine-logos/mx-mark.png' }),
       subtitle: 'Multi-model native suite via its Python HTTP API.',
     }),
   }),
+})
+
+const BRAND_MARK_BY_ENGINE_ID = Object.freeze({
+  revolta: Object.freeze({ image: '/engine-logos/cat-mark.png' }),
 })
 
 /**
@@ -615,8 +619,11 @@ export function presentationForEngine(engineId, serverDescriptors = []) {
   if (local) return local
   const server = (serverDescriptors || []).find((entry) => entry.id === engineId) || {}
   const kind = String(server.ui_kind || '')
+  const presentation = PRESENTATION_BY_KIND[kind] || GENERIC_PRESENTATION
+  const brandMark = BRAND_MARK_BY_ENGINE_ID[engineId]
   return {
-    ...(PRESENTATION_BY_KIND[kind] || GENERIC_PRESENTATION),
+    ...presentation,
+    ...(brandMark ? { card: { ...presentation.card, mark: brandMark } } : {}),
     label: String(server.label || engineId),
     ui_kind: kind,
     generic: true,

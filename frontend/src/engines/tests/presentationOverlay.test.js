@@ -63,4 +63,21 @@ describe('presentationForEngine', () => {
     }
     expect(ENGINE_DESCRIPTORS.audio_cpp.card.mark).toMatchObject({ text: 'A' })
   })
+
+  it('gives the remaining server-described engine families their upstream marks', () => {
+    const cases = [
+      ['1catrt', 'rust_native', '/engine-logos/catrt-mark.png'],
+      ['maya', 'maya', '/engine-logos/mx-mark.png'],
+      ['ninfer_all', 'ninfer', '/engine-logos/nif-mark.svg'],
+      ['revolta', 'venv', '/engine-logos/cat-mark.png'],
+    ]
+    for (const [id, ui_kind, image] of cases) {
+      const presentation = presentationForEngine(id, [{ id, label: id, ui_kind }])
+      expect(presentation.card.mark.image, id).toBe(image)
+    }
+    expect(
+      presentationForEngine('another_venv', [{ id: 'another_venv', ui_kind: 'venv' }]).card.mark
+        .image,
+    ).toBeUndefined()
+  })
 })
