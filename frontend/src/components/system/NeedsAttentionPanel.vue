@@ -69,6 +69,7 @@
         <div class="attention-item__actions">
           <Button
             :label="isExpanded(operation) ? 'Hide logs' : 'View logs'"
+            :aria-label="`${isExpanded(operation) ? 'Hide logs' : 'View logs'} for ${operation.description} (${operation.operation_id})`"
             :icon="isExpanded(operation) ? 'pi pi-chevron-up' : 'pi pi-chevron-down'"
             severity="secondary"
             outlined
@@ -94,7 +95,7 @@
           <LogOutput
             :lines="progressStore.getTaskLogs(operation.operation_id)"
             :loading="progressStore.isTaskLogsLoading(operation.operation_id)"
-            aria-label="Interrupted operation log"
+            :aria-label="`Interrupted operation log for ${operation.description} (${operation.operation_id})`"
             empty-message="No retained output for this operation."
           />
         </div>

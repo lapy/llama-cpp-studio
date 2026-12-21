@@ -53,6 +53,7 @@
             type="button"
             class="history-entry"
             :class="{ 'history-entry--selected': selectedId === entry.id }"
+            :aria-current="selectedId === entry.id ? 'true' : undefined"
             :disabled="busy"
             @click="selectEntry(entry.id)"
           >

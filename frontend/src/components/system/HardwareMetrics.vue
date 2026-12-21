@@ -66,6 +66,7 @@
           v-for="(gpuItem, idx) in gpus"
           :key="gpuItem.index ?? gpuItem.uuid ?? gpuItem.name ?? idx"
           class="hardware-gpu"
+          :class="{ 'hardware-gpu--high': gpuHighUsage(gpuItem) }"
         >
           <div class="hardware-gpu__head">
             <span class="hardware-gpu__name"
@@ -75,11 +76,15 @@
               {{ formatBytesIEC(gpuVramUsedBytes(gpuItem)) }} /
               {{ formatBytesIEC(gpuVramTotalBytes(gpuItem)) }} VRAM
             </span>
+            <span v-if="gpuHighUsage(gpuItem)" class="hardware-gpu__threshold">
+              High VRAM · ≥90%
+            </span>
           </div>
           <ProgressBar
             :value="gpuPercent(gpuItem)"
             :showValue="false"
             class="hardware-bar"
+            :class="{ 'hardware-bar--high': gpuHighUsage(gpuItem) }"
             :aria-label="`GPU ${gpuItem.index ?? idx} ${gpuItem.name} memory usage ${gpuPercent(gpuItem)} percent`"
           />
         </li>
@@ -143,6 +148,11 @@ function gpuPercent(gpu) {
   const total = gpuVramTotalBytes(gpu)
   return total > 0 ? Math.round((used / total) * 100) : 0
 }
+
+function gpuHighUsage(gpu) {
+  const total = gpuVramTotalBytes(gpu)
+  return total > 0 && gpuVramUsedBytes(gpu) / total >= 0.9
+}
 </script>
 
 <style scoped>
@@ -158,10 +168,19 @@ function gpuPercent(gpu) {
   min-width: 0;
 }
 
-.hardware-stat-grid,
+.hardware-stat-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
+  gap: 1rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
 .hardware-gpu-list {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
+  align-items: start;
   gap: 1rem;
   margin: 0;
   padding: 0;
@@ -217,5 +236,21 @@ function gpuPercent(gpu) {
 .hardware-gpu__vram {
   color: var(--text-secondary);
   font-size: var(--text-xs);
+}
+
+.hardware-gpu__threshold {
+  flex-basis: 100%;
+  color: var(--status-warning);
+  font-size: var(--text-xs);
+  font-weight: 700;
+}
+
+.hardware-gpu--high .hardware-gpu__vram {
+  color: var(--status-warning);
+  font-weight: 600;
+}
+
+.hardware-bar--high :deep(.p-progressbar-value) {
+  background: var(--status-warning);
 }
 </style>

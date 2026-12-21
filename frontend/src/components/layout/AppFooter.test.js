@@ -129,4 +129,28 @@ describe('AppFooter', () => {
     expect(retryConnection).toHaveBeenCalledTimes(1)
     wrapper.unmount()
   })
+
+  it('announces recovery once and clears the announcement', async () => {
+    progressStore.connectionState = 'offline'
+    progressStore.reconnectAttempt = 5
+    const wrapper = mountFooter()
+    expect(wrapper.get('.sr-only').text()).toBe('Live updates offline. Retry available.')
+
+    progressStore.connectionState = 'live'
+    progressStore.reconnectAttempt = 0
+    await nextTick()
+    expect(wrapper.get('.sr-only').text()).toBe('Live updates recovered')
+
+    await vi.advanceTimersByTimeAsync(4_999)
+    await nextTick()
+    expect(wrapper.get('.sr-only').text()).toBe('Live updates recovered')
+    await vi.advanceTimersByTimeAsync(1)
+    await nextTick()
+    expect(wrapper.get('.sr-only').text()).toBe('')
+
+    await vi.advanceTimersByTimeAsync(1_000)
+    await nextTick()
+    expect(wrapper.get('.sr-only').text()).not.toContain('Live updates recovered')
+    wrapper.unmount()
+  })
 })

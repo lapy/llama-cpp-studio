@@ -26,7 +26,6 @@
         />
       </template>
     </PageHeader>
-
     <ModelSearchControls
       v-model:query="query"
       v-model:task-filter="taskFilter"
@@ -54,14 +53,12 @@
       @format-change="onFormatChange"
       @engine-change="onEngineFilterChange"
     />
-
     <HuggingFaceTokenNotice
       v-if="!modelStore.hasHuggingfaceToken && !tokenNoticeDismissed"
       dismissible
       @open="showTokenDialog = true"
       @dismiss="dismissTokenNotice"
     />
-
     <StateBanner
       v-if="unavailableProviders.length"
       severity="warning"
@@ -71,7 +68,6 @@
         <Button label="Retry" size="small" @click="runSearch" />
       </template>
     </StateBanner>
-
     <StateBanner
       v-if="searchError && searchResults.length"
       severity="warning"
@@ -81,8 +77,12 @@
         <Button label="Retry" size="small" @click="runSearch" />
       </template>
     </StateBanner>
-
+    <SearchResultAnnouncer
+      v-if="!searching && !searchError && (catalogViewAnnouncement || resultCountLabel)"
+      :label="catalogViewAnnouncement || resultCountLabel"
+    />
     <EmptyState
+      class="search-empty-state"
       v-if="searchError && !searchResults.length && !searching"
       icon="pi pi-exclamation-circle"
       role="alert"
@@ -97,8 +97,8 @@
         @click="showAudioImportDialog = true"
       />
     </EmptyState>
-
     <EmptyState
+      class="search-empty-state"
       v-else-if="!searchResults.length && hasSearched && !searching"
       icon="pi pi-search"
       :title="`No results for “${lastQuery}”`"
@@ -118,8 +118,8 @@
         @click="showAudioImportDialog = true"
       />
     </EmptyState>
-
     <EmptyState
+      class="search-empty-state"
       v-else-if="!searchResults.length && !hasSearched && !searching"
       icon="pi pi-search"
       title="Search the model catalog"
@@ -142,10 +142,10 @@
         @click="showAudioImportDialog = true"
       />
     </EmptyState>
-
     <LoadingState v-else-if="searching && !searchResults.length" message="Searching…" />
-
     <PageSection
+      ref="catalogResultsRegion"
+      tabindex="-1"
       v-else-if="catalogMode && (searchResults.length || searching)"
       class="catalog-results"
       :class="{ 'catalog-results--loading': searching }"
@@ -170,13 +170,9 @@
           />
         </div>
       </template>
-
       <div v-if="searching" class="catalog-results__status" aria-live="polite">
         Updating results…
       </div>
-
-      <SearchResultAnnouncer :label="resultCountLabel" />
-
       <div class="catalog-card-grid page-card-grid">
         <ModelSearchResult
           v-for="result in sortedSearchResults"
@@ -202,7 +198,6 @@
           @set-dspark="setCatalogDspark(result, $event.variant, $event.value)"
         />
       </div>
-
       <div v-if="catalogHasMore || catalogPage > 1" class="catalog-pagination">
         <Button
           label="Previous"
@@ -224,7 +219,6 @@
         />
       </div>
     </PageSection>
-
     <!-- Legacy result renderer remains as a compatibility adapter. -->
     <PageSection v-else class="results-table" variant="plain" title="Search results">
       <template #meta>
@@ -246,7 +240,6 @@
           />
         </div>
       </template>
-
       <div
         v-for="result in sortedSearchResults"
         :key="result.modelId || result.id"
@@ -271,7 +264,6 @@
               ]"
             />
           </div>
-
           <div class="result-info">
             <div class="result-name">
               <a
@@ -340,7 +332,6 @@
               </span>
             </div>
           </div>
-
           <div class="result-tags">
             <Tag
               v-for="tag in (result.tags || []).filter((t) => interestingTag(t)).slice(0, 3)"
@@ -351,7 +342,6 @@
             />
           </div>
         </div>
-
         <!-- Expanded: quantization files -->
         <Transition name="row-expand">
           <div v-if="expanded.has(result.modelId || result.id)" class="result-files">
@@ -361,11 +351,9 @@
               inline
               small
             />
-
             <div v-else-if="getFiles(result.modelId || result.id).length === 0" class="files-empty">
               <span>No downloadable files found for the selected format.</span>
             </div>
-
             <div v-else class="table-shell">
               <div class="table-shell__scroll">
                 <table class="files-table">
@@ -582,7 +570,6 @@
         </Transition>
       </div>
     </PageSection>
-
     <CatalogVariantPickerDialog
       v-model:visible="showCatalogVariantPicker"
       :result="variantPickerResult"
@@ -597,7 +584,6 @@
       @set-mtp="setCatalogMtp(variantPickerResult, $event.variant, $event.value)"
       @set-dflash="setCatalogDflash(variantPickerResult, $event.variant, $event.value)"
     />
-
     <CatalogInstallOptionsDialog
       v-model:visible="showInstallOptionsDialog"
       :result="pendingCatalogInstall?.result"
@@ -605,9 +591,7 @@
       @confirm="confirmCatalogInstall"
       @cancel="closeInstallOptions"
     />
-
     <HuggingFaceTokenDialog v-model:visible="showTokenDialog" />
-
     <AudioBundleImportDialog
       v-model:visible="showAudioImportDialog"
       :loading="audioImportSubmitting"
@@ -615,7 +599,6 @@
     />
   </div>
 </template>
-
 <script setup>
 import { ref, computed, onMounted, onUnmounted, watch, nextTick } from 'vue'
 import { storeToRefs } from 'pinia'
@@ -626,6 +609,7 @@ import Tag from 'primevue/tag'
 import Select from 'primevue/select'
 import { watchDialogFocus } from '@/composables/useFocusReturn'
 import { refreshDownloadedLibrary, warmLibraries } from '@/composables/useModelSearchRefresh'
+import { useSearchRouteSync } from '@/composables/useSearchRouteSync'
 import LoadingState from '@/components/common/LoadingState.vue'
 import EmptyState from '@/components/common/EmptyState.vue'
 import PageHeader from '@/components/common/PageHeader.vue'
@@ -661,7 +645,6 @@ import { ENGINE_DESCRIPTORS, engineLabel } from '@/engines/registry'
 import { useEnginesStore } from '@/stores/engines'
 import { useProgressStore } from '@/stores/progress'
 import axios from 'axios'
-
 const route = useRoute()
 const router = useRouter()
 const toast = useToast()
@@ -682,7 +665,6 @@ const {
   catalogPage,
   catalogHasMore,
 } = storeToRefs(modelStore)
-
 // ── State ──────────────────────────────────────────────────
 const expanded = ref(new Set())
 const loadingFiles = ref(new Set())
@@ -701,7 +683,20 @@ const showInstallOptionsDialog = ref(false)
 const pendingCatalogInstall = ref(null)
 const showAudioImportDialog = ref(false)
 const variantPickerResult = ref(null)
-const syncingToRoute = ref(false)
+const {
+  syncingToRoute,
+  pendingRouteQuery,
+  beginSearch,
+  currentGeneration,
+  invalidateSearch,
+  shouldSkipRouteWatch,
+  syncToRoute,
+} = useSearchRouteSync({
+  route,
+  router,
+  buildQuery: buildSearchRouteQuery,
+  queryEqual: routeQueryEqual,
+})
 const showCatalogVariantPicker = computed({
   get: () => variantPickerResult.value != null,
   set: (visible) => {
@@ -721,13 +716,14 @@ const tokenNoticeDismissed = ref(
     sessionStorage.getItem('llama-studio.token-notice') === '1',
 )
 const searchError = ref('')
+const catalogViewAnnouncement = ref(''),
+  catalogResultsRegion = ref(null)
 const engineFilter = ref(null)
 const taskFilter = ref(null)
 const inputModalityFilter = ref(null)
 const outputModalityFilter = ref(null)
 const providerFilter = ref(null)
 const installMethodFilter = ref(null)
-
 const formatOptions = [
   { label: 'All packages', value: 'all' },
   { label: 'GGUF', value: 'gguf' },
@@ -735,7 +731,6 @@ const formatOptions = [
   { label: 'NInfer', value: 'ninfer' },
   { label: 'Prepared audio', value: 'mixed' },
 ]
-
 function catalogEngineLabel(id) {
   return engineFilterOptions.value.find((engine) => engine.value === id)?.label || id
 }
@@ -806,7 +801,6 @@ const installMethodOptions = computed(() => {
     label: INSTALL_METHOD_LABELS[value] || value,
   }))
 })
-
 const showFormatSelect = computed(() => !engineFilter.value)
 
 const unavailableProviders = computed(() =>
@@ -946,7 +940,6 @@ function catalogFiltersPayload() {
       : {}),
   }
 }
-
 function buildSearchRouteQuery() {
   const next = {}
   const trimmed = query.value.trim()
@@ -964,7 +957,6 @@ function buildSearchRouteQuery() {
   if (catalogPage.value > 1) next.page = String(catalogPage.value)
   return next
 }
-
 function routeQueryEqual(a, b) {
   const keys = new Set([...Object.keys(a || {}), ...Object.keys(b || {})])
   for (const key of keys) {
@@ -972,19 +964,24 @@ function routeQueryEqual(a, b) {
   }
   return true
 }
-
-async function syncSearchToRoute() {
-  const next = buildSearchRouteQuery()
-  if (routeQueryEqual(next, route.query)) return
-  syncingToRoute.value = true
-  try {
-    await router.replace({ name: 'search', query: next })
-  } finally {
-    await nextTick()
-    syncingToRoute.value = false
-  }
+function hasRouteSearch() {
+  return 'q engine task input output provider format install_method sort page'
+    .split(' ')
+    .some((key) => Boolean(route.query[key]))
 }
-
+function catalogViewMessage() {
+  const sort = sortOptions.find((option) => option.value === sortBy.value)?.label || sortBy.value
+  return `Page ${catalogPage.value} of ${catalogTotalPages.value} · Sort: ${sort}`
+}
+async function focusCatalogResults() {
+  if (searchError.value || searching.value || !searchResults.value.length) {
+    catalogViewAnnouncement.value = ''
+    return
+  }
+  catalogViewAnnouncement.value = catalogViewMessage()
+  await nextTick()
+  catalogResultsRegion.value?.$el?.focus?.()
+}
 function applySearchFromRoute(queryObj = route.query) {
   const nextQuery = typeof queryObj.q === 'string' ? queryObj.q : ''
   query.value = nextQuery
@@ -999,19 +996,15 @@ function applySearchFromRoute(queryObj = route.query) {
     typeof queryObj.install_method === 'string' ? queryObj.install_method : null
   sortBy.value = typeof queryObj.sort === 'string' && queryObj.sort ? queryObj.sort : 'relevance'
 }
-
 function onFormatChange() {
   if (hasSearched.value) runSearch()
 }
-
 function onEngineFilterChange() {
   if (hasSearched.value) runSearch()
 }
-
-function onSortChange() {
-  runSearch()
+async function onSortChange() {
+  if (await runSearch()) await focusCatalogResults()
 }
-
 const secondaryFilterCount = computed(() => {
   let count = 0
   if (engineFilter.value) count += 1
@@ -1022,9 +1015,10 @@ const secondaryFilterCount = computed(() => {
   if (searchFormat.value && searchFormat.value !== 'all') count += 1
   return count
 })
-
 async function search(page = 1, { syncRoute = true } = {}) {
+  const generation = beginSearch()
   searchError.value = ''
+  catalogViewAnnouncement.value = ''
   const pageNum = Number(page)
   const safePage = Number.isFinite(pageNum) && pageNum >= 1 ? Math.floor(pageNum) : 1
   expanded.value = new Set()
@@ -1041,11 +1035,14 @@ async function search(page = 1, { syncRoute = true } = {}) {
       filters: catalogFiltersPayload(),
       sort: sortBy.value,
     })
-    if (data == null) return
+    if (generation !== currentGeneration()) return false
+    if (data == null) return false
     notifyUnavailableProviders(data?.provider_status)
     enrichVisibleCatalogSizes()
-    if (syncRoute) await syncSearchToRoute()
+    if (syncRoute) return (await syncToRoute()) && generation === currentGeneration()
+    return true
   } catch (e) {
+    if (generation !== currentGeneration()) return false
     searchError.value = e?.response?.data?.detail || e.message || 'Search failed'
     toast.add({
       severity: 'error',
@@ -1053,9 +1050,9 @@ async function search(page = 1, { syncRoute = true } = {}) {
       detail: searchError.value,
       life: 4000,
     })
+    return false
   }
 }
-
 function notifyUnavailableProviders(statuses = {}) {
   if (!searchResults.value.length) {
     for (const [provider, status] of Object.entries(statuses)) {
@@ -1070,19 +1067,15 @@ function notifyUnavailableProviders(statuses = {}) {
     }
   }
 }
-
 function runSearch() {
   return search(1)
 }
-
 async function changeCatalogPage(page) {
-  await search(page)
+  if (await search(page)) await focusCatalogResults()
 }
-
 function goToTokenSettings() {
   showTokenDialog.value = true
 }
-
 function dismissTokenNotice() {
   tokenNoticeDismissed.value = true
   try {
@@ -1091,7 +1084,6 @@ function dismissTokenNotice() {
     /* ignore */
   }
 }
-
 function resetSecondaryFilters() {
   taskFilter.value = null
   engineFilter.value = null
@@ -1102,7 +1094,6 @@ function resetSecondaryFilters() {
   searchFormat.value = 'all'
   runSearch()
 }
-
 function clearAllSearchFilters() {
   resetSecondaryFilters()
 }
@@ -1746,22 +1737,33 @@ const activeFilterChips = computed(() => {
   }
   return chips
 })
-
 function clearSearchResults() {
+  invalidateSearch()
+  const generation = currentGeneration()
   modelStore.clearSearchState()
+  query.value = ''
+  searchError.value = ''
+  catalogViewAnnouncement.value = ''
+  catalogMode.value = false
   expanded.value = new Set()
   filesCache.value = {}
   projectorSelections.value = {}
   mtpSelections.value = {}
   dflashSelections.value = {}
   variantPickerResult.value = null
+  pendingRouteQuery.value = {}
   syncingToRoute.value = true
-  router.replace({ name: 'search', query: {} }).finally(async () => {
-    await nextTick()
-    syncingToRoute.value = false
-  })
+  router
+    .replace({ name: 'search', query: {} })
+    .catch(() => {})
+    .finally(async () => {
+      await nextTick()
+      if (generation === currentGeneration()) {
+        syncingToRoute.value = false
+        pendingRouteQuery.value = null
+      }
+    })
 }
-
 // ── Expand row & load files ────────────────────────────────
 async function toggleExpand(modelId) {
   if (expanded.value.has(modelId)) {
@@ -2904,46 +2906,38 @@ onMounted(async () => {
     // Engine descriptors are optional for search.
   }
   await warmLibraries(modelStore)
-
   applySearchFromRoute()
-  const hasRouteSearch = Boolean(
-    route.query.q ||
-    route.query.engine ||
-    route.query.task ||
-    route.query.input ||
-    route.query.output ||
-    route.query.provider ||
-    route.query.format,
-  )
-  if (hasRouteSearch) {
+  if (hasRouteSearch()) {
     const page = Number(route.query.page)
-    await search(Number.isFinite(page) && page >= 1 ? page : 1, { syncRoute: false })
-    await syncSearchToRoute()
+    const loaded = await search(Number.isFinite(page) && page >= 1 ? page : 1, { syncRoute: false })
+    const generation = currentGeneration()
+    const synced = loaded ? await syncToRoute() : false
+    catalogViewAnnouncement.value =
+      loaded && synced && generation === currentGeneration() && searchResults.value.length
+        ? catalogViewMessage()
+        : ''
   }
 })
-
 watch(
   () => route.query,
   async () => {
-    if (syncingToRoute.value) return
+    if (shouldSkipRouteWatch()) return
+    invalidateSearch()
     applySearchFromRoute()
     const page = Number(route.query.page)
     const safePage = Number.isFinite(page) && page >= 1 ? page : 1
-    const hasRouteSearch = Boolean(
-      route.query.q ||
-      route.query.engine ||
-      route.query.task ||
-      route.query.input ||
-      route.query.output ||
-      route.query.provider ||
-      route.query.format,
-    )
-    if (hasRouteSearch) {
-      await search(safePage, { syncRoute: false })
+    if (hasRouteSearch()) {
+      const loaded = await search(safePage, { syncRoute: false })
+      catalogViewAnnouncement.value =
+        loaded && searchResults.value.length ? catalogViewMessage() : ''
+    } else {
+      modelStore.clearSearchState()
+      searchError.value = ''
+      catalogViewAnnouncement.value = ''
+      catalogMode.value = false
     }
   },
 )
-
 onUnmounted(() => {
   if (typeof unsubscribeDownloadTaskCreated === 'function') unsubscribeDownloadTaskCreated()
   if (typeof unsubscribeDownloadTaskUpdated === 'function') unsubscribeDownloadTaskUpdated()
@@ -2968,6 +2962,12 @@ onUnmounted(() => {
 .catalog-results__status {
   font-size: 0.8rem;
   color: var(--text-secondary);
+}
+
+.search-empty-state :deep(.page-empty__actions) {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
 }
 
 .catalog-pagination {

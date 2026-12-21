@@ -499,10 +499,10 @@
           "count": 4,
           "file": "frontend/src/stores/models.test.js",
           "lines": [
-            239,
-            251,
-            270,
-            279
+            266,
+            278,
+            297,
+            306
           ]
         },
         {
@@ -512,17 +512,17 @@
             102,
             103,
             110,
-            769
+            997
           ]
         },
         {
           "count": 4,
           "file": "frontend/src/views/ModelSearch.vue",
           "lines": [
-            793,
-            1134,
-            1168,
-            2851
+            788,
+            1125,
+            1159,
+            2853
           ]
         },
         {

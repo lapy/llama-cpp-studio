@@ -46,9 +46,11 @@
       >
       <div v-if="hasCompanions" class="install-variant__companions">
         <div v-if="catalogHasProjector(result)" class="install-variant__projector">
-          <label :for="`catalog-projector${idSuffix}-${result.id}-${variant.id}`">Projector</label>
+          <label :for="companionId('projector', true)">Projector</label>
           <Select
-            :id="`catalog-projector${idSuffix}-${result.id}-${variant.id}`"
+            :id="companionId('projector')"
+            :input-id="companionId('projector', true)"
+            :aria-label="companionLabel('Projector')"
             :model-value="state.projector ?? ''"
             :options="catalogProjectorOptions(result)"
             optionLabel="label"
@@ -59,9 +61,11 @@
           />
         </div>
         <div v-if="catalogHasMtp(result)" class="install-variant__projector">
-          <label :for="`catalog-mtp${idSuffix}-${result.id}-${variant.id}`">MTP draft</label>
+          <label :for="companionId('mtp', true)">MTP draft</label>
           <Select
-            :id="`catalog-mtp${idSuffix}-${result.id}-${variant.id}`"
+            :id="companionId('mtp')"
+            :input-id="companionId('mtp', true)"
+            :aria-label="companionLabel('MTP draft')"
             :model-value="state.mtp ?? ''"
             :options="catalogMtpOptions(result)"
             optionLabel="label"
@@ -72,9 +76,11 @@
           />
         </div>
         <div v-if="catalogHasDflash(result)" class="install-variant__projector">
-          <label :for="`catalog-dflash${idSuffix}-${result.id}-${variant.id}`">DFlash draft</label>
+          <label :for="companionId('dflash', true)">DFlash draft</label>
           <Select
-            :id="`catalog-dflash${idSuffix}-${result.id}-${variant.id}`"
+            :id="companionId('dflash')"
+            :input-id="companionId('dflash', true)"
+            :aria-label="companionLabel('DFlash draft')"
             :model-value="state.dflash ?? ''"
             :options="catalogDflashOptions(result)"
             optionLabel="label"
@@ -85,9 +91,11 @@
           />
         </div>
         <div v-if="showDspark && catalogHasDspark(result)" class="install-variant__projector">
-          <label :for="`catalog-dspark${idSuffix}-${result.id}-${variant.id}`">DSpark draft</label>
+          <label :for="companionId('dspark', true)">DSpark draft</label>
           <Select
-            :id="`catalog-dspark${idSuffix}-${result.id}-${variant.id}`"
+            :id="companionId('dspark')"
+            :input-id="companionId('dspark', true)"
+            :aria-label="companionLabel('DSpark draft')"
             :model-value="state.dspark ?? ''"
             :options="catalogDsparkOptions(result)"
             optionLabel="label"
@@ -103,6 +111,7 @@
       <template v-if="state.downloaded">
         <Button
           label="Configure"
+          :aria-label="variantActionLabel('Configure')"
           icon="pi pi-cog"
           size="small"
           severity="secondary"
@@ -112,6 +121,7 @@
         <Button
           v-if="!result.metadata?.catalog"
           label="Refresh"
+          :aria-label="variantActionLabel('Refresh')"
           icon="pi pi-refresh"
           size="small"
           severity="secondary"
@@ -123,6 +133,7 @@
         <Button
           v-if="selectionChanged('projector')"
           label="Apply projector"
+          :aria-label="variantActionLabel('Apply projector')"
           icon="pi pi-save"
           size="small"
           severity="success"
@@ -134,6 +145,7 @@
         <Button
           v-if="selectionChanged('mtp')"
           label="Apply MTP"
+          :aria-label="variantActionLabel('Apply MTP')"
           icon="pi pi-save"
           size="small"
           severity="success"
@@ -145,6 +157,7 @@
         <Button
           v-if="selectionChanged('dflash')"
           label="Apply DFlash"
+          :aria-label="variantActionLabel('Apply DFlash')"
           icon="pi pi-save"
           size="small"
           severity="success"
@@ -156,6 +169,7 @@
         <Button
           v-if="showDspark && selectionChanged('dspark')"
           label="Apply DSpark"
+          :aria-label="variantActionLabel('Apply DSpark')"
           icon="pi pi-save"
           size="small"
           severity="success"
@@ -229,6 +243,23 @@ const emit = defineEmits([
 ])
 
 const recommended = computed(() => isRecommendedCatalogVariant(props.variant))
+
+function companionId(kind, input = false) {
+  const id = `catalog-${kind}${props.idSuffix}-${props.result.id}-${props.variant.id}`
+  return input ? `${id}-input` : id
+}
+
+function variantActionLabel(action) {
+  const variantName = props.variant.label || props.variant.id
+  const modelName = props.result.display_name || props.result.provider_item_id || 'model'
+  return `${action} ${variantName} for ${modelName}`
+}
+
+function companionLabel(kind) {
+  const variantName = props.variant.label || props.variant.id
+  const modelName = props.result.display_name || props.result.provider_item_id || 'model'
+  return `${kind} for ${variantName} ${modelName}`
+}
 
 const hasCompanions = computed(
   () =>

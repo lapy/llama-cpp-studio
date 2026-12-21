@@ -46,9 +46,7 @@
           @set-mtp="$emit('set-mtp', { variant, value: $event })"
           @set-dflash="$emit('set-dflash', { variant, value: $event })"
         />
-        <p v-if="!filteredVariants.length" class="variant-picker-empty">
-          No quantizations match this filter.
-        </p>
+        <p v-if="!filteredVariants.length" class="variant-picker-empty">{{ emptyMessage }}</p>
       </div>
     </div>
     <template #footer>
@@ -114,8 +112,7 @@ const header = computed(() => {
 const filteredVariants = computed(() => {
   let list = [...(props.result?.install_variants || [])]
   if (popularOnly.value) {
-    const popular = list.filter(isRecommendedCatalogVariant)
-    if (popular.length) list = popular
+    list = list.filter(isRecommendedCatalogVariant)
   }
   const needle = filter.value.trim().toLowerCase()
   if (needle) {
@@ -132,6 +129,12 @@ const filteredVariants = computed(() => {
   })
   return list
 })
+
+const emptyMessage = computed(() =>
+  popularOnly.value && !(props.result?.install_variants || []).some(isRecommendedCatalogVariant)
+    ? 'No recommended quantizations are available.'
+    : 'No quantizations match this filter.',
+)
 </script>
 
 <style scoped>

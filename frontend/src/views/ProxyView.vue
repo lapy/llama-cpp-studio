@@ -17,7 +17,6 @@
         />
       </template>
     </PageHeader>
-
     <UnsavedChangesDialog
       :visible="leavePromptVisible"
       :saving="saving"
@@ -74,14 +73,13 @@
         />
       </template>
     </StateBanner>
-
     <LoadingState v-if="loading && !loaded" message="Loading proxy state…" />
-
     <template v-else>
       <SectionTabs
         v-model="activeTab"
         :items="tabItems"
         id-prefix="proxy"
+        single-panel
         aria-label="Proxy sections"
       />
       <div
@@ -92,6 +90,7 @@
         :aria-labelledby="`proxy-tab-${activeTab}`"
       >
         <PageSection
+          class="proxy-settings"
           v-show="activeTab === 'settings'"
           title="Serving limits"
           description="Saved limits and timeouts apply when the proxy restarts."
@@ -112,7 +111,7 @@
               @click="resetDraft"
             />
           </template>
-          <PageToolbar plain label="Proxy lifecycle">
+          <PageToolbar plain label="Proxy lifecycle" class="proxy-lifecycle">
             <template #actions>
               <Button
                 label="Start"
@@ -390,7 +389,6 @@
     </template>
   </div>
 </template>
-
 <script setup>
 import { computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
 import axios from 'axios'
@@ -425,7 +423,6 @@ import {
   PROXY_REQUEST_STATES as requestStates,
   PROXY_PERFORMANCE_FIELDS as performanceFields,
 } from '@/utils/proxyViewOptions'
-
 const activeTab = ref('overview')
 const requests = ref([])
 const selectedRequest = ref(null)
@@ -476,7 +473,6 @@ let timer
 let requestSequence = 0
 let requestController = null
 const baseline = ref('')
-
 const tabItems = computed(() =>
   tabs.map((tab) =>
     tab.id === 'requests' && summary.value.active
@@ -1092,7 +1088,6 @@ onUnmounted(() => {
   gap: 0.65rem;
   overflow: hidden;
 }
-
 .proxy-panels {
   display: grid;
   flex: 1;
@@ -1106,6 +1101,13 @@ onUnmounted(() => {
 
 .proxy-panels > * {
   min-width: 0;
+}
+.proxy-settings :deep(.page-section__actions),
+.proxy-lifecycle :deep(.page-toolbar__actions) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
 }
 
 @media (max-width: 900px) {
@@ -1126,13 +1128,11 @@ onUnmounted(() => {
 .page-form > label .field {
   font-weight: 400;
 }
-
 .inline-control {
   display: flex;
   align-items: flex-start;
   gap: 0.75rem;
 }
-
 .inline-control label {
   display: grid;
   gap: 0.2rem;

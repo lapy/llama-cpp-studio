@@ -59,7 +59,13 @@ export function formatAgeLabel(ageMs) {
  * Keeping this pure makes the footer and diagnostics row agree without
  * duplicating the state machine.
  */
-export function liveConnectionPresentation(connectionState, reconnectAttempt, lastEventAt, now) {
+export function liveConnectionPresentation(
+  connectionState,
+  reconnectAttempt,
+  lastEventAt,
+  now,
+  previousConnectionState = connectionState,
+) {
   const attempt = Math.max(0, Number(reconnectAttempt) || 0)
   const ageMs = Number.isFinite(lastEventAt) ? Math.max(0, now - lastEventAt) : null
   const eventAgeLabel = ageMs == null ? 'No events yet' : `Last event ${formatAgeLabel(ageMs)}`
@@ -73,9 +79,9 @@ export function liveConnectionPresentation(connectionState, reconnectAttempt, la
         ageMs == null ? 'Live · waiting for events' : `Live · updated ${formatAgeLabel(ageMs)}`,
       eventAgeLabel,
       attemptLabel,
-      // Footer/System already render the visible state; a separate live region
-      // announces only transitions so the per-second age does not spam AT.
-      stateAnnouncement: '',
+      // The footer supplies the previous state so recovery is announced once,
+      // while the per-second age continues to update silently.
+      stateAnnouncement: previousConnectionState !== 'live' ? 'Live updates recovered' : '',
     }
   }
 

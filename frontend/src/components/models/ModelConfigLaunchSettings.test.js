@@ -182,7 +182,7 @@ describe('ModelConfigLaunchSettings', () => {
     await addVariable.trigger('click')
     expect(wrapper.emitted('add-env-row')).toHaveLength(1)
 
-    await wrapper.get('button[aria-label="Remove variable"]').trigger('click')
+    await wrapper.get('button[aria-label="Remove variable FOO"]').trigger('click')
     expect(wrapper.emitted('remove-env-row')).toEqual([[0]])
   })
 

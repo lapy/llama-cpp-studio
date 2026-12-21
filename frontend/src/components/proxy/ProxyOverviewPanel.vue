@@ -62,11 +62,14 @@
         <div class="summary-tile">
           <dt>
             <i class="pi pi-database" aria-hidden="true" />Input cache
-            <i
-              class="pi pi-info-circle metric-help"
-              v-tooltip.top="metricNote('input_cache')"
-              aria-hidden="true"
-            />
+            <button
+              type="button"
+              class="metric-help"
+              v-tooltip.top.both="metricNote('input_cache')"
+              :aria-label="`Input cache help: ${metricNote('input_cache')}`"
+            >
+              <i class="pi pi-info-circle" aria-hidden="true" />
+            </button>
           </dt>
           <dd>{{ percent(summary.cache_hit_ratio) }}</dd>
           <dd class="summary-caption">
@@ -90,7 +93,12 @@
           ><i class="pi pi-chevron-down" aria-hidden="true" />
         </summary>
         <div class="overview-analysis-grid">
-          <TrafficOverview :requests="requests" :now="now" />
+          <div class="traffic-panel">
+            <TrafficOverview :requests="requests" :now="now" />
+            <p v-if="trafficPeak > 0" class="traffic-scale">
+              Vertical scale: 0–{{ trafficPeak }} requests per 2.5-minute bucket
+            </p>
+          </div>
           <aside class="gateway-health" aria-labelledby="gateway-health-heading">
             <div class="health-heading">
               <h3 id="gateway-health-heading">Gateway health</h3>
@@ -186,7 +194,7 @@
             v-if="item.state === 'loading' && !item.ready && item.loading_progress != null"
             :value="Math.round(item.loading_progress)"
             :show-value="false"
-            aria-label="Model loading progress"
+            :aria-label="`${item.model} loading progress`"
           />
           <dl class="metrics">
             <div>
@@ -216,22 +224,28 @@
             <div>
               <dt>
                 Lifetime throughput
-                <i
-                  class="pi pi-info-circle metric-help"
-                  v-tooltip.top="metricNote('lifetime_output_tokens_per_second', semantics)"
-                  aria-hidden="true"
-                />
+                <button
+                  type="button"
+                  class="metric-help"
+                  v-tooltip.top.both="metricNote('lifetime_output_tokens_per_second', semantics)"
+                  :aria-label="`Lifetime throughput help for ${item.model} (PID ${item.pid}): ${metricNote('lifetime_output_tokens_per_second', semantics)}`"
+                >
+                  <i class="pi pi-info-circle" aria-hidden="true" />
+                </button>
               </dt>
               <dd>{{ rate(item.lifetime_output_tokens_per_second) }} tok/s</dd>
             </div>
             <div>
               <dt>
                 Rolling 10 s / 60 s
-                <i
-                  class="pi pi-info-circle metric-help"
-                  v-tooltip.top="metricNote('rolling_60s_output_tokens_per_second', semantics)"
-                  aria-hidden="true"
-                />
+                <button
+                  type="button"
+                  class="metric-help"
+                  v-tooltip.top.both="metricNote('rolling_60s_output_tokens_per_second', semantics)"
+                  :aria-label="`Rolling throughput help for ${item.model} (PID ${item.pid}): ${metricNote('rolling_60s_output_tokens_per_second', semantics)}`"
+                >
+                  <i class="pi pi-info-circle" aria-hidden="true" />
+                </button>
               </dt>
               <dd>
                 {{ rate(item.rolling_10s_output_tokens_per_second) }} /
@@ -241,11 +255,14 @@
             <div>
               <dt>
                 Decode p50
-                <i
-                  class="pi pi-info-circle metric-help"
-                  v-tooltip.top="metricNote('proxy_decode_tokens_per_second', semantics)"
-                  aria-hidden="true"
-                />
+                <button
+                  type="button"
+                  class="metric-help"
+                  v-tooltip.top.both="metricNote('proxy_decode_tokens_per_second', semantics)"
+                  :aria-label="`Decode throughput help for ${item.model} (PID ${item.pid}): ${metricNote('proxy_decode_tokens_per_second', semantics)}`"
+                >
+                  <i class="pi pi-info-circle" aria-hidden="true" />
+                </button>
               </dt>
               <dd>{{ rate(item.p50_decode_tokens_per_second) }} tok/s</dd>
             </div>
@@ -299,7 +316,7 @@
               size="small"
               severity="danger"
               outlined
-              aria-label="Remove failed engine instance"
+              :aria-label="`Remove failed engine instance for ${item.model} (PID ${item.pid})`"
               title="Remove failed engine instance and clear its status"
               @click="$emit('remove-failed', item)"
             />
@@ -310,6 +327,7 @@
               severity="secondary"
               outlined
               :aria-expanded="openLogs === item.model"
+              :aria-label="`${openLogs === item.model ? 'Hide' : 'View'} logs for ${item.model} (PID ${item.pid})`"
               @click="$emit('toggle-logs', item.model)"
             />
             <Button
@@ -317,11 +335,16 @@
               size="small"
               text
               severity="secondary"
+              :aria-label="`Requests for ${item.model} (PID ${item.pid})`"
               @click="$emit('inspect-requests', item.model)"
             />
-            <RouterLink :to="modelLocation(item.model)" class="model-link"
-              >Manage model <i class="pi pi-arrow-up-right" aria-hidden="true"
-            /></RouterLink>
+            <RouterLink
+              :to="modelLocation(item.model)"
+              class="model-link"
+              :aria-label="`Manage model ${item.model} (PID ${item.pid})`"
+            >
+              Manage model <i class="pi pi-arrow-up-right" aria-hidden="true" />
+            </RouterLink>
           </div>
           <LogOutput
             v-if="openLogs === item.model"
@@ -430,6 +453,19 @@ const summaryDescription = computed(
 const notice = computed(() => vramNoticeFor(props.vramSnapshot, number))
 const noticeSeverity = computed(() => (notice.value?.severity === 'error' ? 'error' : 'warning'))
 
+// Match TrafficOverview's newest-100, 12-bucket sample for an honest numeric scale.
+const trafficPeak = computed(() => {
+  const buckets = Array.from({ length: 12 }, () => 0)
+  for (const request of props.requests.slice(0, 100)) {
+    const timestamp = Number(request.started_at || request.completed_at)
+    if (!Number.isFinite(timestamp) || timestamp < props.now - 1800 || timestamp > props.now)
+      continue
+    const index = Math.min(11, Math.floor((timestamp - (props.now - 1800)) / 150))
+    buckets[index]++
+  }
+  return Math.max(0, ...buckets)
+})
+
 function modelLocation(proxyId) {
   const modelId = props.catalog.find((model) => model.id === proxyId)?.studio_model_id
   return modelId ? { name: 'model-config', params: { id: modelId } } : { name: 'models' }
@@ -445,15 +481,17 @@ function modelLocation(proxyId) {
 
 .proxy-summary {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
-  gap: 0.75rem;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr));
+  gap: 0.65rem;
   padding: 0;
   margin: 0;
 }
 
 .summary-tile {
+  display: grid;
+  grid-template-rows: auto auto 1fr;
   min-width: 0;
-  padding: 0.9rem 1rem;
+  padding: 0.8rem 0.9rem;
   border: 1px solid var(--border-primary);
   border-radius: var(--radius-md);
   background: var(--bg-card);
@@ -486,6 +524,7 @@ function modelLocation(proxyId) {
 }
 
 .summary-tile dd.summary-caption {
+  align-self: end;
   padding: 0;
   margin: 0;
   color: var(--text-secondary);
@@ -510,10 +549,31 @@ function modelLocation(proxyId) {
 }
 
 .metric-help {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  width: 1.5rem;
+  height: 1.5rem;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
   margin-left: 0.25rem;
   color: var(--text-secondary);
   font-size: var(--text-xs);
   cursor: help;
+}
+
+.metric-help:hover,
+.metric-help:focus-visible {
+  color: var(--text-primary);
+  background: var(--hover-bg);
+}
+
+.metric-help:focus-visible {
+  outline: 2px solid var(--accent-primary);
+  outline-offset: 1px;
 }
 
 .overview-analysis > summary {
@@ -522,8 +582,28 @@ function modelLocation(proxyId) {
 
 .overview-analysis-grid {
   display: grid;
-  grid-template-columns: minmax(0, 1.7fr) minmax(16rem, 1fr);
+  grid-template-columns: minmax(0, 1.6fr) minmax(17rem, 1fr);
   gap: 1rem;
+  align-items: stretch;
+}
+
+.traffic-panel {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.traffic-panel :deep(.page-section) {
+  flex: 1;
+  box-sizing: border-box;
+}
+
+.traffic-scale {
+  margin: 0;
+  padding: 0.45rem 0.25rem 0;
+  color: var(--text-secondary);
+  font-size: var(--text-xs);
+  line-height: 1.35;
 }
 
 .gateway-health {
@@ -755,6 +835,13 @@ function modelLocation(proxyId) {
 
   .proxy-overview {
     gap: 0.75rem;
+  }
+}
+
+@media (max-width: 600px), (pointer: coarse) {
+  .metric-help {
+    width: 2.75rem;
+    height: 2.75rem;
   }
 }
 

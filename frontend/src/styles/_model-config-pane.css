@@ -684,3 +684,54 @@
   --p-toggleswitch-height: 1.25rem;
   --p-toggleswitch-handle-size: 0.95rem;
 }
+
+/* Restore comfortable targets only on touch or narrow layouts. */
+@media (max-width: 640px), (pointer: coarse) {
+  .model-config-view .p-button,
+  .model-config-view .p-button.p-button-sm {
+    min-height: 2.75rem;
+    padding: 0.5rem 0.65rem;
+    font-size: 0.9375rem;
+  }
+
+  .model-config-view .p-button.p-button-icon-only,
+  .model-config-view .p-button.p-button-icon-only.p-button-text,
+  .model-config-view .p-button.p-button-icon-only.p-button-text.p-button-sm {
+    width: 2.75rem;
+    min-width: 2.75rem;
+    height: 2.75rem;
+    min-height: 2.75rem;
+    padding: 0;
+  }
+
+  .model-config-view .p-inputtext,
+  .model-config-view .p-textarea,
+  .model-config-view .p-select,
+  .model-config-view .p-multiselect {
+    min-height: 2.75rem;
+    padding: 0.5rem 0.65rem;
+    font-size: 0.9375rem;
+  }
+
+  .model-config-view .p-inputnumber {
+    height: 2.75rem;
+    min-height: 2.75rem;
+  }
+
+  .model-config-view .p-inputnumber .p-inputnumber-input {
+    height: 2.25rem;
+    line-height: 2.25rem;
+  }
+
+  .model-config-view .p-select .p-select-label,
+  .model-config-view .p-multiselect .p-multiselect-label {
+    padding: 0.5rem 0.65rem;
+    font-size: 0.9375rem;
+  }
+
+  .model-config-view .config-section-tab,
+  .model-config-view .engine-option {
+    min-height: 2.75rem;
+    padding: 0.5rem 0.65rem;
+  }
+}

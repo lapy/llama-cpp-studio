@@ -214,7 +214,7 @@ function mountCatalogSearch() {
         Button: {
           props: ['label', 'loading', 'disabled'],
           template:
-            '<button :data-label="label" :data-loading="loading ? \'1\' : \'0\'" :disabled="disabled" @click="$emit(\'click\')">{{ label }}</button>',
+            '<button :data-label="label" :data-loading="loading ? \'1\' : \'0\'" :disabled="disabled">{{ label }}</button>',
         },
         RouterLink: {
           props: ['to'],
@@ -296,6 +296,7 @@ describe('ModelSearch catalog integration', () => {
     updateModelMtp.mockReset()
     updateModelDflash.mockReset()
     searchCatalog.mockReset()
+    modelStore.clearSearchState.mockReset()
     toastAdd.mockReset()
     fetchModels.mockReset()
     fetchSafetensorsModels.mockReset()
@@ -403,6 +404,148 @@ describe('ModelSearch catalog integration', () => {
     expect(wrapper.text()).toContain('1 result')
   })
 
+  it('synchronizes the initial route after a successful current search', async () => {
+    routeQuery.value = { q: 'org', format: 'all' }
+    routerReplace.mockImplementation(async ({ query }) => {
+      routeQuery.value = query
+    })
+    const wrapper = mountCatalogSearch()
+    await flushPromises()
+
+    expect(searchCatalog).toHaveBeenCalledWith('org', expect.objectContaining({ page: 1 }))
+    expect(routerReplace).toHaveBeenCalledWith({ name: 'search', query: { q: 'org' } })
+    expect(
+      wrapper.findAll('[role="status"]').some((node) => node.text().includes('Page 1 of 1')),
+    ).toBe(true)
+  })
+
+  it('does not synchronize the initial route after a failed search', async () => {
+    routeQuery.value = { q: 'org', format: 'all' }
+    searchCatalog.mockRejectedValue(new Error('Catalog offline'))
+    const wrapper = mountCatalogSearch()
+    await flushPromises()
+
+    expect(searchCatalog).toHaveBeenCalledWith('org', expect.objectContaining({ page: 1 }))
+    expect(routerReplace).not.toHaveBeenCalled()
+    expect(wrapper.get('.empty-stub').text()).toContain('Catalog offline')
+  })
+
+  it('invalidates an initial pending search when the route becomes empty', async () => {
+    routeQuery.value = { q: 'org', format: 'all' }
+    let resolveInitialSearch
+    let invalidated = false
+    searchCatalog.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          resolveInitialSearch = () => {
+            if (invalidated) {
+              resolve(null)
+              return
+            }
+            const data = {
+              items: [catalogHfResult()],
+              total: 1,
+              page: 1,
+              has_more: false,
+              provider_status: {},
+            }
+            modelStore.searchResults = data.items
+            modelStore.catalogTotal = data.total
+            modelStore.searchHasSearched = true
+            modelStore.searchLastQuery = 'org'
+            resolve(data)
+          }
+        }),
+    )
+    modelStore.clearSearchState.mockImplementation(() => {
+      invalidated = true
+      modelStore.searchQuery = ''
+      modelStore.searchLastQuery = ''
+      modelStore.searchHasSearched = false
+      modelStore.searchResults = []
+      modelStore.catalogTotal = 0
+    })
+
+    const wrapper = mountCatalogSearch()
+    await flushPromises()
+    expect(searchCatalog).toHaveBeenCalledTimes(1)
+    expect(resolveInitialSearch).toBeTypeOf('function')
+
+    routeQuery.value = {}
+    await flushPromises()
+    expect(modelStore.clearSearchState).toHaveBeenCalledTimes(1)
+
+    resolveInitialSearch()
+    await flushPromises()
+
+    expect(routerReplace).not.toHaveBeenCalled()
+    expect(wrapper.get('.input-stub').element.value).toBe('')
+    expect(wrapper.findAll('[role="status"]').some((node) => node.text().includes('loaded'))).toBe(
+      false,
+    )
+  })
+
+  it('handles rejected route replacement without stale state or unhandled rejections', async () => {
+    const unhandledRejections = []
+    const onUnhandledRejection = (reason) => unhandledRejections.push(reason)
+    process.on('unhandledRejection', onUnhandledRejection)
+    let wrapper
+    let rejectInitialNavigation
+    routeQuery.value = { q: 'org', format: 'all' }
+    searchCatalog.mockImplementation(async (query) => {
+      const data = {
+        items: [{ ...catalogHfResult(), id: query, display_name: `${query}/model` }],
+        total: 1,
+        page: 1,
+        has_more: false,
+        provider_status: {},
+      }
+      modelStore.searchResults = data.items
+      modelStore.catalogTotal = data.total
+      modelStore.searchHasSearched = true
+      modelStore.searchLastQuery = query
+      return data
+    })
+    routerReplace.mockImplementation(
+      () =>
+        new Promise((_resolve, reject) => {
+          rejectInitialNavigation = reject
+        }),
+    )
+
+    try {
+      wrapper = mountCatalogSearch()
+      await flushPromises()
+      expect(routerReplace).toHaveBeenCalled()
+      expect(rejectInitialNavigation).toBeTypeOf('function')
+
+      routeQuery.value = { q: 'new' }
+      await flushPromises()
+      expect(wrapper.get('.input-stub').element.value).toBe('new')
+      expect(wrapper.get('.catalog-card__title').text()).toBe('new/model')
+      expect(modelStore.searchLastQuery).toBe('new')
+
+      rejectInitialNavigation(new Error('initial navigation rejected'))
+      await flushPromises()
+
+      expect(unhandledRejections).toEqual([])
+      expect(wrapper.get('.input-stub').element.value).toBe('new')
+      expect(wrapper.get('.catalog-card__title').text()).toBe('new/model')
+      expect(modelStore.searchLastQuery).toBe('new')
+
+      routerReplace.mockRejectedValue(new Error('clear navigation rejected'))
+      await wrapper.get('.clear-btn').trigger('click')
+      await flushPromises()
+
+      expect(routerReplace).toHaveBeenCalledWith({ name: 'search', query: {} })
+      expect(wrapper.get('.input-stub').element.value).toBe('')
+      expect(unhandledRejections).toEqual([])
+    } finally {
+      process.off('unhandledRejection', onUnhandledRejection)
+      wrapper?.unmount()
+    }
+  })
+
   it('downloads Hugging Face catalog variants instead of calling install', async () => {
     const wrapper = await mountAndSearch()
 
@@ -458,6 +601,91 @@ describe('ModelSearch catalog integration', () => {
     expect(
       wrapper.findAll('[role="status"]').some((node) => node.text().includes('1 result loaded')),
     ).toBe(true)
+  })
+
+  it('clears local query, error, and announcement state', async () => {
+    const wrapper = await mountAndSearch()
+    modelStore.searchQuery = 'org'
+    modelStore.clearSearchState.mockImplementation(() => {
+      modelStore.searchQuery = ''
+      modelStore.searchLastQuery = ''
+      modelStore.searchHasSearched = false
+      modelStore.searchResults = []
+      modelStore.catalogTotal = 0
+      modelStore.catalogPage = 1
+      modelStore.catalogHasMore = false
+    })
+    await flushPromises()
+
+    searchCatalog.mockRejectedValueOnce(new Error('Catalog offline'))
+    await wrapper.find('button[data-label="Search"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.get('.state-banner--warning').text()).toContain('Could not refresh search')
+    expect(wrapper.find('.clear-btn').exists()).toBe(true)
+
+    await wrapper.get('.clear-btn').trigger('click')
+    await flushPromises()
+
+    expect(modelStore.clearSearchState).toHaveBeenCalled()
+    expect(routerReplace).toHaveBeenCalledWith({ name: 'search', query: {} })
+    expect(wrapper.get('.input-stub').element.value).toBe('')
+    expect(wrapper.find('.state-banner--warning').exists()).toBe(false)
+    expect(wrapper.find('[role="alert"]').exists()).toBe(false)
+    expect(
+      wrapper.findAll('[role="status"]').some((node) => node.text().includes('result loaded')),
+    ).toBe(false)
+  })
+
+  it('does not announce or focus a failed catalog refresh', async () => {
+    const wrapper = await mountAndSearch()
+    modelStore.searchQuery = 'org'
+    modelStore.catalogHasMore = true
+    modelStore.catalogTotal = 40
+    await flushPromises()
+    const resultsRegion = wrapper.get('.catalog-results')
+    const focus = vi.fn()
+    resultsRegion.element.focus = focus
+
+    searchCatalog.mockRejectedValueOnce(new Error('Catalog offline'))
+    await wrapper.find('button[data-label="Next"]').trigger('click')
+    await flushPromises()
+
+    expect(wrapper.get('.state-banner--warning').text()).toContain('Could not refresh search')
+    expect(searchCatalog).toHaveBeenLastCalledWith('org', expect.objectContaining({ page: 2 }))
+    expect(
+      wrapper.findAll('[role="status"]').some((node) => node.text().includes('result loaded')),
+    ).toBe(false)
+    expect(focus).not.toHaveBeenCalled()
+  })
+
+  it('does not announce or focus an empty catalog page', async () => {
+    const wrapper = await mountAndSearch()
+    modelStore.catalogHasMore = true
+    modelStore.catalogTotal = 40
+    await flushPromises()
+    const resultsRegion = wrapper.get('.catalog-results')
+    const focus = vi.fn()
+    resultsRegion.element.focus = focus
+
+    searchCatalog.mockImplementation(async () => {
+      const data = { items: [], total: 0, page: 2, has_more: false, provider_status: {} }
+      modelStore.searchResults = data.items
+      modelStore.catalogTotal = data.total
+      modelStore.catalogPage = data.page
+      modelStore.catalogHasMore = data.has_more
+      modelStore.searchHasSearched = true
+      modelStore.searchLastQuery = 'org'
+      return data
+    })
+    await wrapper.find('button[data-label="Next"]').trigger('click')
+    await flushPromises()
+
+    expect(wrapper.get('.empty-stub h2').text()).toContain('No results')
+    expect(wrapper.find('.catalog-results').exists()).toBe(false)
+    expect(
+      wrapper.findAll('[role="status"]').some((node) => node.text().includes('result loaded')),
+    ).toBe(false)
+    expect(focus).not.toHaveBeenCalled()
   })
 
   it('shows projector selector and downloads the selected mmproj for vision GGUF models', async () => {

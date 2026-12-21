@@ -375,4 +375,61 @@ describe('RequestInspectorPanel export actions', () => {
     )
     wrapper.unmount()
   })
+
+  it('ignores a late clipboard rejection after the request changes', async () => {
+    let rejectCopy
+    copyText.mockReturnValue(
+      new Promise((_resolve, reject) => {
+        rejectCopy = reject
+      }),
+    )
+    const wrapper = mountPanel(request({ id: 'r1' }))
+    await openExportMenu(wrapper)
+    await wrapper.get('[data-export-action="curl"]').trigger('click')
+    await flushPromises()
+
+    await wrapper.setProps({ request: request({ id: 'r2', path: '/v2/new' }) })
+    await flushPromises()
+    const focusTarget = wrapper.get('.request-export-toggle').element
+    focusTarget.focus()
+
+    rejectCopy(new Error('late clipboard denial'))
+    await flushPromises()
+
+    expect(wrapper.find('.request-curl-fallback').exists()).toBe(false)
+    expect(toastAdd).not.toHaveBeenCalledWith(
+      expect.objectContaining({ summary: 'Could not copy the cURL command' }),
+    )
+    expect(document.activeElement).toBe(focusTarget)
+    wrapper.unmount()
+  })
+
+  it('ignores a late clipboard rejection after the dialog generation changes', async () => {
+    let rejectCopy
+    copyText.mockReturnValue(
+      new Promise((_resolve, reject) => {
+        rejectCopy = reject
+      }),
+    )
+    const wrapper = mountPanel(request({ id: 'r1' }))
+    await openExportMenu(wrapper)
+    await wrapper.get('[data-export-action="curl"]').trigger('click')
+    await flushPromises()
+
+    await wrapper.setProps({ visible: false })
+    await wrapper.setProps({ visible: true })
+    await flushPromises()
+    const focusTarget = wrapper.get('.request-export-toggle').element
+    focusTarget.focus()
+
+    rejectCopy(new Error('late clipboard denial'))
+    await flushPromises()
+
+    expect(wrapper.find('.request-curl-fallback').exists()).toBe(false)
+    expect(toastAdd).not.toHaveBeenCalledWith(
+      expect.objectContaining({ summary: 'Could not copy the cURL command' }),
+    )
+    expect(document.activeElement).toBe(focusTarget)
+    wrapper.unmount()
+  })
 })

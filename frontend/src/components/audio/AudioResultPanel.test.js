@@ -111,6 +111,16 @@ describe('AudioResultPanel', () => {
     expect(wrapper.find('audio').exists()).toBe(true)
   })
 
+  it('preserves transcript whitespace exactly without template whitespace', () => {
+    const transcript = '\n  first line\n    indented  \n\nlast line  '
+    const wrapper = mountPanel({ text: transcript })
+    const transcriptNode = wrapper.get('.audio-transcript')
+
+    expect(transcriptNode.element.textContent).toBe(transcript)
+    expect(transcriptNode.attributes('aria-label')).toBe('Audio text result')
+    expect(transcriptNode.attributes('tabindex')).toBe('0')
+  })
+
   it('uses Download WAV label for a single clip', () => {
     const wrapper = mountPanel({
       clips: [

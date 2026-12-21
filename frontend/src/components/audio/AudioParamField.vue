@@ -82,7 +82,9 @@ defineEmits(['update:modelValue', 'update:json'])
 
 const placeholder = computed(() => (props.param.default != null ? String(props.param.default) : ''))
 
-const jsonDisplay = computed(() => jsonParamDisplay(props.modelValue))
+const jsonDisplay = computed(() =>
+  typeof props.modelValue === 'string' ? props.modelValue : jsonParamDisplay(props.modelValue),
+)
 </script>
 
 <style scoped>

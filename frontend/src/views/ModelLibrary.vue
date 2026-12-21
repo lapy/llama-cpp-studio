@@ -1126,9 +1126,20 @@ onUnmounted(() => {
 }
 
 /* layout: .page-shell */
-
 /* ── Groups ───────────────────────────────────────────── */
+.model-groups {
+  align-items: stretch;
+}
+
+@media (min-width: 769px) {
+  .model-groups {
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 19rem), 1fr));
+  }
+}
 .model-group {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
   background: var(--bg-card);
   border: 1px solid var(--border-primary);
   border-radius: var(--radius-lg);
@@ -1169,32 +1180,22 @@ onUnmounted(() => {
   width: 100%;
   justify-content: flex-end;
 }
-
 .group-header.safetensors-header {
   display: flex;
   flex-direction: column;
   align-items: stretch;
-  gap: 1rem;
+  flex: 1;
+  gap: 0.65rem 1rem;
   padding: 1.25rem;
   box-sizing: border-box;
   cursor: default;
 }
-
 .safetensors-header:hover {
   background: var(--bg-surface);
 }
-
-.safetensors-header > .group-title {
-  min-width: 0;
-}
-
-.safetensors-header > .group-meta {
-  width: 100%;
-  justify-content: flex-end;
-}
-
 .safetensors-header > .safetensors-header__footer {
   min-width: 0;
+  order: 2;
 }
 
 @container model-card (min-width: 28rem) {
@@ -1213,7 +1214,6 @@ onUnmounted(() => {
     grid-template-rows: auto auto;
     gap: 0.1rem 0.75rem;
   }
-
   :deep(.quant-row > .quant-info) {
     grid-column: 1;
     grid-row: 1;
@@ -1334,6 +1334,7 @@ onUnmounted(() => {
   padding: 0.5rem;
   display: flex;
   flex-direction: column;
+  flex: 1;
   gap: 0.375rem;
 }
 
@@ -1510,11 +1511,14 @@ onUnmounted(() => {
     max-width: none;
     white-space: normal;
   }
+}
 
+@media (max-width: 640px), (pointer: coarse) {
   .group-meta .p-button,
+  .row-menu summary,
   :deep(.quant-actions .p-button) {
-    min-width: 2.5rem;
-    min-height: 2.5rem;
+    min-width: 2.75rem;
+    min-height: 2.75rem;
   }
 }
 
@@ -1569,12 +1573,6 @@ onUnmounted(() => {
   flex: 0 0 auto;
 }
 
-.safetensors-header {
-  flex-direction: column;
-  align-items: stretch;
-  gap: 1rem;
-  padding: 1.25rem;
-}
 .safetensors-header .group-title {
   width: 100%;
   min-width: 0;
@@ -1594,5 +1592,7 @@ onUnmounted(() => {
 .safetensors-header .group-meta {
   width: 100%;
   justify-content: flex-start;
+  order: 3;
+  margin-top: auto;
 }
 </style>

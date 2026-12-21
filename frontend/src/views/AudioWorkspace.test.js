@@ -609,6 +609,89 @@ describe('AudioWorkspace', () => {
     expect(input.text).toBe('hello')
   })
 
+  it('rejects invalid JSON drafts and submits an object JSON value', async () => {
+    routeQuery.model = 'audio/tts'
+    paramRegistryFor = () =>
+      audioParamRegistryFixture({
+        workspace_request_fields: [
+          { key: 'payload', label: 'Payload', type: 'json', nested: false, required: true },
+        ],
+      })
+    getModelConfig.mockResolvedValue({ task: 'tts', model_alias: 'json-demo' })
+    runAudioTask.mockResolvedValue({ text: 'done' })
+
+    const wrapper = mountWorkspace()
+    await flushPromises()
+    const payload = wrapper.get('#audio-task-payload')
+    const runButton = () => wrapper.get('button[data-label="Run task"]')
+    const invalidDrafts = [
+      ['{"payload":', 'Payload contains invalid JSON.'],
+      ['42', 'Payload must be a JSON object.'],
+      ['[1, 2]', 'Payload must be a JSON object.'],
+      ['"text"', 'Payload must be a JSON object.'],
+    ]
+
+    for (const [draft, message] of invalidDrafts) {
+      await payload.setValue(draft)
+      expect(runButton().element.disabled).toBe(true)
+      expect(wrapper.text()).toContain(message)
+    }
+
+    await payload.setValue('{\n  "enabled": true,\n  "count": 2\n}')
+    expect(runButton().element.disabled).toBe(false)
+    await runButton().trigger('click')
+    await flushPromises()
+
+    expect(runAudioTask).toHaveBeenCalledWith(
+      expect.objectContaining({ input: { payload: { enabled: true, count: 2 } } }),
+    )
+  })
+
+  it('omits whitespace-only optional JSON drafts without a parse error', async () => {
+    routeQuery.model = 'audio/tts'
+    paramRegistryFor = () =>
+      audioParamRegistryFixture({
+        workspace_request_fields: [
+          { key: 'text', label: 'Text', type: 'textarea', nested: false, required: true },
+          { key: 'payload', label: 'Payload', type: 'json', nested: false, required: false },
+        ],
+      })
+    getModelConfig.mockResolvedValue({ task: 'tts', model_alias: 'optional-json-demo' })
+    runAudioTask.mockResolvedValue({ text: 'done' })
+
+    const wrapper = mountWorkspace()
+    await flushPromises()
+    await wrapper.get('#audio-task-text').setValue('hello')
+    await wrapper.get('#audio-task-payload').setValue(' \n\t ')
+    await wrapper.get('button[data-label="Run task"]').trigger('click')
+    await flushPromises()
+
+    expect(runAudioTask).toHaveBeenCalledWith(expect.objectContaining({ input: { text: 'hello' } }))
+    expect(runAudioTask.mock.calls[0][0].input).not.toHaveProperty('payload')
+    expect(wrapper.text()).not.toContain('Payload contains invalid JSON')
+  })
+
+  it('preserves text task results exactly in the transcript', async () => {
+    routeQuery.model = 'audio/tts'
+    paramRegistryFor = () =>
+      audioParamRegistryFixture({
+        workspace_request_fields: [
+          { key: 'text', label: 'Text', type: 'textarea', nested: false, required: true },
+        ],
+      })
+    getModelConfig.mockResolvedValue({ task: 'tts', model_alias: 'transcript-demo' })
+    const transcript = '\n  transcript text  \n    indented line\n'
+    runAudioTask.mockResolvedValue(transcript)
+
+    const wrapper = mountWorkspace()
+    await flushPromises()
+    await wrapper.get('#audio-task-text').setValue('hello')
+    await wrapper.get('button[data-label="Run task"]').trigger('click')
+    await flushPromises()
+
+    expect(wrapper.get('.audio-transcript').element.textContent).toBe(transcript)
+  })
+
   it('cancels an in-flight generic task run', async () => {
     routeQuery.model = 'audio/ace'
     routeQuery.tab = 'music'

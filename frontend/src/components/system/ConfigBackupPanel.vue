@@ -55,11 +55,14 @@
 
     <PageSection
       v-if="preview"
+      ref="previewRegion"
       heading-tag="h3"
       variant="plain"
       title="Review changes"
       :description="preview.notice"
+      tabindex="-1"
     >
+      <p class="sr-only" role="status">{{ previewAnnouncement }}</p>
       <p v-if="!preview.applicable" class="page-form__hint">
         Map each unresolved model to an existing model, or skip it, then update the preview.
       </p>
@@ -169,6 +172,8 @@ const localModels = ref([])
 const readError = ref('')
 const message = ref('')
 const messageSeverity = ref('info')
+const previewAnnouncement = ref('')
+const previewRegion = ref(null)
 const previewing = ref(false)
 const applying = ref(false)
 const reconciling = ref(false)
@@ -216,6 +221,7 @@ function cancelPreview() {
   readError.value = ''
   message.value = ''
   messageSeverity.value = 'info'
+  previewAnnouncement.value = ''
   dirty.value = false
   uncertain.value = false
   planId.value = null
@@ -323,6 +329,7 @@ async function onFile(event) {
   const file = event.target.files?.[0]
   readError.value = ''
   message.value = ''
+  previewAnnouncement.value = ''
   uncertain.value = false
   preview.value = null
   planId.value = null
@@ -371,6 +378,12 @@ async function loadPreview() {
     readError.value = error?.response?.data?.detail || 'This backup was rejected.'
   } finally {
     previewing.value = false
+    if (preview.value && !readError.value) {
+      previewAnnouncement.value = preview.value.applicable
+        ? 'Restore preview updated. Review the changes before restoring.'
+        : 'Restore preview updated with unresolved models.'
+      nextTick(() => previewRegion.value?.$el?.focus())
+    }
   }
 }
 

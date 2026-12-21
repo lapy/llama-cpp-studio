@@ -7,13 +7,11 @@
   border: 1px solid var(--border-primary);
   border-radius: var(--radius-xl);
   padding: var(--spacing-lg);
-  margin-bottom: var(--spacing-lg);
-  box-shadow: var(--shadow-md);
   transition: all var(--transition-normal);
 }
 
 .card:hover {
-  box-shadow: var(--shadow-lg);
+  box-shadow: none;
 }
 
 .card-header {
@@ -26,8 +24,8 @@
 }
 
 .card-title {
-  font-size: 1.25rem;
-  font-weight: 700;
+  font-size: var(--section-title-size);
+  font-weight: var(--section-title-weight);
   color: var(--text-primary);
   margin: 0;
 }
@@ -35,23 +33,26 @@
 /* Model Cards */
 .model-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
-  gap: var(--spacing-lg);
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 19rem), 1fr));
+  gap: var(--spacing-md);
   margin-top: var(--spacing-lg);
 }
 
 .model-card {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
   background: var(--bg-card);
   border: 1px solid var(--border-primary);
   border-radius: var(--radius-xl);
   padding: var(--spacing-lg);
   transition: all var(--transition-normal);
-  box-shadow: var(--shadow-md);
 }
 
 .model-card:hover {
-  box-shadow: var(--shadow-lg);
-  transform: translateY(-3px);
+  border-color: var(--border-secondary);
+  background: var(--bg-surface);
+  transform: none;
 }
 
 .model-card-header {
@@ -62,10 +63,10 @@
 }
 
 .model-name {
-  font-weight: 700;
+  font-weight: 600;
   color: var(--text-primary);
   margin-bottom: var(--spacing-sm);
-  font-size: 1.2rem;
+  font-size: 1rem;
   line-height: 1.3;
 }
 
@@ -78,6 +79,7 @@
 .model-meta {
   display: flex;
   flex-direction: column;
+  flex: 1;
   gap: var(--spacing-sm);
   margin: var(--spacing-lg) 0;
   font-size: 0.875rem;
@@ -93,7 +95,7 @@
 .model-actions {
   display: flex;
   gap: var(--spacing-sm);
-  margin-top: var(--spacing-lg);
+  margin-top: auto;
   flex-wrap: wrap;
   padding-top: var(--spacing-md);
   border-top: 1px solid var(--border-primary);
@@ -102,9 +104,21 @@
 /* Model-library cards already separate the action row with their own spacing;
    the shared divider would draw a second rule above the buttons. */
 .model-group .model-actions {
-  margin-top: 0;
+  margin-top: auto;
   padding-top: 0;
   border-top: 0;
+}
+
+/* Keep card actions at their declared height instead of inflating them by viewport width. */
+.model-card
+  .model-actions:not(.model-actions--compact)
+  .model-actions__secondary
+  .model-actions__chip,
+.model-group
+  .model-actions:not(.model-actions--compact)
+  .model-actions__secondary
+  .model-actions__chip {
+  min-block-size: var(--model-action-height);
 }
 
 .model-tags {
@@ -448,35 +462,32 @@
 
 @media (hover: hover) {
   .p-button:hover {
-    transform: translateY(-2px);
-    box-shadow: var(--shadow-md);
+    transform: none;
+    box-shadow: none;
+    border-color: var(--border-secondary);
   }
 }
 
 .p-button:active {
-  transform: translateY(0);
-  box-shadow: var(--shadow-sm);
+  transform: none;
+  box-shadow: none;
 }
 
 /* Button variants — do not apply fills to outlined/text (light-theme contrast). */
 .p-button.p-button-success:not(.p-button-outlined):not(.p-button-text) {
-  background: var(--gradient-success);
+  background: #047857;
   border: none;
   color: #fff;
 }
 
 .p-button.p-button-success:not(.p-button-outlined):not(.p-button-text):hover {
-  box-shadow: var(--shadow-md), var(--glow-success);
+  background: #065f46;
 }
 
 .p-button.p-button-info:not(.p-button-outlined):not(.p-button-text) {
   background: var(--gradient-primary);
   border: none;
   color: var(--bg-primary);
-}
-
-.p-button.p-button-info:not(.p-button-outlined):not(.p-button-text):hover {
-  box-shadow: var(--shadow-md), var(--glow-primary);
 }
 
 [data-theme='light'] .p-button.p-button-info:not(.p-button-outlined):not(.p-button-text) {
@@ -491,7 +502,7 @@
 }
 
 .p-button.p-button-success.p-button-outlined:hover {
-  background: var(--status-success);
+  background: #047857;
   color: #fff;
 }
 
@@ -507,14 +518,14 @@
   color: #fff;
 }
 
-.p-button.p-button-danger {
-  background: var(--gradient-error);
+.p-button.p-button-danger:not(.p-button-outlined):not(.p-button-text) {
+  background: #dc2626;
   border: none;
   color: white;
 }
 
-.p-button.p-button-danger:hover {
-  box-shadow: var(--shadow-md), var(--glow-error);
+.p-button.p-button-danger:not(.p-button-outlined):not(.p-button-text):hover {
+  background: #b91c1c;
 }
 
 .p-button.p-button-secondary {
@@ -536,7 +547,7 @@
 }
 
 .p-button.p-button-danger.p-button-outlined:hover {
-  background: var(--status-error);
+  background: #dc2626;
   color: white;
 }
 
@@ -1296,6 +1307,23 @@
 .p-button.p-button-icon-only.p-button-text.p-button-success:enabled:hover {
   color: var(--status-success, #10b981);
   background: var(--status-success-soft, rgba(16, 185, 129, 0.12));
+}
+
+/* Dense desktop controls stay compact; touch and narrow layouts restore 44px targets. */
+@media (max-width: 640px), (pointer: coarse) {
+  .p-button.p-button-icon-only.p-button-text,
+  .p-button.p-button-icon-only.p-button-text.p-button-sm {
+    width: 2.75rem;
+    height: 2.75rem;
+    min-width: 2.75rem;
+    min-height: 2.75rem;
+  }
+
+  .model-actions.model-actions--compact .model-actions__secondary .model-actions__chip,
+  .model-actions.model-actions--compact .model-actions__menu > summary {
+    inline-size: 2.75rem;
+    min-block-size: 2.75rem;
+  }
 }
 
 /* Tour highlight */
