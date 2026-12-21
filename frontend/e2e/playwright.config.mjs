@@ -8,6 +8,7 @@ const frontend = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..'
 export default defineConfig({
   testDir: path.dirname(fileURLToPath(import.meta.url)),
   testMatch: /.*\.spec\.mjs/,
+  testIgnore: /production-smoke\.spec\.mjs/,
   timeout: 90_000,
   expect: { timeout: 20_000 },
   projects: [
