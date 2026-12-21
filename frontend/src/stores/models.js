@@ -242,9 +242,13 @@ export const useModelStore = defineStore('models', () => {
   }
 
   function clearSearchState() {
+    searchCatalogSeq += 1
+    searchLoading.value = false
     searchQuery.value = ''
     searchLastQuery.value = ''
     searchHasSearched.value = false
+    searchError.value = null
+    searchStale.value = false
     searchResults.value = []
     catalogResults.value = []
     catalogFacets.value = {}

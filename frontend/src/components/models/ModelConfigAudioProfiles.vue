@@ -28,19 +28,22 @@
                 <i
                   v-if="field.description || field.hint"
                   class="pi pi-info-circle param-info"
-                  v-tooltip.top="requestDefaultFieldTooltip(field)"
+                  v-tooltip.top.both="requestDefaultFieldTooltip(field)"
                   tabindex="0"
-                  aria-label="About request default field"
+                  role="img"
+                  :aria-label="`About ${field.label}`"
                 />
               </label>
               <ToggleSwitch
                 v-if="field.type === 'bool'"
                 :model-value="Boolean(fieldValue(field))"
+                :aria-label="field.label"
                 @update:model-value="(value) => updateField(field, value)"
               />
               <InputNumber
                 v-else-if="field.type === 'int' || field.type === 'float'"
                 :model-value="fieldValue(field)"
+                :aria-label="field.label"
                 :minFractionDigits="field.type === 'float' ? 1 : 0"
                 :maxFractionDigits="field.type === 'float' ? 6 : 0"
                 :min="field.minimum"
@@ -51,6 +54,7 @@
               <Textarea
                 v-else-if="field.type === 'textarea'"
                 :model-value="fieldValue(field) || ''"
+                :aria-label="field.label"
                 :placeholder="field.placeholder || ''"
                 rows="2"
                 class="w-full textarea-cli param-input"
@@ -59,6 +63,7 @@
               <Select
                 v-else-if="fieldOptions(field).length"
                 :model-value="fieldValue(field) || ''"
+                :aria-label="field.label"
                 :options="fieldOptions(field)"
                 optionLabel="label"
                 optionValue="value"
@@ -71,6 +76,7 @@
               <InputText
                 v-else
                 :model-value="fieldValue(field) || ''"
+                :aria-label="field.label"
                 :placeholder="field.placeholder || ''"
                 class="param-input"
                 @update:model-value="(value) => updateField(field, value)"
@@ -128,6 +134,7 @@
       <Textarea
         :model-value="apiExample"
         readonly
+        aria-label="API example"
         rows="10"
         class="w-full textarea-cli cmd-preview-textarea"
         autoResize
@@ -169,7 +176,10 @@
           <i
             v-if="param.description"
             class="pi pi-info-circle param-info request-cap-item__info"
-            v-tooltip.top="paramDescriptionTooltip(param)"
+            v-tooltip.top.both="paramDescriptionTooltip(param)"
+            tabindex="0"
+            role="img"
+            :aria-label="`About ${param.label}`"
           />
         </div>
       </div>

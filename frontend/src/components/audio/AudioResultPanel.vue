@@ -21,7 +21,13 @@
           />
         </div>
       </div>
-      <pre v-if="text" class="audio-transcript">{{ text }}</pre>
+      <pre
+        v-if="text"
+        class="audio-transcript"
+        tabindex="0"
+        aria-label="Audio text result"
+        v-text="text"
+      />
     </PageSection>
   </div>
 </template>

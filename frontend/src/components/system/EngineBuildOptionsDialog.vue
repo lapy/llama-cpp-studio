@@ -43,6 +43,7 @@
           <label class="page-form__label" :for="toolkitFieldId">CUDA toolkit</label>
           <Select
             :input-id="toolkitFieldId"
+            aria-label="CUDA toolkit"
             :model-value="config.cuda_toolkit || ''"
             :options="toolkitOptions"
             option-label="label"
@@ -62,6 +63,7 @@
           <label class="page-form__label" :for="buildTypeFieldId">{{ buildTypeLabel }}</label>
           <Select
             :input-id="buildTypeFieldId"
+            :aria-label="buildTypeLabel"
             :model-value="config[buildTypeKey]"
             :options="buildTypes"
             option-label="label"
@@ -85,6 +87,7 @@
             <div v-for="opt in primaryOptions(category)" :key="opt.key" class="toggle-row">
               <ToggleSwitch
                 :model-value="config[opt.key]"
+                :aria-label="opt.label"
                 :disabled="Boolean(opt.disabled)"
                 @update:model-value="setOption(opt.key, $event)"
               />
@@ -105,6 +108,7 @@
               <div v-for="opt in secondaryOptions(category)" :key="opt.key" class="toggle-row">
                 <ToggleSwitch
                   :model-value="config[opt.key]"
+                  :aria-label="opt.label"
                   :disabled="Boolean(opt.disabled)"
                   @update:model-value="setOption(opt.key, $event)"
                 />
@@ -133,6 +137,7 @@
               <div v-if="opt.type === 'bool'" class="toggle-row">
                 <ToggleSwitch
                   :model-value="config[opt.key]"
+                  :aria-label="opt.label"
                   :disabled="Boolean(opt.disabled)"
                   @update:model-value="setOption(opt.key, $event)"
                 />
@@ -149,6 +154,7 @@
                 <small class="page-form__hint">{{ opt.desc }}</small>
                 <InputNumber
                   :model-value="config[opt.key]"
+                  :aria-label="opt.label"
                   :min="opt.min ?? 0"
                   :max="opt.max ?? 256"
                   :disabled="Boolean(opt.disabled)"
@@ -162,6 +168,7 @@
                 <Select
                   v-if="opt.type === 'enum'"
                   :model-value="config[opt.key]"
+                  :aria-label="opt.label"
                   :options="opt.enum_values || []"
                   :disabled="Boolean(opt.disabled)"
                   class="w-full mt-1"
@@ -170,6 +177,7 @@
                 <InputText
                   v-else
                   :model-value="config[opt.key]"
+                  :aria-label="opt.label"
                   :placeholder="opt.placeholder || ''"
                   :disabled="Boolean(opt.disabled)"
                   class="w-full mt-1"

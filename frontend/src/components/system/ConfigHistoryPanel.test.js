@@ -91,6 +91,39 @@ describe('ConfigHistoryPanel', () => {
     expect(wrapper.get('[role="status"]').text()).toContain('restored')
   })
 
+  it('marks only the selected history revision with aria-current', async () => {
+    const secondEntry = {
+      ...entry,
+      id: 'revision-2',
+      created_at: '2026-10-08T10:00:00Z',
+      reason: 'before engine update',
+    }
+    listConfigurationHistory.mockResolvedValue([entry, secondEntry])
+    configurationHistoryDiff.mockImplementation(async (id) => ({
+      ...entry,
+      id,
+      current_revision: 'current-1',
+      changes: [],
+    }))
+
+    const wrapper = mountPanel()
+    await flushPromises()
+    const revisions = wrapper.findAll('.history-list button')
+    expect(revisions).toHaveLength(2)
+    expect(revisions[0].attributes('aria-current')).toBeUndefined()
+    expect(revisions[1].attributes('aria-current')).toBeUndefined()
+
+    await revisions[0].trigger('click')
+    await flushPromises()
+    expect(revisions[0].attributes('aria-current')).toBe('true')
+    expect(revisions[1].attributes('aria-current')).toBeUndefined()
+
+    await revisions[1].trigger('click')
+    await flushPromises()
+    expect(revisions[0].attributes('aria-current')).toBeUndefined()
+    expect(revisions[1].attributes('aria-current')).toBe('true')
+  })
+
   it('shows an empty state with a next action when nothing is recorded', async () => {
     listConfigurationHistory.mockResolvedValueOnce([])
     const wrapper = mountPanel()

@@ -189,13 +189,16 @@
           <div>
             <dt>
               Today
-              <i
-                class="pi pi-info-circle metric-help"
-                v-tooltip.top="
+              <button
+                type="button"
+                class="metric-help"
+                v-tooltip.top.both="
                   'Enforcement total = confirmed usage + active reservations + retained conservative charges.'
                 "
-                aria-hidden="true"
-              />
+                :aria-label="`About daily token usage for ${key.name}`"
+              >
+                <i class="pi pi-info-circle" aria-hidden="true" />
+              </button>
             </dt>
             <dd>
               {{ key.usage.daily_tokens.toLocaleString() }} /
@@ -746,9 +749,17 @@ async function copyKey() {
 
 .metric-help {
   margin-left: 0.25rem;
+  padding: 0;
+  border: 0;
+  background: transparent;
   color: var(--text-secondary);
   font-size: var(--text-xs);
   cursor: help;
+}
+
+.metric-help:focus-visible {
+  outline: 2px solid var(--accent-primary);
+  outline-offset: 2px;
 }
 
 .key-actions {

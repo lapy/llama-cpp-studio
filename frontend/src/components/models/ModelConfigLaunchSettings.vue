@@ -42,7 +42,7 @@
             role="img"
             tabindex="0"
             aria-label="About environment variables"
-            v-tooltip.top="
+            v-tooltip.top.both="
               'Environment variables passed to this model process. CUDA_VISIBLE_DEVICES is set from the GPU control when NVIDIA GPUs are detected. LLAMA_STUDIO_* keys are reserved and ignored.'
             "
           />
@@ -105,7 +105,7 @@
             text
             rounded
             type="button"
-            aria-label="Remove variable"
+            :aria-label="`Remove variable ${item.row.key || item.originalIndex}`"
             class="runtime-env-remove"
             @click="emit('remove-env-row', item.originalIndex)"
           />
@@ -132,7 +132,7 @@
             role="img"
             tabindex="0"
             aria-label="About custom arguments"
-            v-tooltip.top="'Raw CLI flags appended to the server command.'"
+            v-tooltip.top.both="'Raw CLI flags appended to the server command.'"
           />
         </h3>
         <p class="page-form__hint">Extra flags appended after Studio's generated parameters.</p>
@@ -140,6 +140,7 @@
           :model-value="customArgs"
           rows="2"
           placeholder="e.g. --some-flag value --another-flag"
+          aria-label="Custom arguments"
           class="w-full textarea-cli"
           autoResize
           @update:model-value="emit('update:customArgs', $event)"
@@ -170,7 +171,7 @@
           role="img"
           tabindex="0"
           aria-label="About model files"
-          v-tooltip.top="
+          v-tooltip.top.both="
             'Attach a projector (mmproj), one draft model (MTP, DFlash, or DSpark), or Engram tables. Only one draft can be active.'
           "
         />
@@ -179,10 +180,12 @@
       <div v-if="companionsLoading" class="companions-loading">Loading companion options…</div>
       <div v-else class="companions-grid">
         <div class="companion-field">
-          <label class="page-form__label" for="config-mmproj">Projector (mmproj)</label>
+          <label class="page-form__label" for="config-mmproj-input">Projector (mmproj)</label>
           <div class="companion-field__row">
             <Select
               id="config-mmproj"
+              input-id="config-mmproj-input"
+              aria-label="Projector (mmproj)"
               v-model="selectedMmproj"
               :options="mmprojOptions"
               optionLabel="label"
@@ -193,6 +196,7 @@
             />
             <Button
               label="Apply"
+              :aria-label="`Apply projector for ${modelAccessibilityLabel}`"
               icon="pi pi-save"
               size="small"
               severity="success"
@@ -204,10 +208,12 @@
           </div>
         </div>
         <div class="companion-field">
-          <label class="page-form__label" for="config-mtp">MTP draft</label>
+          <label class="page-form__label" for="config-mtp-input">MTP draft</label>
           <div class="companion-field__row">
             <Select
               id="config-mtp"
+              input-id="config-mtp-input"
+              aria-label="MTP draft"
               v-model="selectedMtp"
               :options="mtpOptions"
               optionLabel="label"
@@ -219,6 +225,7 @@
             />
             <Button
               label="Apply"
+              :aria-label="`Apply MTP for ${modelAccessibilityLabel}`"
               icon="pi pi-save"
               size="small"
               severity="success"
@@ -230,10 +237,12 @@
           </div>
         </div>
         <div class="companion-field">
-          <label class="page-form__label" for="config-dflash">DFlash draft</label>
+          <label class="page-form__label" for="config-dflash-input">DFlash draft</label>
           <div class="companion-field__row">
             <Select
               id="config-dflash"
+              input-id="config-dflash-input"
+              aria-label="DFlash draft"
               v-model="selectedDflash"
               :options="dflashOptions"
               optionLabel="label"
@@ -245,6 +254,7 @@
             />
             <Button
               label="Apply"
+              :aria-label="`Apply DFlash for ${modelAccessibilityLabel}`"
               icon="pi pi-save"
               size="small"
               severity="success"
@@ -256,10 +266,12 @@
           </div>
         </div>
         <div class="companion-field">
-          <label class="page-form__label" for="config-dspark">DSpark draft</label>
+          <label class="page-form__label" for="config-dspark-input">DSpark draft</label>
           <div class="companion-field__row">
             <Select
               id="config-dspark"
+              input-id="config-dspark-input"
+              aria-label="DSpark draft"
               v-model="selectedDspark"
               :options="dsparkOptions"
               optionLabel="label"
@@ -271,6 +283,7 @@
             />
             <Button
               label="Apply"
+              :aria-label="`Apply DSpark for ${modelAccessibilityLabel}`"
               icon="pi pi-save"
               size="small"
               severity="success"
@@ -353,6 +366,9 @@ const selectedDspark = ref('')
 
 const modelFormat = computed(() =>
   String(props.model?.format || props.model?.model_format || 'gguf').toLowerCase(),
+)
+const modelAccessibilityLabel = computed(
+  () => props.model?.display_name || props.model?.base_model_name || props.model?.id || 'model',
 )
 const showCompanionsCard = computed(
   () => modelFormat.value === 'gguf' && !!props.model?.huggingface_id,

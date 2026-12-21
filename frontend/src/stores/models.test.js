@@ -188,6 +188,33 @@ describe('models store', () => {
     expect(store.searchResults).toEqual([{ id: 'fresh' }])
   })
 
+  it('clearSearchState invalidates an in-flight catalog request', async () => {
+    let resolveSearch
+    vi.mocked(axios.post).mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          resolveSearch = resolve
+        }),
+    )
+
+    const store = useModelStore()
+    const pending = store.searchCatalog('stale')
+    store.clearSearchState()
+    expect(store.searchLoading).toBe(false)
+
+    resolveSearch({
+      data: { items: [{ id: 'stale' }], total: 1, page: 1, has_more: false },
+    })
+    await expect(pending).resolves.toBeNull()
+
+    expect(store.searchResults).toEqual([])
+    expect(store.catalogResults).toEqual([])
+    expect(store.searchLastQuery).toBe('')
+    expect(store.searchHasSearched).toBe(false)
+    expect(store.catalogTotal).toBe(0)
+    expect(store.searchError).toBeNull()
+  })
+
   it('does not report a failed follow-up read as a failed start or stop', async () => {
     const store = useModelStore()
     vi.mocked(axios.post).mockResolvedValue({ data: { accepted: true } })

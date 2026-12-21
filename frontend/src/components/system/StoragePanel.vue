@@ -388,10 +388,15 @@ onMounted(() => {
 </script>
 
 <style scoped>
+.storage-category > .page-form__hint,
+:deep(.page-section__description) {
+  max-width: 70ch;
+}
+
 .storage-filesystem {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr));
-  gap: 0.85rem;
+  gap: 0.65rem;
   margin: 0;
 }
 
@@ -405,7 +410,7 @@ onMounted(() => {
 }
 
 .storage-filesystem dd {
-  margin: 0.25rem 0 0;
+  margin: 0.15rem 0 0;
   overflow-wrap: anywhere;
 }
 
@@ -426,9 +431,9 @@ onMounted(() => {
 .storage-category {
   display: flex;
   flex-direction: column;
-  gap: 0.65rem;
+  gap: 0.45rem;
   min-width: 0;
-  padding: 1rem 0;
+  padding: 0.75rem 0;
   border-bottom: 1px solid var(--border-primary);
 }
 
@@ -449,8 +454,13 @@ onMounted(() => {
 .storage-category__size {
   margin: 0;
   color: var(--text-secondary);
-  font-size: var(--text-sm);
+  font-size: var(--text-xs);
   font-variant-numeric: tabular-nums;
+}
+
+.storage-category > .page-form__hint {
+  margin: 0;
+  line-height: 1.45;
 }
 
 .storage-share {
@@ -483,8 +493,8 @@ onMounted(() => {
 .storage-result__list {
   display: flex;
   flex-direction: column;
-  gap: 0.4rem;
-  margin: 0.5rem 0 0;
+  gap: 0.25rem;
+  margin: 0.35rem 0 0;
   padding: 0;
   list-style: none;
 }
@@ -518,6 +528,22 @@ onMounted(() => {
 
 .storage-unit__cleanable {
   color: var(--text-secondary);
+}
+
+.storage-unit-list .storage-unit {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 0.25rem 0.75rem;
+  padding: 0.3rem 0;
+}
+
+.storage-unit-list .storage-unit__blocked {
+  grid-column: 1 / -1;
+}
+
+.storage-unit-list .storage-unit__cleanable {
+  justify-self: end;
 }
 
 .storage-keep {
@@ -562,5 +588,19 @@ onMounted(() => {
 .storage-link {
   color: var(--accent-primary);
   margin-left: 0.35rem;
+}
+
+@media (max-width: 640px) {
+  .storage-unit-list .storage-unit {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .storage-unit-list .storage-unit__blocked {
+    grid-column: 1;
+  }
+
+  .storage-unit-list .storage-unit__cleanable {
+    justify-self: start;
+  }
 }
 </style>

@@ -8,13 +8,14 @@
   --bg-tertiary: #25272c;
   --bg-card: #1b1d21;
   --bg-surface: #222429;
+  --bg-elevated: #282b31;
   --surface-ground: #111214;
   --surface-border: rgba(148, 163, 184, 0.16);
 
   /* Text */
   --text-primary: #f8fafc;
   --text-secondary: #a8b0c0;
-  --text-muted: #bdc5d3;
+  --text-muted: #8a93a3;
   --text-color: var(--text-primary);
   --text-color-secondary: var(--text-secondary);
 
@@ -129,6 +130,9 @@
 
   /* Content width (main column inside layout-main). none = fill layout-main like Models. */
   --content-max-width: 1440px;
+  --content-max-wide: 1800px;
+  --page-title-size: clamp(1.5rem, 1.8vw, 1.875rem);
+  --page-title-weight: 650;
 
   /* Responsive Breakpoints */
   --breakpoint-xs: 480px;
@@ -148,12 +152,13 @@
   --bg-tertiary: #eeeef0;
   --bg-card: #ffffff;
   --bg-surface: #f8fafc;
+  --bg-elevated: #f1f5f9;
   --surface-ground: #f2f5fa;
   --surface-border: rgba(15, 23, 42, 0.08);
 
   --text-primary: #0f172a;
   --text-secondary: #475569;
-  --text-muted: #475569;
+  --text-muted: #64748b;
   --text-color: var(--text-primary);
   --text-color-secondary: var(--text-secondary);
 

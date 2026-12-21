@@ -25,7 +25,7 @@
         </template>
         <span v-else class="live-status__text">{{ presentation.statusText }}</span>
         <span class="sr-only" role="status" aria-live="polite">{{
-          presentation.stateAnnouncement
+          recoveryAnnouncement || presentation.stateAnnouncement
         }}</span>
       </span>
       <span v-if="needsAttention" class="footer-attention">Needs attention</span>
@@ -33,7 +33,7 @@
   </footer>
 </template>
 <script setup>
-import { computed } from 'vue'
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useEnginesStore } from '@/stores/engines'
 import { useProgressStore } from '@/stores/progress'
 import { useNow } from '@/composables/useNow'
@@ -43,6 +43,24 @@ const progressStore = useProgressStore()
 const systemStore = useEnginesStore()
 const now = useNow(1000)
 const appVersion = typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '1.0.0'
+const recoveryAnnouncement = ref('')
+let recoveryAnnouncementTimer
+watch(
+  () => progressStore.connectionState,
+  (state, previous) => {
+    clearTimeout(recoveryAnnouncementTimer)
+    if (state === 'live' && previous !== 'live') {
+      recoveryAnnouncement.value = 'Live updates recovered'
+      recoveryAnnouncementTimer = setTimeout(() => {
+        recoveryAnnouncement.value = ''
+      }, 5000)
+    } else {
+      recoveryAnnouncement.value = ''
+    }
+  },
+  { flush: 'sync' },
+)
+onBeforeUnmount(() => clearTimeout(recoveryAnnouncementTimer))
 
 const presentation = computed(() =>
   liveConnectionPresentation(
@@ -81,7 +99,7 @@ function retryConnection() {
   justify-content: flex-start;
   flex-direction: row;
   align-items: center;
-  flex-wrap: nowrap;
+  flex-wrap: wrap;
   gap: 0.65rem;
 }
 .footer-version {
@@ -94,6 +112,8 @@ function retryConnection() {
 .live-status {
   display: inline-flex;
   align-items: center;
+  flex-wrap: wrap;
+  min-width: 0;
   gap: 0.35rem;
   margin-left: auto;
   color: var(--text-secondary);
@@ -140,6 +160,15 @@ function retryConnection() {
   }
   .footer-content {
     font-size: var(--text-xs);
+  }
+}
+
+@media (max-width: 600px) {
+  .footer-content {
+    align-items: flex-start;
+  }
+  .live-status {
+    margin-left: 0;
   }
 }
 </style>

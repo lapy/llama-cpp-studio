@@ -513,7 +513,6 @@
           </div>
         </template>
       </Dialog>
-
       <Dialog
         v-model:visible="templatesDialogVisible"
         header="Configuration templates"
@@ -538,11 +537,11 @@
                   />
                 </label>
               </div>
-
               <div class="config-templates-apply-mode">
                 <label for="tpl-apply-mode">Apply settings as</label>
                 <Select
-                  id="tpl-apply-mode"
+                  input-id="tpl-apply-mode"
+                  aria-label="Apply settings as"
                   v-model="templateApplyForm.apply_engines"
                   :options="templateApplyModeOptions"
                   option-label="label"
@@ -550,14 +549,12 @@
                   class="w-full"
                 />
               </div>
-
               <PersistenceAlert
                 :notice="templateMutationNotice"
                 @retry="retryTemplateMutation"
                 @refresh="refreshTemplateMutation"
               />
               <LoadingState v-if="templateApplyLoading" inline small message="Applying template…" />
-
               <LoadingState
                 v-if="configTemplatesLoading"
                 inline
@@ -647,6 +644,7 @@
                     <div class="config-template-card__actions">
                       <Button
                         label="Apply settings"
+                        :aria-label="`Apply settings ${tpl.name}`"
                         size="small"
                         severity="secondary"
                         outlined
@@ -655,6 +653,7 @@
                       />
                       <Button
                         label="Apply & save"
+                        :aria-label="`Apply & save ${tpl.name}`"
                         size="small"
                         severity="success"
                         outlined
@@ -664,6 +663,7 @@
                       <Button
                         v-if="tpl.include_routing || tpl.has_routing || tpl.has_request_aliases"
                         label="Routing only"
+                        :aria-label="`Routing only ${tpl.name}`"
                         size="small"
                         severity="secondary"
                         :disabled="templateMutationHeld || templateApplyLoading"
@@ -674,7 +674,7 @@
                         text
                         rounded
                         type="button"
-                        aria-label="Rename template"
+                        :aria-label="`Rename template ${tpl.name}`"
                         :disabled="templateMutationHeld"
                         @click="startTemplateEdit(tpl)"
                       />
@@ -684,7 +684,7 @@
                         text
                         rounded
                         type="button"
-                        aria-label="Delete template"
+                        :aria-label="`Delete template ${tpl.name}`"
                         :loading="templateDeleteId === tpl.id"
                         :disabled="templateMutationHeld"
                         @click="deleteConfigTemplate(tpl.id)"
@@ -694,7 +694,6 @@
                 </li>
               </ul>
             </section>
-
             <aside class="config-templates-save">
               <h3>Save current form</h3>
               <p class="config-templates-save__hint">
@@ -723,7 +722,8 @@
               <div class="config-templates-field">
                 <label for="tpl-source">Snapshot from</label>
                 <Select
-                  id="tpl-source"
+                  input-id="tpl-source"
+                  aria-label="Snapshot from"
                   v-model="templateSaveForm.snapshot_source"
                   :options="templateSnapshotSourceOptions"
                   option-label="label"
@@ -734,7 +734,8 @@
               <div class="config-templates-field">
                 <label for="tpl-scope">Engines to include</label>
                 <Select
-                  id="tpl-scope"
+                  input-id="tpl-scope"
+                  aria-label="Engines to include"
                   v-model="templateSaveForm.engines_scope"
                   :options="templateEnginesScopeOptions"
                   option-label="label"
@@ -761,7 +762,6 @@
             </aside>
           </div>
         </div>
-
         <template #footer>
           <div class="dialog-actions">
             <Button

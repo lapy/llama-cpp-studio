@@ -137,6 +137,12 @@
           />
         </template>
       </StateBanner>
+      <StateBanner v-if="modelRegistryError" severity="error" icon="">
+        {{ modelRegistryError }}
+        <template #actions>
+          <Button label="Retry request fields" size="small" @click="retryModelRegistry" />
+        </template>
+      </StateBanner>
 
       <PageSection
         variant="compact"
@@ -213,7 +219,10 @@
         class="config-tab-panel audio-task-layout"
       >
         <PageSection :title="taskLabel">
-          <StateBanner v-if="!workspaceFields.length" severity="info">
+          <StateBanner v-if="jsonValidationErrors.length" severity="error" icon="">
+            {{ jsonValidationErrors.join(' ') }}
+          </StateBanner>
+          <StateBanner v-if="!workspaceFields.length && !modelRegistryError" severity="info">
             The active engine has not provided request fields for this model. Scan the model in
             Configure to discover its inputs.
             <template #actions>
@@ -243,6 +252,7 @@
             <AudioParamField
               :id="`audio-task-${field.key}`"
               v-model="requestValues[field.key]"
+              @update:json="(value) => updateJsonRequestValue(field.key, value)"
               :param="field"
               :options="field.options || []"
               :disabled="taskLoading"
@@ -275,10 +285,10 @@
         <AudioResultPanel
           :error="taskError"
           :clips="resultAudioClips"
+          :text="taskResult"
           :loading="taskLoading"
           @download="onDownloadClip"
         />
-        <pre v-if="taskResult" class="audio-transcript">{{ taskResult }}</pre>
       </div>
     </template>
   </div>
@@ -308,6 +318,7 @@ import { withheldConfirmation } from '@/composables/actionConfirmation'
 import { useModelStore } from '@/stores/models'
 import { useEnginesStore } from '@/stores/engines'
 import { DEFAULT_AUDIO_ENGINE_ID } from '@/engines/registry'
+import { jsonParamDisplay } from '@/engines/audioParamValues'
 import {
   audioInferenceModelId,
   extractAudioClipsFromTaskResult,
@@ -369,8 +380,25 @@ let disposed = false
 let runController = null
 
 const modelRegistry = ref(null)
+const modelRegistryError = ref('')
 const requestValues = ref({})
 const workspaceFields = computed(() => modelRegistry.value?.workspace_request_fields || [])
+const jsonValidationErrors = computed(() =>
+  workspaceFields.value.flatMap((field) => {
+    if (field.type !== 'json') return []
+    const raw = requestValues.value[field.key]
+    if (raw == null || String(raw).trim() === '') return []
+    try {
+      const parsed = JSON.parse(String(raw))
+      if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) {
+        return [`${field.label || field.key} must be a JSON object.`]
+      }
+    } catch {
+      return [`${field.label || field.key} contains invalid JSON.`]
+    }
+    return []
+  }),
+)
 const voicePresetNames = computed(() =>
   Object.keys(selectedConfig.value?.voice_presets || {}).filter(
     (name) => selectedConfig.value.voice_presets[name],
@@ -384,6 +412,8 @@ const taskAction = computed(
 const canRunTask = computed(
   () =>
     canRun.value &&
+    !modelRegistryError.value &&
+    jsonValidationErrors.value.length === 0 &&
     workspaceFields.value.length > 0 &&
     workspaceFields.value.every(
       (field) =>
@@ -603,18 +633,34 @@ async function loadReferenceAudio(modelId) {
 
 async function loadModelRegistry(modelId) {
   modelRegistry.value = null
-  if (!modelId) return
+  modelRegistryError.value = ''
+  if (!modelId) return false
   try {
     const response = await fetch(
       `/api/models/param-registry?engine=${encodeURIComponent(DEFAULT_AUDIO_ENGINE_ID)}&model_id=${encodeURIComponent(modelId)}`,
     )
-    if (!response.ok) return
+    if (!response.ok) {
+      if (selectedModelId.value === modelId)
+        modelRegistryError.value = 'Could not load request fields. Retry before running inference.'
+      return false
+    }
     const registry = await response.json()
-    if (selectedModelId.value !== modelId) return
+    if (selectedModelId.value !== modelId) return false
     modelRegistry.value = registry
+    return true
   } catch {
-    // The generic form stays unavailable until a scan publishes fields.
+    if (selectedModelId.value === modelId)
+      modelRegistryError.value =
+        'Could not load request fields. Retry before running inference; previously loaded fields were not retained.'
+    return false
   }
+}
+
+async function retryModelRegistry() {
+  const modelId = selectedModelId.value
+  if (!modelId) return
+  const loaded = await loadModelRegistry(modelId)
+  if (loaded && selectedModelId.value === modelId) initializeRequestValues(selectedConfig.value)
 }
 
 async function loadWorkspaceData(force = false) {
@@ -678,6 +724,7 @@ watch(selectedModelId, async (id) => {
   configError.value = ''
   requestValues.value = {}
   modelRegistry.value = null
+  modelRegistryError.value = ''
   clearOutputs()
   if (!id) return
   try {
@@ -941,7 +988,10 @@ function applyVoicePreset(name) {
 
 function initializeRequestValues(config) {
   requestValues.value = Object.fromEntries(
-    workspaceFields.value.map((field) => [field.key, requestFieldDefault(field, config)]),
+    workspaceFields.value.map((field) => {
+      const value = requestFieldDefault(field, config)
+      return [field.key, field.type === 'json' ? jsonParamDisplay(value) : value]
+    }),
   )
   const configuredDefault = String(config?.default_voice_preset || '')
   selectedVoicePreset.value = voicePresetNames.value.includes(configuredDefault)
@@ -950,12 +1000,22 @@ function initializeRequestValues(config) {
   if (selectedVoicePreset.value) applyVoicePreset(selectedVoicePreset.value)
 }
 
+function updateJsonRequestValue(key, raw) {
+  requestValues.value[key] = raw ?? ''
+}
+
 function runSchemaTask() {
+  if (jsonValidationErrors.value.length) {
+    taskError.value = jsonValidationErrors.value.join(' ')
+    return
+  }
   if (!canRunTask.value) return
   const input = {}
   for (const field of workspaceFields.value) {
-    const value = requestValues.value[field.key]
+    let value = requestValues.value[field.key]
     if (value == null || value === '') continue
+    if (field.type === 'json' && String(value).trim() === '') continue
+    if (field.type === 'json') value = JSON.parse(String(value))
     if (field.nested) (input.options ||= {})[field.key] = value
     else input[field.key] = value
   }
@@ -989,11 +1049,14 @@ function downloadBlob(blob, name) {
 /* The two-column task layout is an audio-specific exception: the engine form
    and its result panel read as a pair on desktop and stack on narrow screens. */
 @media (min-width: 900px) {
-  .audio-task-layout:has(> :nth-child(2)) {
+  .audio-task-layout {
     display: grid;
     grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr);
     align-items: start;
     gap: 0.75rem;
+  }
+  .audio-task-layout > * {
+    min-width: 0;
   }
 }
 

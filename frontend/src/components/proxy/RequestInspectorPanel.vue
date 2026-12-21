@@ -86,8 +86,29 @@
         {{ replaying ? 'Replaying…' : 'Replay request' }}
       </button>
     </div>
+    <div v-if="curlFallback" class="request-curl-fallback">
+      <label for="request-curl-manual">Manual cURL copy</label>
+      <textarea
+        id="request-curl-manual"
+        ref="curlFallbackInput"
+        :value="curlFallback"
+        rows="4"
+        readonly
+        @focus="$event.target.select()"
+      />
+      <p class="hint">Clipboard access failed. The command is selected; copy it manually.</p>
+    </div>
     <Message v-if="replayError" severity="error" :closable="false">{{ replayError }}</Message>
-    <div v-if="replayResult" class="request-replay-result" data-replay-result>
+    <div
+      v-if="replayResult"
+      ref="replayResultRegion"
+      class="request-replay-result"
+      data-replay-result
+      role="status"
+      aria-live="polite"
+      aria-atomic="true"
+      tabindex="-1"
+    >
       <h3>
         Replay result
         <Tag
@@ -179,6 +200,10 @@ const capturedPayload = computed(() => hasCapturedPayload(props.request))
 const replaying = ref(false)
 const replayError = ref('')
 const replayResult = ref(null)
+const replayResultRegion = ref(null)
+const curlFallback = ref('')
+const curlFallbackInput = ref(null)
+let copyGeneration = 0
 const exportOpen = ref(false)
 const exportRoot = ref(null)
 const exportToggle = ref(null)
@@ -221,6 +246,7 @@ function onExportMenuKeydown(event) {
   if (!items.length) return
   if (event.key === 'Escape') {
     event.preventDefault()
+    event.stopPropagation()
     closeExportMenu({ restoreFocus: true })
     return
   }
@@ -246,6 +272,10 @@ async function replayRequest() {
       `/api/proxy/requests/${encodeURIComponent(props.request.id)}/replay`,
     )
     if (props.request?.id === sourceRequestId) replayResult.value = data
+    if (props.request?.id === sourceRequestId) {
+      await nextTick()
+      if (props.request?.id === sourceRequestId) replayResultRegion.value?.focus()
+    }
   } catch (error) {
     if (props.request?.id === sourceRequestId) {
       replayError.value =
@@ -261,8 +291,13 @@ async function replayRequest() {
 
 async function copyAsCurl() {
   closeExportMenu({ restoreFocus: true })
+  const command = buildCurlCommand(props.request, { origin: currentOrigin() })
+  const generation = ++copyGeneration
+  const requestId = props.request?.id
   try {
-    await copyText(buildCurlCommand(props.request, { origin: currentOrigin() }))
+    await copyText(command)
+    if (generation !== copyGeneration || requestId !== props.request?.id || !props.visible) return
+    curlFallback.value = ''
     toast.add({
       severity: 'success',
       summary: 'cURL command copied',
@@ -272,6 +307,12 @@ async function copyAsCurl() {
       life: 3000,
     })
   } catch (error) {
+    if (generation !== copyGeneration || requestId !== props.request?.id || !props.visible) return
+    curlFallback.value = command
+    await nextTick()
+    if (generation !== copyGeneration || requestId !== props.request?.id || !props.visible) return
+    curlFallbackInput.value?.focus()
+    curlFallbackInput.value?.select()
     toast.add({
       severity: 'error',
       summary: 'Could not copy the cURL command',
@@ -408,14 +449,20 @@ const allRequestFields = ref(false)
 watch(
   () => props.request?.id,
   () => {
+    copyGeneration += 1
     allRequestFields.value = false
+    curlFallback.value = ''
     closeExportMenu()
   },
 )
 watch(
   () => props.visible,
   (visible) => {
-    if (!visible) closeExportMenu()
+    copyGeneration += 1
+    if (!visible) {
+      curlFallback.value = ''
+      closeExportMenu()
+    }
   },
 )
 
@@ -715,6 +762,28 @@ function requestDetail(name) {
   border: 1px solid var(--border-primary);
   border-radius: var(--radius-md);
   background: var(--bg-surface);
+}
+
+.request-curl-fallback {
+  display: grid;
+  gap: 0.35rem;
+  margin: 0.75rem 0;
+}
+
+.request-curl-fallback label {
+  font-size: var(--text-xs);
+  font-weight: 600;
+}
+
+.request-curl-fallback textarea {
+  width: 100%;
+  padding: 0.5rem;
+  border: 1px solid var(--border-primary);
+  border-radius: var(--radius-sm);
+  background: var(--bg-elevated);
+  color: var(--text-primary);
+  font: inherit;
+  resize: vertical;
 }
 
 .request-replay-result h3 {

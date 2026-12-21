@@ -12,12 +12,11 @@
         outlined
         size="small"
         :loading="refreshing"
-        @click="refresh"
+        @click="refresh(true)"
       />
     </template>
-
-    <StateBanner v-if="error" severity="warning">
-      {{ error }}
+    <StateBanner v-if="error || pollingError" severity="warning">
+      {{ pollingError || error }}
       <template #actions>
         <Button
           label="Retry"
@@ -26,30 +25,30 @@
           outlined
           size="small"
           :loading="refreshing"
-          @click="refresh"
+          @click="refresh(true)"
         />
       </template>
     </StateBanner>
-
+    <FreshnessStatus :updated="lastPollingAt" :failed="Boolean(error || pollingError)" />
     <HardwareMetrics />
     <HardwareCudaPanel />
   </PageSection>
 </template>
-
 <script setup>
 import { onBeforeUnmount, onMounted, ref } from 'vue'
 import Button from 'primevue/button'
 import PageSection from '@/components/common/PageSection.vue'
 import StateBanner from '@/components/common/StateBanner.vue'
+import FreshnessStatus from '@/components/common/FreshnessStatus.vue'
 import { useEnginesStore } from '@/stores/engines'
 import HardwareCudaPanel from './HardwareCudaPanel.vue'
 import HardwareMetrics from './HardwareMetrics.vue'
-
 const enginesStore = useEnginesStore()
 const refreshing = ref(false)
 const error = ref('')
-
-async function refresh() {
+const pollingError = ref('')
+const lastPollingAt = ref(0)
+async function refresh(includeStats = false) {
   refreshing.value = true
   const results = await Promise.allSettled([
     enginesStore.fetchSystemStatus(),
@@ -59,8 +58,8 @@ async function refresh() {
     ? 'Some hardware information could not be refreshed. Showing the last available readings.'
     : ''
   refreshing.value = false
+  if (includeStats) await pollSystemStats()
 }
-
 let statsTimer = null
 let statsInFlight = false
 let statsTick = 0
@@ -73,9 +72,10 @@ async function pollSystemStats() {
     await enginesStore.fetchSystemStats()
     statsTick += 1
     if (statsTick % 5 === 0) await enginesStore.fetchGpuInfo()
-  } catch {
-    // Keep the last good readings; a transient read failure is not announced
-    // once per second.
+    lastPollingAt.value = Date.now()
+    pollingError.value = ''
+  } catch (err) {
+    pollingError.value = `Hardware polling failed: ${err?.message || 'unknown error'}. Showing the last available readings.`
   } finally {
     statsInFlight = false
   }

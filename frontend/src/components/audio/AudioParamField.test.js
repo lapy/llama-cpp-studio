@@ -101,6 +101,30 @@ describe('AudioParamField', () => {
     expect(wrapper.emitted('update:json')?.[0]).toEqual(['{"b":2}'])
   })
 
+  it('preserves raw JSON drafts without reformatting them', async () => {
+    const rawDraft = '{\n  "a":1,\n  "b": [2, 3]\n}'
+    const wrapper = mountField({ key: 'payload', type: 'json' }, { modelValue: rawDraft })
+    const textarea = wrapper.find('.textarea-stub')
+
+    expect(textarea.element.value).toBe(rawDraft)
+
+    const editedDraft = '{"a":1, "b": [2, 3]'
+    await textarea.setValue(editedDraft)
+    expect(textarea.element.value).toBe(editedDraft)
+    expect(wrapper.emitted('update:json')?.at(-1)).toEqual([editedDraft])
+    expect(wrapper.emitted('update:modelValue')).toBeUndefined()
+
+    await wrapper.setProps({ modelValue: editedDraft })
+    expect(textarea.element.value).toBe(editedDraft)
+
+    const rerenderedDraft = '{ "a": 1, "b": [2, 3] }'
+    textarea.element.setSelectionRange(4, 4)
+    await textarea.trigger('input')
+    expect(textarea.element.selectionStart).toBe(4)
+    await wrapper.setProps({ modelValue: rerenderedDraft })
+    expect(textarea.element.value).toBe(rerenderedDraft)
+  })
+
   it('falls back to InputText with default placeholder', () => {
     const wrapper = mountField({ key: 'host', type: 'string', default: '127.0.0.1' })
     const input = wrapper.find('.text-stub')
