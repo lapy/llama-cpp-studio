@@ -378,6 +378,7 @@ class GenericNativeInstaller(CancellableOperationManager):
             "publish.forget": self._publish_forget,
             "smoke.test": self._smoke_test,
             "toolchain.ensure": self._handler_toolchain,
+            "vcs.sync": self._handler_workspace_checkout,
             "vcs.workspace_checkout": self._handler_workspace_checkout,
         }
 
