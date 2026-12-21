@@ -1,7 +1,7 @@
 import { mount } from '@vue/test-utils'
 import { describe, expect, it } from 'vitest'
 
-import { presentationForEngine } from '@/engines/registry'
+import { ENGINE_DESCRIPTORS, presentationForEngine } from '@/engines/registry'
 import ModelConfigOverview from './ModelConfigOverview.vue'
 
 const PageSection = {
@@ -30,26 +30,35 @@ function mountOverview(engineOptions) {
 
 describe('ModelConfigOverview engine picker', () => {
   it('uses server-described engine presentation for logos and icon fallbacks', () => {
+    const localEngineId = Object.keys(ENGINE_DESCRIPTORS)[0]
     const engines = [
       {
-        value: '1catrt',
-        label: '1CatRT',
-        descriptor: { id: '1catrt', label: '1CatRT', ui_kind: 'rust_native' },
+        value: 'fixture_rust_engine',
+        label: 'Fixture rust engine',
+        descriptor: {
+          id: 'fixture_rust_engine',
+          label: 'Fixture rust engine',
+          ui_kind: 'rust_native',
+        },
       },
       {
-        value: 'revolta',
-        label: 'ReVolta',
-        descriptor: { id: 'revolta', label: 'ReVolta', ui_kind: 'venv' },
+        value: 'fixture_second_rust_engine',
+        label: 'Second fixture rust engine',
+        descriptor: {
+          id: 'fixture_second_rust_engine',
+          label: 'Second fixture rust engine',
+          ui_kind: 'rust_native',
+        },
       },
       {
-        value: 'llama_cpp',
-        label: 'llama.cpp',
-        descriptor: { id: 'llama_cpp', label: 'llama.cpp', ui_kind: 'native' },
+        value: localEngineId,
+        label: ENGINE_DESCRIPTORS[localEngineId].label,
+        descriptor: { id: localEngineId, label: 'Local fixture engine', ui_kind: 'native' },
       },
       {
-        value: 'unknown_venv',
-        label: 'Unknown venv',
-        descriptor: { id: 'unknown_venv', label: 'Unknown venv', ui_kind: 'venv' },
+        value: 'fixture_venv_engine',
+        label: 'Fixture venv engine',
+        descriptor: { id: 'fixture_venv_engine', label: 'Fixture venv engine', ui_kind: 'venv' },
       },
     ]
     const wrapper = mountOverview(engines)
