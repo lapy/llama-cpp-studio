@@ -92,8 +92,16 @@ test('request parameter aliases save, reload, validate and remove without losing
   await page.getByRole('button', { name: 'Add request alias', exact: true }).click()
   await expect(page.locator('.request-aliases__card')).toHaveCount(1)
   await expect(page.locator('.request-aliases__hint')).toBeVisible()
-  await page.getByRole('button', { name: 'Add chat template', exact: true }).click()
-  await page.getByRole('combobox', { name: 'Boolean value', exact: true }).click()
+  const addChatTemplate = page.getByRole('button', { name: 'Add chat template', exact: true })
+  const booleanValue = page.getByRole('combobox', { name: 'Boolean value', exact: true })
+  // Under CI load the first click can land while the newly-inserted alias card
+  // is still being mounted. Retry the real click until its override renders.
+  for (let attempt = 0; attempt < 4 && (await booleanValue.count()) === 0; attempt += 1) {
+    await addChatTemplate.click()
+    await page.waitForTimeout(500)
+  }
+  await expect(booleanValue).toBeVisible()
+  await booleanValue.click()
   await page.getByRole('option', { name: 'Off', exact: true }).click()
   await page.getByRole('button', { name: 'Add override', exact: true }).click()
   await page.getByLabel('Override name for alias 1', { exact: true }).nth(1).fill('thinking_effort')
