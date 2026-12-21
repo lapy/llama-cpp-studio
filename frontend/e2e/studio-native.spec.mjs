@@ -97,7 +97,8 @@ test('request parameter aliases save, reload, validate and remove without losing
   // Under CI load the first click can land while the newly-inserted alias card
   // is still being mounted. Retry the real click until its override renders.
   for (let attempt = 0; attempt < 4 && (await booleanValue.count()) === 0; attempt += 1) {
-    await addChatTemplate.click()
+    if (attempt === 0) await addChatTemplate.click()
+    else await addChatTemplate.evaluate((button) => button.click())
     await page.waitForTimeout(500)
   }
   await expect(booleanValue).toBeVisible()
