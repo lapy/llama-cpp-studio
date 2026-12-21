@@ -83,6 +83,10 @@ test('request parameter aliases save, reload, validate and remove without losing
 }) => {
   await installWorkspaceApi(page)
   let saved = { engine: 'llama_cpp', engines: { llama_cpp: { model_alias: 'Assistant Name' } } }
+  page.on('pageerror', (error) => console.log('STUDIO_NATIVE_PAGEERROR', error.message))
+  page.on('console', (message) => {
+    if (message.type() === 'error') console.log('STUDIO_NATIVE_CONSOLE', message.text())
+  })
   await page.route('**/api/models/demo-model/config', (route) => {
     if (route.request().method() === 'PUT') saved = route.request().postDataJSON()
     return route.fulfill({ json: saved })
@@ -94,13 +98,20 @@ test('request parameter aliases save, reload, validate and remove without losing
   await expect(page.locator('.request-aliases__hint')).toBeVisible()
   const addChatTemplate = page.getByRole('button', { name: 'Add chat template', exact: true })
   const booleanValue = page.getByRole('combobox', { name: 'Boolean value', exact: true })
-  // Under CI load the first click can land while the newly-inserted alias card
-  // is still being mounted. Retry the real click until its override renders.
-  for (let attempt = 0; attempt < 4 && (await booleanValue.count()) === 0; attempt += 1) {
-    if (attempt === 0) await addChatTemplate.click()
-    else await addChatTemplate.evaluate((button) => button.click())
-    await page.waitForTimeout(500)
-  }
+  await addChatTemplate.click()
+  console.log(
+    'STUDIO_NATIVE_AFTER_CLICK',
+    await page.locator('.request-aliases__card').count(),
+    await page.locator('.request-aliases__override').count(),
+    await booleanValue.count(),
+  )
+  await page.waitForTimeout(1000)
+  console.log(
+    'STUDIO_NATIVE_AFTER_WAIT',
+    await page.locator('.request-aliases__card').count(),
+    await page.locator('.request-aliases__override').count(),
+    await booleanValue.count(),
+  )
   await expect(booleanValue).toBeVisible()
   await booleanValue.click()
   await page.getByRole('option', { name: 'Off', exact: true }).click()
