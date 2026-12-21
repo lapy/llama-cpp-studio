@@ -418,13 +418,17 @@ class GenericNativeInstaller(CancellableOperationManager):
         back to the process code for those callers.
         """
         del append
+        from backend.engines.native_progress import native_stage_message, native_stage_window
+
         try:
             await self._run_build_command(
                 [str(token) for token in argv],
                 stage=str(operation),
                 cwd=cwd,
                 env=env,
-                base_message=str(operation),
+                base_message=native_stage_message(operation) or str(operation),
+                progress_window=getattr(self, "_active_build_window", None)
+                or native_stage_window(operation),
             )
             return 0
         except Exception as exc:  # noqa: BLE001 — callers decide from the exit code
@@ -459,13 +463,17 @@ class GenericNativeInstaller(CancellableOperationManager):
         from backend.engines.python.rust_toolchain import ensure_rust
 
         env = dict(requirements.get("build_env") or {})
+        previous_window = getattr(self, "_active_build_window", None)
         self._active_build_window = tuple(options.get("progress_window") or (4, 16))
-        await ensure_rust(
-            self,
-            env,
-            self._managed_tools_dir("rust"),
-            installer_url=str(options.get("installer_url") or "https://sh.rustup.rs"),
-        )
+        try:
+            await ensure_rust(
+                self,
+                env,
+                self._managed_tools_dir("rust"),
+                installer_url=str(options.get("installer_url") or "https://sh.rustup.rs"),
+            )
+        finally:
+            self._active_build_window = previous_window
         output_key = str(options.get("output_key") or "build_env")
         return {output_key: env}
 
@@ -965,6 +973,7 @@ class GenericNativeInstaller(CancellableOperationManager):
         env: Optional[Mapping[str, str]] = None,
         progress: int = 0,
         base_message: str = "",
+        progress_window: Optional[Sequence[int]] = None,
     ) -> List[str]:
         """Stream one build command through the shared native runner."""
         from backend.engines.native_build import run_streaming_command
@@ -985,6 +994,7 @@ class GenericNativeInstaller(CancellableOperationManager):
             cwd=cwd,
             env=env,
             command_label=self.label,
+            progress_window=progress_window,
         )
 
     async def _emit_build_progress(

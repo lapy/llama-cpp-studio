@@ -89,6 +89,7 @@ async def run_streaming_command(
     env: Optional[Mapping[str, str]] = None,
     start_new_session: Optional[bool] = None,
     command_label: str = "engine",
+    progress_window: Optional[Sequence[int]] = None,
 ) -> List[str]:
     """Run ``argv`` to completion, streaming lines into progress callbacks.
 
@@ -98,6 +99,11 @@ async def run_streaming_command(
     ``is_cancelled()`` reports a request (checked before spawn and per line).
     """
     from backend.build_progress import BuildProgressTracker, cmake_stage_window
+    from backend.engines.native_progress import (
+        RustBuildProgressTracker,
+        is_rust_progress_stage,
+        native_stage_window,
+    )
 
     if is_cancelled():
         raise _cancelled(cancel_message)
@@ -115,10 +121,21 @@ async def run_streaming_command(
     lines: List[str] = []
     pending: List[str] = []
     last_emit = time.monotonic()
-    floor, ceil = cmake_stage_window(stage)
-    # Prefer the shared cmake window; allow callers to start mid-stage.
-    floor = min(floor, int(progress))
-    tracker = BuildProgressTracker(floor=floor, ceil=ceil, progress=max(int(progress), floor))
+    if progress_window is None:
+        progress_window = native_stage_window(stage)
+    rust_progress = is_rust_progress_stage(stage)
+    if progress_window is not None:
+        floor, ceil = int(progress_window[0]), int(progress_window[1])
+        start = min(ceil, max(int(progress), floor))
+    else:
+        floor, ceil = cmake_stage_window(stage)
+        # Prefer the shared cmake window; allow callers to start mid-stage.
+        floor = min(floor, int(progress))
+        start = max(int(progress), floor)
+    tracker = RustBuildProgressTracker(
+        BuildProgressTracker(floor=floor, ceil=ceil, progress=start),
+        rust_progress=rust_progress,
+    )
     try:
         assert process.stdout is not None
 
@@ -147,6 +164,10 @@ async def run_streaming_command(
                     break
                 if pending and (time.monotonic() - last_emit) >= 0.4:
                     await flush_pending()
+                if rust_progress and (time.monotonic() - last_emit) >= 1.0:
+                    if tracker.advance_idle() is not None:
+                        await emit(stage, tracker.progress, base_message, [], lines)
+                        last_emit = time.monotonic()
                 continue
             if not chunk:
                 break

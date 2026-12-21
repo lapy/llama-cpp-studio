@@ -193,7 +193,7 @@ recipes:
       - '8'
       cwd_from: checkout
       env_from: build_env
-      stage: build
+      stage: native_cmake_build
       progress: 30
       progress_message: Building 1CatRT SM70 CUDA kernels
   - id: build_onecat
@@ -213,7 +213,7 @@ recipes:
       - onecat
       cwd_from: checkout
       env_from: build_env
-      stage: build
+      stage: native_rust_build
       error: cargo build of onecat failed with status {code}
   - id: install_cuda_library
     uses: exec.run_logged
@@ -230,7 +230,7 @@ recipes:
       - build/cpp/lib1cat_sm70.so
       - crates/target/release/lib1cat_sm70.so
       cwd_from: checkout
-      stage: build
+      stage: native_install_artifact
       error: failed to install lib1cat_sm70.so beside onecat
   - id: capture_commit
     uses: vcs.capture_commit
@@ -319,7 +319,7 @@ recipes:
       - '8'
       cwd_from: checkout
       env_from: build_env
-      stage: build
+      stage: native_cmake_build
       progress: 30
       progress_message: Building 1CatRT SM70 CUDA kernels
   - id: build_onecat
@@ -339,7 +339,7 @@ recipes:
       - onecat
       cwd_from: checkout
       env_from: build_env
-      stage: build
+      stage: native_rust_build
       error: cargo build of onecat failed with status {code}
   - id: install_cuda_library
     uses: exec.run_logged
@@ -354,7 +354,7 @@ recipes:
       - build/cpp/lib1cat_sm70.so
       - crates/target/release/lib1cat_sm70.so
       cwd_from: checkout
-      stage: build
+      stage: native_install_artifact
       error: failed to install lib1cat_sm70.so beside onecat
   - id: capture_commit
     uses: vcs.capture_commit

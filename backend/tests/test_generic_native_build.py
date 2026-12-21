@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import os
 import sys
+from types import SimpleNamespace
 
 import pytest
 
@@ -273,6 +274,104 @@ async def test_runner_streams_lines_and_returns_them():
     assert calls and calls[0][0] == "build"
     assert calls[-1][2] == "Building"  # final completion emit
     assert calls[-1][3] == []
+
+
+@pytest.mark.asyncio
+async def test_runner_honors_an_explicit_progress_window_for_toolchain_preflight():
+    calls: list = []
+
+    async def noop() -> None:
+        return None
+
+    await run_streaming_command(
+        _script("print('rustc 1.95.0')"),
+        stage="rust_check",
+        progress=0,
+        base_message="Checking Rust",
+        emit=_noop_emit(calls),
+        is_cancelled=lambda: False,
+        terminate=noop,
+        command_label="test",
+        progress_window=(4, 16),
+    )
+
+    assert calls
+    assert max(progress for _stage, progress, _message, _lines in calls) == 16
+    assert calls[-1][1] == 16
+
+
+@pytest.mark.asyncio
+async def test_runner_advances_a_rust_stage_only_up_to_its_declared_ceiling():
+    calls: list = []
+
+    async def noop() -> None:
+        return None
+
+    await run_streaming_command(
+        _script("for i in range(120): print('   Compiling crate%d v1.0' % i)"),
+        stage="native_rust_build",
+        progress=0,
+        base_message="Compiling Rust",
+        emit=_noop_emit(calls),
+        is_cancelled=lambda: False,
+        terminate=noop,
+        command_label="test",
+    )
+
+    intermediate = [progress for _stage, progress, _message, _lines in calls[:-1]]
+    assert calls[0][1] >= 48
+    assert any(progress > 48 for progress in intermediate)
+    assert max(intermediate) < 90
+    assert calls[-1][1] == 90
+
+
+@pytest.mark.asyncio
+async def test_native_logged_preflight_uses_the_active_toolchain_progress_window(
+    installer, tmp_path
+):
+    calls: list = []
+
+    async def emit(stage, progress, message, new_lines, all_lines):
+        calls.append((stage, progress, message))
+
+    installer._emit_build_progress = emit
+    installer._active_build_window = (4, 16)
+    code = await installer._run_logged(
+        _script("print('rustc 1.95.0')"),
+        "rust_check",
+    )
+
+    assert code == 0
+    assert calls
+    assert max(progress for _stage, progress, _message in calls) <= 16
+
+
+@pytest.mark.asyncio
+async def test_native_toolchain_handler_scopes_its_declared_progress_window(installer, monkeypatch):
+    from backend.engines.python import rust_toolchain
+
+    seen: dict = {}
+
+    async def fake_ensure(host, env, managed_root, *, installer_url):
+        seen["window"] = host._active_build_window
+        seen["url"] = installer_url
+
+    monkeypatch.setattr(rust_toolchain, "ensure_rust", fake_ensure)
+    output = await installer._handler_toolchain(
+        SimpleNamespace(
+            with_={
+                "kind": "rust",
+                "installer_url": "https://example.test/rustup.sh",
+                "progress_window": [4, 16],
+            }
+        ),
+        {"build_env": {}},
+        {},
+    )
+
+    assert seen == {"window": (4, 16), "url": "https://example.test/rustup.sh"}
+    assert installer._active_build_window is None
+    assert output == {"build_env": {}}
 
 
 @pytest.mark.asyncio
