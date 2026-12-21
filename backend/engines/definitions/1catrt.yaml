@@ -268,10 +268,9 @@ recipes:
     - input.engine_root
     produces:
     - build_env
-  - id: checkout
-    uses: vcs.workspace_checkout
+  - id: sync_checkout
+    uses: vcs.sync
     requires:
-    - input.repo_url
     - input.branch
     produces:
     - checkout

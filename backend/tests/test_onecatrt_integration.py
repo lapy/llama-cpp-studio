@@ -113,6 +113,12 @@ def test_onecatrt_uses_the_declared_release_archive_host():
     assert installer.engine_id == ENGINE_ID
 
 
+def test_onecatrt_sync_uses_the_sync_executor_checkout_primitive():
+    sync = materialize_plan(_definition(), "sync")
+    checkout = sync.by_id("sync_checkout")
+    assert checkout.primitive == "vcs.sync"
+
+
 def test_legacy_definition_tracks_the_archived_python_line():
     legacy = load_default_engine_definitions().get(LEGACY_ENGINE_ID)
     assert legacy is not None
