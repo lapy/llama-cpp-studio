@@ -708,6 +708,31 @@ async def test_sync_republishes_the_recorded_version(tmp_path, store, activation
         await installer.sync_source_version({**row, "install_type": "release"})
 
 
+@pytest.mark.asyncio
+async def test_sync_clears_a_previous_failed_build_status(tmp_path, store, activations):
+    installer = _installer(tmp_path)
+    row, install_dir = _seed_active_install(store, tmp_path, version="source-main")
+    store.update_engine_version(
+        NATIVECRAFT_ID,
+        "source-main",
+        {"build_status": "failed", "build_error": "previous refresh failed"},
+    )
+
+    await installer.sync_source_version(
+        {
+            "version": "source-main",
+            "install_type": "source",
+            "install_dir": str(install_dir),
+            "source_branch": "main",
+            "source_repo": REPO_URL,
+        }
+    )
+
+    updated = store.get_engine_versions(NATIVECRAFT_ID)[0]
+    assert updated["build_status"] == "ready"
+    assert updated.get("build_error") is None
+
+
 # --- the flows execute the definition's plan, filtered handlers and context ------
 
 

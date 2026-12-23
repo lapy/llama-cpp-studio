@@ -64,6 +64,21 @@ anchors caches under the install dir, and exposes the shared Rust toolchain.
 instead of embedding the build directory. The library is placed next to
 `onecat`, so the source-built binary resolves it without a build-host path.
 
+Both source and sync recipes layer Studio's shared ccache after checkout
+(`env.compose_ccache`, with the checkout as the ccache base directory). The
+native CMake configure step forwards the composed
+`CMAKE_C_COMPILER_LAUNCHER` / `CMAKE_CXX_COMPILER_LAUNCHER` /
+`CMAKE_CUDA_COMPILER_LAUNCHER` values to CMake explicitly, including when an
+existing build tree has cached launcher settings; CUDA is launched through
+ccache only when the installed ccache supports nvcc. The CMake build tree and
+Cargo target directory are ignored files inside the checkout, so sync keeps
+them for incremental builds as well. In a live main-branch refresh test, the
+first ccache-enabled compile filled the cache with 171 misses; after deleting
+the CMake build tree, the next refresh got 167 hits out of 175 compile calls
+(the 8 misses were files changed by a concurrent upstream `main` commit), and
+the CMake phase fell from about 3m31s to 32s. A Rust rebuild for a changed
+upstream commit remains the dominant part of that refresh.
+
 The runtime profile declares `env.cuda: '12.8'`: a source build links the
 managed CUDA 12.8 runtime libraries (for example `libcudart.so.12`) rather than
 bundling them, while the release archive's bundled libraries still resolve via

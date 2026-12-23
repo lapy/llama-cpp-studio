@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from backend.engines.adapters import get_native_installer
+from backend.engines.adapters import get_engine_installer, get_native_installer
 from backend.engines.definitions import load_default_engine_definitions, materialize_plan
 from backend.engines.definitions.primitives import SHARED_PRIMITIVES
 
@@ -41,3 +41,26 @@ def test_native_recipes_have_handlers_for_every_primitive(engine_id):
         used = {step.primitive for step in plan.steps}
         missing = sorted(used - handlers)
         assert not missing, f"{engine_id}/{recipe_name}: {missing}"
+
+
+@pytest.mark.parametrize(
+    "engine_id",
+    sorted(
+        engine_id
+        for engine_id, definition in load_default_engine_definitions().definitions.items()
+        if str(getattr(definition, "native_host", "") or "").strip()
+        and bool(getattr(definition, "lifecycle", ()))
+        and any(str(name) == "sync" for name, _steps in definition.recipes)
+    ),
+)
+def test_native_sync_route_installer_covers_every_sync_primitive(engine_id):
+    """`get_engine_installer` (used by the shared sync route) must select the
+    declared native host, not the generic venv installer."""
+    definition = _definitions()[engine_id]
+    installer = get_engine_installer(engine_id)
+    native = get_native_installer(engine_id)
+    assert installer is native or type(installer) is type(native)
+    handlers = set(installer._plan_handler_map()) | set(SHARED_PRIMITIVES)
+    plan = materialize_plan(definition, "sync")
+    missing = sorted({step.primitive for step in plan.steps} - handlers)
+    assert not missing, f"{engine_id}/sync: {missing}"
