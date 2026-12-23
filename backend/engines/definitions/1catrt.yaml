@@ -148,6 +148,15 @@ recipes:
     - input.branch
     produces:
     - checkout
+  - id: layer_ccache
+    uses: env.compose_ccache
+    requires:
+    - checkout
+    - build_env
+    with:
+      env_from: build_env
+      path_from: checkout
+      build_inside_checkout: true
   - id: ensure_rust
     uses: toolchain.ensure
     requires:
@@ -274,6 +283,15 @@ recipes:
     - input.branch
     produces:
     - checkout
+  - id: layer_ccache
+    uses: env.compose_ccache
+    requires:
+    - checkout
+    - build_env
+    with:
+      env_from: build_env
+      path_from: checkout
+      build_inside_checkout: true
   - id: ensure_rust
     uses: toolchain.ensure
     requires:

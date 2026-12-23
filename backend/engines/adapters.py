@@ -30,6 +30,12 @@ def _definition_installer(engine_id: str) -> Optional[EngineInstaller]:
     definition = load_default_engine_definitions().definitions.get(str(engine_id or ""))
     if definition is None or not definition.lifecycle:
         return None
+    # A native-host definition (release archive, cmake source, ...) must use
+    # that host wherever an installer is looked up.  Falling back to the
+    # GenericVenvInstaller here makes source sync/retry plans fail before any
+    # build step with "uses unimplemented primitive 'cmake.configure'".
+    if str(getattr(definition, "native_host", "") or "").strip():
+        return get_native_installer(definition.id)
     from backend.engines.python.generic import get_definition_installer
 
     return get_definition_installer(definition.id)

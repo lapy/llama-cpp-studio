@@ -47,7 +47,7 @@ from backend.engines.activation import activate_engine_version
 from backend.engines.definitions import make_engine_runner, materialize_plan
 from backend.engines.definitions.executor import PrimitiveExecutionError, execute_plan
 from backend.engines.definitions.schema import EngineDefinition
-from backend.engines.lifecycle import mark_engine_version_ready
+from backend.engines.lifecycle import BUILD_STATUS_READY, mark_engine_version_ready
 from backend.engines.native_support import native_binary_candidates
 from backend.engines.python.installer import utcnow
 from backend.logging_config import get_logger
@@ -786,6 +786,11 @@ class GenericNativeInstaller(CancellableOperationManager):
             if value:
                 row[name[: -len("_from")]] = value
         row.update(self._row_extras(context))
+        # A successful sync/rebuild clears the row's previous failure state
+        # (the shared sync route can replay a row left failed by a prior
+        # refresh); the build reached its final recipe step, so it is ready.
+        row["build_status"] = BUILD_STATUS_READY
+        row["build_error"] = None
         if self._get_store().update_engine_version(self.engine_id, version_name, row) is None:
             raise PrimitiveExecutionError(f"Version '{version_name}' disappeared during the update")
         mark_runtime_changed()
@@ -921,15 +926,33 @@ class GenericNativeInstaller(CancellableOperationManager):
 
     async def _run_cmake_step(self, step, context: Mapping[str, Any], *, default_stage: str):
         stage = str(step.with_.get("stage") or default_stage)
-        argv = self._declared_argv(step, context)
+        argv = list(self._declared_argv(step, context) or ())
         if not argv:
             raise PrimitiveExecutionError(f"{stage} requires an argv (argv or argv_from)")
+        env = self._declared_env(step, context)
+        if default_stage == "configure" and env:
+            # An existing build tree keeps its cached launcher variables, so
+            # env-only CMAKE_<LANG>_COMPILER_LAUNCHER is not enough after the
+            # first configure. Forward the composed ccache env explicitly;
+            # CCache's helper only sets these when ccache is installed and,
+            # for CUDA, new enough to cache nvcc safely.
+            for name in (
+                "CMAKE_C_COMPILER_LAUNCHER",
+                "CMAKE_CXX_COMPILER_LAUNCHER",
+                "CMAKE_CUDA_COMPILER_LAUNCHER",
+            ):
+                launcher = str(env.get(name) or "").strip()
+                if not launcher:
+                    continue
+                if any(token == f"-D{name}" or token.startswith(f"-D{name}=") for token in argv):
+                    continue
+                argv.append(f"-D{name}={launcher}")
         try:
             await self._run_build_command(
                 argv,
                 stage=stage,
                 cwd=self._declared_cwd(step, context),
-                env=self._declared_env(step, context),
+                env=env,
                 progress=int(step.with_.get("progress") or 0),
                 base_message=str(step.with_.get("progress_message") or ""),
             )

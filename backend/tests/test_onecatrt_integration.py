@@ -14,6 +14,7 @@ import hashlib
 import os
 import tarfile
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -126,6 +127,9 @@ def test_onecatrt_source_and_sync_share_the_progress_bands():
         assert steps["build_sm70"].with_["stage"] == "native_cmake_build"
         assert steps["build_onecat"].with_["stage"] == "native_rust_build"
         assert steps["install_cuda_library"].with_["stage"] == "native_install_artifact"
+        cache = steps["layer_ccache"]
+        assert cache.primitive == "env.compose_ccache"
+        assert cache.with_["build_inside_checkout"] is True
 
 
 def test_legacy_definition_tracks_the_archived_python_line():
@@ -741,6 +745,55 @@ async def test_onecatrt_source_recipe_builds_cmake_cargo_and_publishes(monkeypat
         if command["argv"][0] in {"cmake", "cargo"}:
             assert command["cwd"] == checkout
             assert command["env"]["ONECAT_RELEASE_BUILD"] == "1"
+
+
+@pytest.mark.asyncio
+async def test_native_cmake_configure_forwards_ccache_launchers(tmp_path):
+    installer = ReleaseArchiveInstaller(
+        _definition(),
+        install_root=str(tmp_path / "1catrt"),
+        log_path=str(tmp_path / "1catrt.log"),
+    )
+    captured = {}
+
+    async def fake_run(argv, **kwargs):
+        captured["argv"] = list(argv)
+        captured["env"] = dict(kwargs.get("env") or {})
+
+    installer._run_build_command = fake_run
+    step = SimpleNamespace(
+        with_={
+            "argv": ["cmake", "-S", "csrc/sm70", "-B", "build/cpp"],
+            "env_from": "build_env",
+            "stage": "configure",
+        }
+    )
+    env = {
+        "CMAKE_CXX_COMPILER_LAUNCHER": "/usr/bin/ccache",
+        "CMAKE_CUDA_COMPILER_LAUNCHER": "/usr/bin/ccache",
+    }
+    await installer._cmake_configure(step, {}, {"build_env": env})
+    assert "-DCMAKE_CXX_COMPILER_LAUNCHER=/usr/bin/ccache" in captured["argv"]
+    assert "-DCMAKE_CUDA_COMPILER_LAUNCHER=/usr/bin/ccache" in captured["argv"]
+    assert captured["env"] == env
+
+    explicit = SimpleNamespace(
+        with_={
+            "argv": [
+                "cmake",
+                "-S",
+                "csrc/sm70",
+                "-DCMAKE_CUDA_COMPILER_LAUNCHER=/custom/ccache",
+            ],
+            "env_from": "build_env",
+            "stage": "configure",
+        }
+    )
+    await installer._cmake_configure(explicit, {}, {"build_env": env})
+    cuda_args = [
+        token for token in captured["argv"] if token.startswith("-DCMAKE_CUDA_COMPILER_LAUNCHER=")
+    ]
+    assert cuda_args == ["-DCMAKE_CUDA_COMPILER_LAUNCHER=/custom/ccache"]
 
 
 async def test_native_build_env_pins_cuda_host_compiler_and_build_vars(monkeypatch, tmp_path):

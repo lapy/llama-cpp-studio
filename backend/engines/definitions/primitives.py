@@ -431,7 +431,10 @@ async def run_shared_primitive(
 
         base.update(
             ccache_environment(
-                ccache_base_dir(path or os.getcwd()),
+                ccache_base_dir(
+                    path or os.getcwd(),
+                    build_inside_checkout=bool(with_.get("build_inside_checkout")),
+                ),
                 launchers=True,
                 cuda=True,
             )
