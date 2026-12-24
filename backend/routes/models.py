@@ -212,39 +212,26 @@ def catalog_config_summary(raw: Optional[Any]) -> Dict[str, Any]:
     """Fields the library and routing picker need. Engine parameters stay on GET /config."""
     if not isinstance(raw, dict):
         return {}
+    normalized = normalize_model_config(raw)
     summary: Dict[str, Any] = {}
     engine = raw.get("engine")
     if isinstance(engine, str) and engine:
         summary["engine"] = engine
-    for key in ("task", "family", "model_alias"):
+    for key in ("task", "family"):
         value = raw.get(key)
         if isinstance(value, str) and value:
             summary[key] = value
+    alias = normalized.get("model_alias")
+    if isinstance(alias, str) and alias:
+        summary["model_alias"] = alias
     if raw.get("embedding") is True:
         summary["embedding"] = True
     tasks = raw.get("tasks")
     if isinstance(tasks, list) and tasks:
         summary["tasks"] = [item for item in tasks if isinstance(item, str)]
-    variants = _compact_param_variants(raw.get("set_params_by_id"))
+    variants = _compact_param_variants(normalized.get("set_params_by_id"))
     if variants:
         summary["set_params_by_id"] = variants
-    engines = raw.get("engines")
-    compact_engines: Dict[str, Any] = {}
-    if isinstance(engines, dict):
-        for name, section in engines.items():
-            if not isinstance(section, dict):
-                continue
-            kept: Dict[str, Any] = {}
-            alias = section.get("model_alias")
-            if isinstance(alias, str) and alias:
-                kept["model_alias"] = alias
-            section_variants = _compact_param_variants(section.get("set_params_by_id"))
-            if section_variants:
-                kept["set_params_by_id"] = section_variants
-            if kept:
-                compact_engines[str(name)] = kept
-    if compact_engines:
-        summary["engines"] = compact_engines
     return summary
 
 
@@ -1984,11 +1971,8 @@ def _apply_model_config_template_payload(model_id: str, body: ApplyConfigTemplat
             detail="apply_engines must be active, all, set_engine, or routing",
         )
     if apply_engines == "routing":
-        template_config = template.get("config") or {}
-        template_engine = template_config.get("engine")
-        sections = template_config.get("engines") or {}
-        source = sections.get(template_engine) if isinstance(sections, dict) else None
-        if not isinstance(source, dict) or not any(key in source for key in ROUTING_APPLY_KEYS):
+        template_config = normalize_model_config(template.get("config") or {})
+        if not any(key in template_config for key in ROUTING_APPLY_KEYS):
             raise HTTPException(
                 status_code=400,
                 detail="Template does not contain routing or alias settings",

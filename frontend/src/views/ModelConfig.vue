@@ -897,6 +897,12 @@ import ConfigChangeReview from '@/components/ConfigChangeReview.vue'
 import ParseCommandDialog from '@/components/ParseCommandDialog.vue'
 import { countConfigChanges } from '@/utils/configChanges'
 import {
+  modelNamesFromConfig,
+  pickModelNames,
+  stripEngineNames,
+  withoutModelNames,
+} from '@/utils/modelConfigNames'
+import {
   defaultValueForParam,
   isDelimitedEnumParam,
   normalizeCsvEnumValue,
@@ -2198,14 +2204,14 @@ function scheduleAudioRegistryRefresh() {
 }
 
 function buildWorkingConfigFromApi(cfg) {
-  const engines =
-    cfg.engines && typeof cfg.engines === 'object' ? JSON.parse(JSON.stringify(cfg.engines)) : {}
+  const engines = stripEngineNames(cfg.engines)
   const engine = cfg.engine ?? defaultEngineForModelFormat('gguf')
   const sec = engines[engine] || {}
   return {
     engine,
     engines,
     ...sec,
+    ...modelNamesFromConfig(cfg, engine),
     ...(runtimeKeyFor(engine)
       ? { [runtimeKeyFor(engine)]: normalizeSglangRuntime(sec[runtimeKeyFor(engine)]) }
       : {}),
@@ -2220,7 +2226,7 @@ function buildEngineStashFromForm(sourceConfig = config.value) {
   const previous = sourceConfig.engines?.[sourceConfig.engine]
   const stash =
     (preserveUnknownAudioKeys || preserveSglangKeys) && previous && typeof previous === 'object'
-      ? JSON.parse(JSON.stringify(previous))
+      ? withoutModelNames(previous)
       : {}
   if (preserveSglangKeys) {
     // Only replace the displayed runtime's editable parameters. Keep settings
@@ -2230,16 +2236,8 @@ function buildEngineStashFromForm(sourceConfig = config.value) {
       sourceConfig[runtimeKeyFor(sourceConfig.engine)],
     )
   }
-  if (Array.isArray(sourceConfig.set_params_by_id)) {
-    stash.set_params_by_id = JSON.parse(JSON.stringify(sourceConfig.set_params_by_id))
-  } else delete stash.set_params_by_id
-  if (Array.isArray(sourceConfig.swap_aliases)) stash.swap_aliases = [...sourceConfig.swap_aliases]
-  delete stash.model_alias
   delete stash.custom_args
   delete stash.request_options
-  if (typeof sourceConfig.model_alias === 'string' && sourceConfig.model_alias.trim()) {
-    stash.model_alias = sourceConfig.model_alias.trim()
-  }
   if (typeof sourceConfig.custom_args === 'string' && sourceConfig.custom_args.trim()) {
     stash.custom_args = sourceConfig.custom_args
   }
@@ -2333,7 +2331,7 @@ function buildEngineStashFromForm(sourceConfig = config.value) {
     } else {
       delete stash.last_reviewed_fingerprint
     }
-    return stash
+    return withoutModelNames(stash)
   }
   for (const key of activeParamKeys.value) {
     if (!Object.prototype.hasOwnProperty.call(sourceConfig, key)) continue
@@ -2351,7 +2349,7 @@ function buildEngineStashFromForm(sourceConfig = config.value) {
     }
     stash[key] = value
   }
-  return stash
+  return withoutModelNames(stash)
 }
 
 function buildPersistedPayload(sourceConfig = config.value) {
@@ -2362,8 +2360,12 @@ function buildPersistedPayload(sourceConfig = config.value) {
       ? JSON.parse(JSON.stringify(sourceConfig.engines))
       : {}
   engines[sourceConfig.engine] = buildEngineStashFromForm(sourceConfig)
+  const modelNames = pickModelNames(sourceConfig)
+  if (typeof modelNames.model_alias === 'string')
+    modelNames.model_alias = modelNames.model_alias.trim()
   return {
     engine: sourceConfig.engine,
+    ...modelNames,
     engines,
   }
 }
@@ -2377,7 +2379,8 @@ function stashCurrentEngineIntoEngines(engineKey) {
 }
 
 function applyEngineSectionToForm(engine) {
-  const sec = (config.value.engines && config.value.engines[engine]) || {}
+  const modelNames = pickModelNames(config.value)
+  const sec = withoutModelNames((config.value.engines && config.value.engines[engine]) || {})
   if (runtimeKeyFor(engine))
     config.value[runtimeKeyFor(engine)] = normalizeSglangRuntime(sec[runtimeKeyFor(engine)])
   const params = catalogParamList.value
@@ -2412,6 +2415,7 @@ function applyEngineSectionToForm(engine) {
     initRuntimeEnvRowsFromConfig()
 
     syncCudaSelectionFromEnv()
+    Object.assign(config.value, modelNames)
     return
   }
   if (!params.length) {
@@ -2428,6 +2432,7 @@ function applyEngineSectionToForm(engine) {
     initRuntimeEnvRowsFromConfig()
 
     syncCudaSelectionFromEnv()
+    Object.assign(config.value, modelNames)
     return
   }
   const allowed = new Set([
@@ -2447,12 +2452,6 @@ function applyEngineSectionToForm(engine) {
   for (const k of Object.keys(config.value)) {
     if (!allowed.has(k)) delete config.value[k]
   }
-  if (Array.isArray(sec.set_params_by_id))
-    config.value.set_params_by_id = JSON.parse(JSON.stringify(sec.set_params_by_id))
-  else delete config.value.set_params_by_id
-  if (Array.isArray(sec.swap_aliases)) config.value.swap_aliases = [...sec.swap_aliases]
-  else delete config.value.swap_aliases
-  config.value.model_alias = typeof sec.model_alias === 'string' ? sec.model_alias : ''
   config.value.custom_args = typeof sec.custom_args === 'string' ? sec.custom_args : ''
   config.value.runtime_env =
     sec.runtime_env && typeof sec.runtime_env === 'object' && !Array.isArray(sec.runtime_env)
@@ -2496,6 +2495,7 @@ function applyEngineSectionToForm(engine) {
   initRuntimeEnvRowsFromConfig()
 
   syncCudaSelectionFromEnv()
+  Object.assign(config.value, modelNames)
 }
 
 // ── Engine change ──────────────────────────────────────────

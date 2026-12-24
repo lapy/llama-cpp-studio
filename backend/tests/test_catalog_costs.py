@@ -145,10 +145,11 @@ def test_catalog_summary_omits_engine_parameters(client, monkeypatch, tmp_path):
     assert listed.status_code == 200
     config = listed.json()[0]["quantizations"][0]["config"]
     assert config["engine"] == "llama_cpp"
-    assert config["engines"]["llama_cpp"]["model_alias"] == "friendly"
-    assert config["engines"]["llama_cpp"]["set_params_by_id"] == [{"sub_id": "high"}]
-    assert "temperature" not in config["engines"]["llama_cpp"]
-    assert "ctx_size" not in config["engines"]["llama_cpp"]
+    assert config["model_alias"] == "friendly"
+    assert config["set_params_by_id"] == [{"sub_id": "high"}]
+    assert "engines" not in config
+    assert "temperature" not in config
+    assert "ctx_size" not in config
 
     saved = client.get(f"/api/models/{quote('org/model', safe='')}/config")
     assert saved.status_code == 200

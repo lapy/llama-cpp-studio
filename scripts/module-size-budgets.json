@@ -8,7 +8,7 @@
   "backend/models/hub.py": 2468,
   "backend/proxy/studio/dataplane.py": 2093,
   "backend/proxy/studio/manager.py": 447,
-  "backend/routes/models.py": 2670,
+  "backend/routes/models.py": 2654,
   "frontend/src/components/audio/AudioModelConfig.vue": 854,
   "frontend/src/components/system/HardwarePanel.vue": 95,
   "frontend/src/composables/useAudioModelConfig.js": 1300,

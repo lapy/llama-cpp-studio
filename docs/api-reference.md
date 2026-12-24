@@ -53,25 +53,32 @@ The Studio management API supplies proxy administration: lifecycle, per-model un
 ```json
 {
   "engine": "llama_cpp",
+  "model_alias": "assistant",
+  "swap_aliases": ["chat"],
+  "set_params_by_id": [
+    {
+      "sub_id": "no-thinking",
+      "params": {
+        "chat_template_kwargs.enable_thinking": false,
+        "thinking_effort": "low"
+      }
+    }
+  ],
   "engines": {
     "llama_cpp": {
       "ctx_size": 8192,
-      "model_alias": "assistant",
       "runtime_env": { "CUDA_VISIBLE_DEVICES": "0,1" },
-      "runtime_env_unset": [],
-      "set_params_by_id": [
-        {
-          "sub_id": "no-thinking",
-          "params": {
-            "chat_template_kwargs.enable_thinking": false,
-            "thinking_effort": "low"
-          }
-        }
-      ]
+      "runtime_env_unset": []
     }
   }
 }
 ```
+
+`model_alias`, `swap_aliases`, and `set_params_by_id` are model-level fields
+beside `engine` and `engines`; they apply regardless of the selected engine.
+Older rows that stored these fields inside engine sections are read from the
+active engine section and saved in the model-level shape on the next write.
+Legacy names inside submitted engine sections are accepted and hoisted.
 
 Save records desired model configuration. Engine launch changes use the runtime plan/apply flow. API aliases and request presets participate in live native routing. See [model identity and aliases](features.md#model-identity-and-aliases).
 

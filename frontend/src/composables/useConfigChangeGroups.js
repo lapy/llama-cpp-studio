@@ -1,6 +1,7 @@
 import { computed } from 'vue'
 
 import { buildConfigChanges } from '@/utils/configChanges'
+import { modelNamesFromConfig } from '@/utils/modelConfigNames'
 import { formatLabel } from '@/utils/modelPresentation'
 
 /**
@@ -37,7 +38,11 @@ export function useConfigChangeGroups({
         engines[source.engine] = fromStoredSection
           ? JSON.parse(JSON.stringify(source.engines?.[source.engine] || {}))
           : buildEngineStashFromForm(source)
-        return { engine: source.engine, engines }
+        return {
+          engine: source.engine,
+          ...modelNamesFromConfig(source, source.engine),
+          engines,
+        }
       }
       return buildConfigChanges(snapshot(config.value), snapshot(savedConfig.value, true), {
         paramLabels,

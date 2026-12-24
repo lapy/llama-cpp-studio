@@ -699,6 +699,65 @@ def test_model_config_routes_round_trip_and_mark_stale(client, monkeypatch, tmp_
     assert marked["stale"] is True
 
 
+def test_model_config_routes_store_names_at_model_level(client, monkeypatch, tmp_path):
+    store = _install_temp_store(monkeypatch, tmp_path)
+    _seed_model(store)
+    store.update_model(
+        "org/model",
+        {
+            "config": {
+                "engine": "llama_cpp",
+                "engines": {
+                    "llama_cpp": {
+                        "temperature": 0.7,
+                        "model_alias": "legacy-name",
+                        "swap_aliases": ["legacy-alias"],
+                        "set_params_by_id": [{"sub_id": "fast", "params": {"x": 1}}],
+                    },
+                    "ik_llama": {"temperature": 0.3},
+                },
+            }
+        },
+    )
+    model_path = quote("org/model", safe="")
+    loaded = client.get(f"/api/models/{model_path}/config")
+    assert loaded.status_code == 200
+    body = loaded.json()
+    assert body["model_alias"] == "legacy-name"
+    assert body["swap_aliases"] == ["legacy-alias"]
+    assert body["set_params_by_id"] == [{"sub_id": "fast", "params": {"x": 1}}]
+    assert "model_alias" not in body["engines"]["llama_cpp"]
+    assert "swap_aliases" not in body["engines"]["llama_cpp"]
+
+    saved = client.put(
+        f"/api/models/{model_path}/config",
+        json={
+            "engine": "ik_llama",
+            "model_alias": "global-name",
+            "swap_aliases": ["chat"],
+            "set_params_by_id": [{"sub_id": "thinking", "params": {"x": 2}}],
+            "engines": {
+                "ik_llama": {"temperature": 0.4},
+                "llama_cpp": {"temperature": 0.8},
+            },
+        },
+    )
+    assert saved.status_code == 200
+    response = saved.json()
+    assert response["model_alias"] == "global-name"
+    assert response["swap_aliases"] == ["chat"]
+    assert response["set_params_by_id"] == [{"sub_id": "thinking", "params": {"x": 2}}]
+    assert "model_alias" not in response["engines"]["ik_llama"]
+    stored = store.get_model("org/model")["config"]
+    assert stored["model_alias"] == "global-name"
+    assert stored["swap_aliases"] == ["chat"]
+    assert stored["set_params_by_id"] == [{"sub_id": "thinking", "params": {"x": 2}}]
+    assert all(
+        "model_alias" not in section and "set_params_by_id" not in section
+        for section in stored["engines"].values()
+    )
+
+
 def test_model_start_route_passthroughs_native_proxy_response(client, monkeypatch, tmp_path):
     store = _install_temp_store(monkeypatch, tmp_path)
     _seed_model(store)

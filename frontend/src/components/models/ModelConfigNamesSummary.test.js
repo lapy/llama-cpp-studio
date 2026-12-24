@@ -77,7 +77,7 @@ describe('ModelConfigNamesSummary', () => {
 
     expect(wrapper.get('h2').text()).toBe('Names & routing')
     expect(wrapper.get('.page-section-description').text()).toBe(
-      'Every name this model can answer to, where it is stored, and the control that changes it.',
+      'Every name this model can answer to, how it is stored, and the control that changes it.',
     )
 
     const sections = groups(wrapper)
@@ -106,6 +106,8 @@ describe('ModelConfigNamesSummary', () => {
       clientHtml.indexOf('Ordinary aliases'),
     )
     expect(client.findComponent(RequestAliasesEditorStub).exists()).toBe(true)
+    expect(client.text()).toContain('shared by every engine')
+    expect(client.text()).toContain('model-level swap_aliases')
     expect(clientHtml.indexOf('Ordinary aliases')).toBeLessThan(
       clientHtml.indexOf('request-aliases-stub'),
     )

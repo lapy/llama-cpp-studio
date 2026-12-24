@@ -10,8 +10,6 @@ describe('configChanges', () => {
       runtime_env: { CUDA_VISIBLE_DEVICES: '0', NEW: '1' },
       engines: {
         test_engine: {
-          model_alias: 'new-name',
-          set_params_by_id: [{ sub_id: 'thinking', params: { thinking_effort: 'low' } }],
           runtime_env: { CUDA_VISIBLE_DEVICES: '0', NEW: '1' },
           ctx_size: 16384,
           temperature: 0.2,
@@ -25,8 +23,6 @@ describe('configChanges', () => {
       runtime_env: { CUDA_VISIBLE_DEVICES: '0' },
       engines: {
         test_engine: {
-          model_alias: 'old-name',
-          set_params_by_id: [],
           runtime_env: { CUDA_VISIBLE_DEVICES: '0' },
           ctx_size: 8192,
           temperature: 0.7,
