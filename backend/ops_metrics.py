@@ -105,8 +105,12 @@ def snapshot_metrics() -> Dict[str, Any]:
     return dict(_metrics)
 
 
-async def monitor_event_loop(interval: float = 0.05) -> None:
-    """Record how far a short sleep overruns, which shows event-loop stalls."""
+async def monitor_event_loop(interval: float = 0.25) -> None:
+    """Record how far a short sleep overruns, which shows event-loop stalls.
+
+    Warnings start at two seconds, so four samples per second keep sub-second
+    timing without the idle wakeup cost of a 20 Hz heartbeat.
+    """
     while True:
         started = time.perf_counter()
         await asyncio.sleep(interval)

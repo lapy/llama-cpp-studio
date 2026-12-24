@@ -3,6 +3,7 @@
 import asyncio
 import json
 import threading
+import time
 from concurrent.futures import ThreadPoolExecutor
 from types import SimpleNamespace
 
@@ -134,6 +135,135 @@ def trace(index, **overrides):
         "latency_ms": index,
         **overrides,
     }
+
+
+def test_idle_flush_skips_storage_until_maintenance_is_due(accounting, monkeypatch):
+    from contextlib import contextmanager
+    from datetime import datetime, timezone
+
+    import backend.proxy.studio.accounting as accounting_module
+
+    now = datetime(2026, 12, 15, 12, 0, tzinfo=timezone.utc).timestamp()
+    monkeypatch.setattr(accounting_module.time, "time", lambda: now)
+    calls = []
+    original_db = accounting._db
+
+    @contextmanager
+    def recording_db():
+        calls.append(1)
+        with original_db() as db:
+            yield db
+
+    monkeypatch.setattr(accounting, "_db", recording_db)
+    accounting.flush(7, 100000)
+    assert len(calls) == 1
+    accounting.flush(7, 100000)
+    assert len(calls) == 1  # an idle tick performs no SQLite transaction
+
+    accounting.finish(trace(1, started_at=now))
+    accounting.flush(7, 100000)
+    assert len(calls) == 2  # new history is still written immediately
+    accounting.flush(7, 100000)
+    assert len(calls) == 2
+
+    now += 61
+    accounting.flush(7, 100000)
+    assert len(calls) == 3  # the next retention sweep runs when due
+
+
+def test_summary_caches_unchanged_history_and_invalidates_on_new_rows(accounting):
+    started = time.time()
+    accounting.finish(
+        trace(
+            1,
+            started_at=started,
+            latency_ms=5,
+            ttft_ms=2,
+            proxy_decode_tokens_per_second=10,
+            input_tokens=100,
+            output_tokens=5,
+            input_tokens_total=100,
+            input_tokens_cached=40,
+            usage_source="reported",
+            usage_status="authoritative",
+        )
+    )
+    accounting.flush()
+    statements = []
+    accounting._connection.set_trace_callback(statements.append)
+    try:
+        first = accounting.summary()
+        assert first["requests"] == 1
+        assert first["p50_latency_ms"] == 5
+        assert first["cache_hit_ratio"] == 0.4
+        statements.clear()
+
+        second = accounting.summary()
+        assert second == first
+        assert not any("FROM requests" in sql for sql in statements), statements
+
+        accounting.finish(trace(2, started_at=started + 0.001, latency_ms=7))
+        accounting.flush()
+        statements.clear()
+        third = accounting.summary()
+        assert third["requests"] == 2
+        assert any("FROM requests" in sql for sql in statements), statements
+    finally:
+        accounting._connection.set_trace_callback(None)
+
+
+def test_summary_cache_sees_history_committed_by_another_connection(tmp_path):
+    path = str(tmp_path / "shared-accounting.sqlite3")
+    first = Accounting(path)
+    started = time.time()
+    first.finish(trace(1, started_at=started))
+    first.flush()
+    assert first.summary()["requests"] == 1
+
+    second = Accounting(path)
+    second.finish(trace(2, started_at=started + 0.001))
+    second.flush()
+    assert first.summary()["requests"] == 2
+
+
+def test_key_usage_caches_ledger_but_keeps_rolling_minute_fresh(accounting, monkeypatch):
+    from datetime import datetime, timezone
+
+    import backend.proxy.studio.accounting as accounting_module
+
+    now = datetime(2026, 12, 15, 12, 0, tzinfo=timezone.utc).timestamp()
+    monkeypatch.setattr(accounting_module.time, "time", lambda: now)
+    account = key(daily_token_budget=10000)
+    accounting.reserve("one", account, 10, 20)
+    accounting.settle("one", 10, 20, True)
+
+    statements = []
+    accounting._connection.set_trace_callback(statements.append)
+    try:
+        first = accounting.key_usage(account)
+        assert first["daily_tokens"] == 30
+        statements.clear()
+
+        second = accounting.key_usage(account)
+        assert second == first
+        assert not any("CASE WHEN" in sql for sql in statements), statements
+
+        now += 61
+        statements.clear()
+        later = accounting.key_usage(account)
+        assert later["requests_per_minute"] == 0
+        assert later["input_tokens_per_minute"] == 0
+        assert later["daily_tokens"] == first["daily_tokens"]
+        assert not any("CASE WHEN" in sql for sql in statements), statements
+
+        accounting.reserve("two", account, 5, 5)
+        accounting.settle("two", 5, 5, True)
+        statements.clear()
+        changed = accounting.key_usage(account)
+        assert changed["daily_tokens"] == first["daily_tokens"] + 10
+        assert any("CASE WHEN" in sql for sql in statements), statements
+    finally:
+        accounting._connection.set_trace_callback(None)
 
 
 def test_history_paging_filtering_retention_and_live(accounting, monkeypatch):

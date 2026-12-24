@@ -66,7 +66,7 @@ scrape_configs:
 | `studio_models_failed` | gauge | proxy registry snapshot | Failed generations still tracked. |
 | `studio_models_managed` | gauge | proxy registry snapshot | Tracked generations in every state. |
 | `studio_operations_started_total` … `interrupted_total` | counter | `ops_metrics` | Durable operation lifecycle counts for this process. |
-| `studio_event_loop_delay_seconds_max` | gauge | `ops_metrics` | Worst scheduling delay observed. |
+| `studio_event_loop_delay_seconds_max` | gauge | `ops_metrics` | Worst scheduling delay observed (sampled at 4 Hz). |
 | `studio_event_loop_stalls_total` | counter | `ops_metrics` | Felt stalls (over the warning threshold). |
 | `studio_sse_queue_depth_max` | gauge | `ops_metrics` | Worst progress-subscription queue depth. |
 | `studio_cancellation_latency_seconds_max` | gauge | `ops_metrics` | Slowest cancellation handoff. |

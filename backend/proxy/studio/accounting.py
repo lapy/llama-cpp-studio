@@ -28,6 +28,12 @@ POLICY_LIMITS = (
     "max_output_tokens",
     "max_concurrent_requests",
 )
+# Periodic callers flush new history every second. Running index-backed
+# retention sweeps at that cadence when nothing changed only burns CPU, so an
+# idle database is swept at most once per minute. A flush carrying new history
+# still enforces both retention bounds immediately.
+HISTORY_MAINTENANCE_INTERVAL_SECONDS = 60.0
+MAX_CACHED_KEY_LEDGERS = 4096
 
 
 class AdmissionError(Exception):
@@ -86,6 +92,11 @@ class Accounting:
         self._db_depth = 0
         self._admission_cache = None
         self._admission_now = None
+        self._db_revision = 0
+        self._summary_cache = None
+        self._ledger_cache = {}
+        self._ledger_epoch = None
+        self._last_maintenance = None
         self._executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="studio-accounting")
         self._batchers: dict = {}
         self.live: dict[str, dict] = {}
@@ -123,6 +134,9 @@ class Accounting:
                     request_id TEXT NOT NULL, field TEXT NOT NULL, value INTEGER NOT NULL,
                     settled_at REAL NOT NULL, PRIMARY KEY(request_id, field)
                 );
+                CREATE INDEX IF NOT EXISTS settlement_time ON settlements(settled_at);
+                CREATE INDEX IF NOT EXISTS reservation_started ON reservations(started);
+                CREATE INDEX IF NOT EXISTS usage_total_started ON usage_totals(started);
             """)
             db.execute("BEGIN IMMEDIATE")
             columns = {row[1] for row in db.execute("PRAGMA table_info(reservations)")}
@@ -218,10 +232,15 @@ class Accounting:
         with self._db_lock:
             outer = self._db_depth == 0
             self._db_depth += 1
+            before = self._connection.total_changes if outer else 0
             try:
                 yield self._connection
                 if outer:
                     self._connection.commit()
+                    if self._connection.total_changes != before:
+                        # Cache identity for all derived reads. Another worker's
+                        # commits are detected separately with PRAGMA data_version.
+                        self._db_revision += 1
             except BaseException:
                 if outer:
                     self._connection.rollback()
@@ -316,86 +335,111 @@ class Accounting:
             raise
         with self._lock:
             batch, self._pending = self._pending, []
-        try:
-            with self._db() as db:
-                db.executemany(
-                    "INSERT OR REPLACE INTO requests VALUES (?,?,?,?,?,?,?)",
-                    [
-                        (
-                            r["id"],
-                            r["started_at"],
-                            r.get("key_id"),
-                            r.get("model"),
-                            r["state"],
-                            r.get("status"),
-                            json.dumps(r, ensure_ascii=False),
-                        )
-                        for r in batch
-                    ],
-                )
-                db.execute(
-                    "DELETE FROM requests WHERE started < ?",
-                    (time.time() - retention_days * 86400,),
-                )
-                db.execute(
-                    "DELETE FROM requests WHERE id IN (SELECT id FROM requests ORDER BY started DESC LIMIT -1 OFFSET ?)",
-                    (max_rows,),
-                )
-                db.execute(
-                    "DELETE FROM settlements WHERE settled_at < ?",
-                    (time.time() - retention_days * 86400,),
-                )
-                for row in batch:
-                    if row.get("accounting_mode") == "batched_usage" and row.get("dispatched"):
-                        known = (
-                            row.get("input_tokens") is not None
-                            and row.get("output_tokens") is not None
-                        )
-                        input_known = row.get("input_tokens") is not None
-                        output_known = row.get("output_tokens") is not None
-                        input_tokens = row.get("input_tokens") or 0
-                        output_tokens = row.get("output_tokens") or 0
-                        added = db.execute(
-                            "INSERT OR IGNORE INTO reservations"
-                            "(id,key_id,started,input,output,active,known,owner,"
-                            "input_known,output_known,input_confirmed,output_confirmed)"
-                            " VALUES(?,?,?,?,?,0,?,?,?,?,?,?)",
+        now = time.time()
+        maintenance = (int(retention_days), int(max_rows))
+        with self._db_lock:
+            due = (
+                self._last_maintenance is None
+                or self._last_maintenance[0] != maintenance
+                or now - self._last_maintenance[1] >= HISTORY_MAINTENANCE_INTERVAL_SECONDS
+            )
+            if not batch and not due:
+                # No new history and no maintenance due: a timer tick, Prometheus
+                # scrape, or open Proxy page must not open a write transaction
+                # just to repeat the same retention DELETEs.
+                return
+            cleanup = bool(batch) or due
+            try:
+                with self._db() as db:
+                    db.executemany(
+                        "INSERT OR REPLACE INTO requests VALUES (?,?,?,?,?,?,?)",
+                        [
                             (
-                                row["id"],
-                                row["key_id"],
-                                row["started_at"],
-                                input_tokens,
-                                output_tokens,
-                                int(known),
-                                self._owner,
-                                int(input_known),
-                                int(output_known),
-                                input_tokens if input_known else None,
-                                output_tokens if output_known else None,
-                            ),
+                                r["id"],
+                                r["started_at"],
+                                r.get("key_id"),
+                                r.get("model"),
+                                r["state"],
+                                r.get("status"),
+                                json.dumps(r, ensure_ascii=False),
+                            )
+                            for r in batch
+                        ],
+                    )
+                    if cleanup:
+                        db.execute(
+                            "DELETE FROM requests WHERE started < ?",
+                            (now - retention_days * 86400,),
                         )
-                        if added.rowcount:
-                            self._charge(
-                                db, row["key_id"], row["started_at"], input_tokens, output_tokens
+                        db.execute(
+                            "DELETE FROM requests WHERE id IN (SELECT id FROM requests ORDER BY started DESC LIMIT -1 OFFSET ?)",
+                            (max_rows,),
+                        )
+                        db.execute(
+                            "DELETE FROM settlements WHERE settled_at < ?",
+                            (now - retention_days * 86400,),
+                        )
+                    for row in batch:
+                        if row.get("accounting_mode") == "batched_usage" and row.get("dispatched"):
+                            known = (
+                                row.get("input_tokens") is not None
+                                and row.get("output_tokens") is not None
                             )
-                            db.execute(
-                                "INSERT INTO key_activity VALUES(?,?) ON CONFLICT(id) DO UPDATE SET last_used=max(last_used,excluded.last_used)",
-                                (row["key_id"], row["started_at"]),
+                            input_known = row.get("input_tokens") is not None
+                            output_known = row.get("output_tokens") is not None
+                            input_tokens = row.get("input_tokens") or 0
+                            output_tokens = row.get("output_tokens") or 0
+                            added = db.execute(
+                                "INSERT OR IGNORE INTO reservations"
+                                "(id,key_id,started,input,output,active,known,owner,"
+                                "input_known,output_known,input_confirmed,output_confirmed)"
+                                " VALUES(?,?,?,?,?,0,?,?,?,?,?,?)",
+                                (
+                                    row["id"],
+                                    row["key_id"],
+                                    row["started_at"],
+                                    input_tokens,
+                                    output_tokens,
+                                    int(known),
+                                    self._owner,
+                                    int(input_known),
+                                    int(output_known),
+                                    input_tokens if input_known else None,
+                                    output_tokens if output_known else None,
+                                ),
                             )
-                # Budget history must outlive telemetry retention. Last month's
-                # reservations can be removed without affecting current windows.
-                _, month, _, _ = periods(time.time())
-                db.execute("DELETE FROM reservations WHERE started < ? AND active=0", (month - 60,))
-                db.execute(
-                    "DELETE FROM usage_totals WHERE started < ? AND NOT EXISTS (SELECT 1 FROM reservations WHERE active=1 AND reservations.key_id=usage_totals.key_id AND reservations.started < ?)",
-                    (month, month),
-                )
-        except Exception:
-            with self._lock:
-                combined = batch + self._pending
-                self.dropped_history += max(0, len(combined) - 1000)
-                self._pending = combined[-1000:]
-            raise
+                            if added.rowcount:
+                                self._charge(
+                                    db,
+                                    row["key_id"],
+                                    row["started_at"],
+                                    input_tokens,
+                                    output_tokens,
+                                )
+                                db.execute(
+                                    "INSERT INTO key_activity VALUES(?,?) ON CONFLICT(id) DO UPDATE SET last_used=max(last_used,excluded.last_used)",
+                                    (row["key_id"], row["started_at"]),
+                                )
+                    if cleanup:
+                        # Budget history must outlive telemetry retention. Last month's
+                        # reservations can be removed without affecting current windows.
+                        _, month, _, _ = periods(now)
+                        db.execute(
+                            "DELETE FROM reservations WHERE started < ? AND active=0",
+                            (month - 60,),
+                        )
+                        db.execute(
+                            "DELETE FROM usage_totals WHERE started < ? AND NOT EXISTS (SELECT 1 FROM reservations WHERE active=1 AND reservations.key_id=usage_totals.key_id AND reservations.started < ?)",
+                            (month, month),
+                        )
+                if cleanup:
+                    self._last_maintenance = (maintenance, now)
+            except Exception:
+                with self._lock:
+                    combined = batch + self._pending
+                    self.dropped_history += max(0, len(combined) - 1000)
+                    self._pending = combined[-1000:]
+                raise
 
     def reserve(self, request_id: str, key: dict, input_tokens: int, output_tokens: int) -> dict:
         key_id = key["id"]
@@ -607,91 +651,129 @@ class Accounting:
                 (request_id,),
             )
 
-    @staticmethod
-    def _ledger_components(db, key_id: str, started: float) -> dict:
-        """Confirmed, active-reserved and retained-uncertain components.
-
-        Each request field is classified independently. The enforcement total
-        (usage_totals) remains the sum of all three and is exposed alongside the
-        breakdown so remaining allowance can be reconstructed from the UI.
-        """
-        day = periods(started)[0]
-        row = db.execute(
-            """SELECT
-            coalesce(sum(CASE WHEN input_known=1 THEN input ELSE 0 END),0),
-            coalesce(sum(CASE WHEN output_known=1 THEN output ELSE 0 END),0),
-            coalesce(sum(CASE WHEN active=1 THEN input ELSE 0 END),0),
-            coalesce(sum(CASE WHEN active=1 THEN output ELSE 0 END),0),
-            coalesce(sum(CASE WHEN active=0 AND input_known=0 THEN input ELSE 0 END),0),
-            coalesce(sum(CASE WHEN active=0 AND output_known=0 THEN output ELSE 0 END),0)
-            FROM reservations WHERE key_id=? AND started>=?""",
-            (key_id, day),
-        ).fetchone()
-        return {
-            "confirmed_input_tokens": row[0],
-            "confirmed_output_tokens": row[1],
-            "confirmed_tokens": row[0] + row[1],
-            "reserved_input_tokens": row[2],
-            "reserved_output_tokens": row[3],
-            "reserved_tokens": row[2] + row[3],
-            "retained_input_tokens": row[4],
-            "retained_output_tokens": row[5],
-            "retained_tokens": row[4] + row[5],
-        }
-
     def key_usage(self, key: dict) -> dict:
         now = time.time()
         day, month, day_reset, month_reset = periods(now)
+        minute = now - 60
+        ledger_key = (key["id"], day, month)
         with self._db() as db:
-            minute = db.execute(
-                "SELECT coalesce(sum(started>?),0),coalesce(sum(input),0),coalesce(sum(output),0) FROM reservations WHERE key_id=? AND (started>? OR active=1)",
-                (now - 60, key["id"], now - 60),
+            epoch = (self._db_revision, db.execute("PRAGMA data_version").fetchone()[0])
+            if epoch != self._ledger_epoch:
+                self._ledger_cache.clear()
+                self._ledger_epoch = epoch
+            cached = self._ledger_cache.get(ledger_key)
+            # Rolling windows decay with wall time, so they stay live. Daily and
+            # monthly ledger components only change with the database epoch.
+            rolling = db.execute(
+                "SELECT count(*),coalesce(sum(input),0),coalesce(sum(output),0),"
+                "coalesce(sum(active),0) FROM reservations "
+                "WHERE key_id=? AND started>?",
+                (key["id"], minute),
             ).fetchone()
+            older_active = db.execute(
+                "SELECT count(*),coalesce(sum(input),0),coalesce(sum(output),0) "
+                "FROM reservations INDEXED BY reservation_active "
+                "WHERE key_id=? AND active=1 AND started<=?",
+                (key["id"], minute),
+            ).fetchone()
+            ledger = None
+            if cached is not None:
+                ledger = cached
+            if ledger is None:
+                row = db.execute(
+                    """SELECT
+                    coalesce(sum(CASE WHEN started>=? AND input_known=1 THEN input ELSE 0 END),0),
+                    coalesce(sum(CASE WHEN started>=? AND output_known=1 THEN output ELSE 0 END),0),
+                    coalesce(sum(CASE WHEN started>=? AND active=1 THEN input ELSE 0 END),0),
+                    coalesce(sum(CASE WHEN started>=? AND active=1 THEN output ELSE 0 END),0),
+                    coalesce(sum(CASE WHEN started>=? AND active=0 AND input_known=0 THEN input ELSE 0 END),0),
+                    coalesce(sum(CASE WHEN started>=? AND active=0 AND output_known=0 THEN output ELSE 0 END),0),
+                    coalesce(sum(CASE WHEN started>=? AND input_known=1 THEN input ELSE 0 END),0),
+                    coalesce(sum(CASE WHEN started>=? AND output_known=1 THEN output ELSE 0 END),0),
+                    coalesce(sum(CASE WHEN started>=? AND active=1 THEN input ELSE 0 END),0),
+                    coalesce(sum(CASE WHEN started>=? AND active=1 THEN output ELSE 0 END),0),
+                    coalesce(sum(CASE WHEN started>=? AND active=0 AND input_known=0 THEN input ELSE 0 END),0),
+                    coalesce(sum(CASE WHEN started>=? AND active=0 AND output_known=0 THEN output ELSE 0 END),0),
+                    coalesce(sum(CASE WHEN active=0 AND (input_known=0 OR output_known=0) THEN 1 ELSE 0 END),0)
+                    FROM reservations WHERE key_id=? AND started>=?""",
+                    (
+                        day,
+                        day,
+                        day,
+                        day,
+                        day,
+                        day,
+                        month,
+                        month,
+                        month,
+                        month,
+                        month,
+                        month,
+                        key["id"],
+                        month,
+                    ),
+                ).fetchone()
+                ledger = {
+                    "daily_confirmed_input_tokens": row[0],
+                    "daily_confirmed_output_tokens": row[1],
+                    "daily_reserved_input_tokens": row[2],
+                    "daily_reserved_output_tokens": row[3],
+                    "daily_retained_input_tokens": row[4],
+                    "daily_retained_output_tokens": row[5],
+                    "monthly_confirmed_input_tokens": row[6],
+                    "monthly_confirmed_output_tokens": row[7],
+                    "monthly_reserved_input_tokens": row[8],
+                    "monthly_reserved_output_tokens": row[9],
+                    "monthly_retained_input_tokens": row[10],
+                    "monthly_retained_output_tokens": row[11],
+                    "estimated_requests": row[12],
+                }
+                # Do not evict when a page lists more keys than the cap: a
+                # sequential scan would evict the entry it will request next.
+                if len(self._ledger_cache) < MAX_CACHED_KEY_LEDGERS:
+                    self._ledger_cache[ledger_key] = ledger
             daily = self._total(db, key["id"], "day", day)
             monthly = self._total(db, key["id"], "month", month)
-            daily_components = self._ledger_components(db, key["id"], day)
-            monthly_components = self._ledger_components(db, key["id"], month)
-            active = db.execute(
-                "SELECT count(*) FROM reservations WHERE key_id=? AND active=1", (key["id"],)
-            ).fetchone()[0]
-            estimated = db.execute(
-                "SELECT count(*) FROM reservations WHERE key_id=? AND "
-                "(input_known=0 OR output_known=0) AND active=0 AND started>=?",
-                (key["id"], month),
-            ).fetchone()[0]
             activity = db.execute(
                 "SELECT last_used FROM key_activity WHERE id=?", (key["id"],)
             ).fetchone()
+        active = rolling[3] + older_active[0]
         with self._lock:
             active += sum(
                 row.get("accounting_mode") == "batched_usage" and row.get("key_id") == key["id"]
                 for row in self.live.values()
             )
         return {
-            "requests_per_minute": minute[0],
-            "input_tokens_per_minute": minute[1],
-            "output_tokens_per_minute": minute[2],
+            "requests_per_minute": rolling[0],
+            "input_tokens_per_minute": rolling[1] + older_active[1],
+            "output_tokens_per_minute": rolling[2] + older_active[2],
             "concurrent_requests": active,
             "daily_tokens": daily,
             "monthly_tokens": monthly,
-            "daily_confirmed_tokens": daily_components["confirmed_tokens"],
-            "daily_reserved_tokens": daily_components["reserved_tokens"],
-            "daily_retained_tokens": daily_components["retained_tokens"],
-            "daily_confirmed_input_tokens": daily_components["confirmed_input_tokens"],
-            "daily_confirmed_output_tokens": daily_components["confirmed_output_tokens"],
-            "daily_reserved_input_tokens": daily_components["reserved_input_tokens"],
-            "daily_reserved_output_tokens": daily_components["reserved_output_tokens"],
-            "daily_retained_input_tokens": daily_components["retained_input_tokens"],
-            "daily_retained_output_tokens": daily_components["retained_output_tokens"],
-            "monthly_confirmed_tokens": monthly_components["confirmed_tokens"],
-            "monthly_reserved_tokens": monthly_components["reserved_tokens"],
-            "monthly_retained_tokens": monthly_components["retained_tokens"],
-            "monthly_confirmed_input_tokens": monthly_components["confirmed_input_tokens"],
-            "monthly_confirmed_output_tokens": monthly_components["confirmed_output_tokens"],
-            "monthly_reserved_input_tokens": monthly_components["reserved_input_tokens"],
-            "monthly_reserved_output_tokens": monthly_components["reserved_output_tokens"],
-            "monthly_retained_input_tokens": monthly_components["retained_input_tokens"],
-            "monthly_retained_output_tokens": monthly_components["retained_output_tokens"],
+            "daily_confirmed_tokens": ledger["daily_confirmed_input_tokens"]
+            + ledger["daily_confirmed_output_tokens"],
+            "daily_reserved_tokens": ledger["daily_reserved_input_tokens"]
+            + ledger["daily_reserved_output_tokens"],
+            "daily_retained_tokens": ledger["daily_retained_input_tokens"]
+            + ledger["daily_retained_output_tokens"],
+            "daily_confirmed_input_tokens": ledger["daily_confirmed_input_tokens"],
+            "daily_confirmed_output_tokens": ledger["daily_confirmed_output_tokens"],
+            "daily_reserved_input_tokens": ledger["daily_reserved_input_tokens"],
+            "daily_reserved_output_tokens": ledger["daily_reserved_output_tokens"],
+            "daily_retained_input_tokens": ledger["daily_retained_input_tokens"],
+            "daily_retained_output_tokens": ledger["daily_retained_output_tokens"],
+            "monthly_confirmed_tokens": ledger["monthly_confirmed_input_tokens"]
+            + ledger["monthly_confirmed_output_tokens"],
+            "monthly_reserved_tokens": ledger["monthly_reserved_input_tokens"]
+            + ledger["monthly_reserved_output_tokens"],
+            "monthly_retained_tokens": ledger["monthly_retained_input_tokens"]
+            + ledger["monthly_retained_output_tokens"],
+            "monthly_confirmed_input_tokens": ledger["monthly_confirmed_input_tokens"],
+            "monthly_confirmed_output_tokens": ledger["monthly_confirmed_output_tokens"],
+            "monthly_reserved_input_tokens": ledger["monthly_reserved_input_tokens"],
+            "monthly_reserved_output_tokens": ledger["monthly_reserved_output_tokens"],
+            "monthly_retained_input_tokens": ledger["monthly_retained_input_tokens"],
+            "monthly_retained_output_tokens": ledger["monthly_retained_output_tokens"],
             "daily_remaining": max(0, key["daily_token_budget"] - daily)
             if key.get("daily_token_budget")
             else None,
@@ -700,7 +782,7 @@ class Accounting:
             else None,
             "day_resets_at": day_reset,
             "month_resets_at": month_reset,
-            "estimated_requests": estimated,
+            "estimated_requests": ledger["estimated_requests"],
             "last_used_at": activity[0] if activity else None,
         }
 
@@ -782,101 +864,134 @@ class Accounting:
     def summary(self) -> dict:
         with self._lock:
             live = [dict(r) for r in self.live.values()]
-        with self._db() as db:
-            self._stats_since = db.execute(
-                "SELECT value FROM metadata WHERE name='stats_since'"
-            ).fetchone()[0]
-            counts = db.execute(
-                """SELECT count(*),coalesce(sum(status>=400),0),
-                coalesce(sum(json_extract(payload,'$.usage_source') IN ('unknown','reservation')),0),
-                coalesce(sum(json_extract(payload,'$.input_tokens')),0),
-                coalesce(sum(json_extract(payload,'$.output_tokens')),0),
-                coalesce(sum(status>=400 AND status<500),0),
-                coalesce(sum(status>=500),0),
-                coalesce(sum(json_extract(payload,'$.input_tokens_total')),0),
-                coalesce(sum(json_extract(payload,'$.input_tokens_cached')),0),
-                coalesce(sum(CASE WHEN json_extract(payload,'$.usage_status')='authoritative'
-                    THEN 1 ELSE 0 END),0),
-                coalesce(sum(CASE WHEN json_extract(payload,'$.input_tokens_total') IS NOT NULL
-                    THEN 1 ELSE 0 END),0),
-                coalesce(sum(CASE WHEN json_extract(payload,'$.input_tokens_total') IS NOT NULL
-                    AND json_extract(payload,'$.input_tokens_cached') IS NOT NULL
-                    AND json_extract(payload,'$.input_tokens_cached')
-                        <= json_extract(payload,'$.input_tokens_total')
-                    THEN 1 ELSE 0 END),0)
-                FROM requests WHERE started>=?""",
-                (self._stats_since,),
-            ).fetchone()
-            latencies = [
-                r[0]
-                for r in db.execute(
-                    "SELECT json_extract(payload,'$.latency_ms') FROM requests WHERE started>=? AND json_extract(payload,'$.latency_ms') IS NOT NULL ORDER BY json_extract(payload,'$.latency_ms')",
-                    (self._stats_since,),
-                )
-            ]
-            ttft_values = [
-                r[0]
-                for r in db.execute(
-                    "SELECT json_extract(payload,'$.ttft_ms') FROM requests WHERE started>=? AND json_extract(payload,'$.ttft_ms') IS NOT NULL ORDER BY json_extract(payload,'$.ttft_ms')",
-                    (self._stats_since,),
-                )
-            ]
-            decode_values = [
-                r[0]
-                for r in db.execute(
-                    "SELECT json_extract(payload,'$.proxy_decode_tokens_per_second') FROM requests WHERE started>=? AND json_extract(payload,'$.proxy_decode_tokens_per_second') IS NOT NULL ORDER BY json_extract(payload,'$.proxy_decode_tokens_per_second')",
-                    (self._stats_since,),
-                )
-            ]
-            cache_total_known = (
-                db.execute(
-                    "SELECT coalesce(sum(json_extract(payload,'$.input_tokens_total')),0) "
-                    "FROM requests WHERE started>=? AND json_extract(payload,'$.input_tokens_total') IS NOT NULL "
-                    "AND json_extract(payload,'$.input_tokens_cached') IS NOT NULL "
-                    "AND json_extract(payload,'$.input_tokens_cached') <= json_extract(payload,'$.input_tokens_total')",
-                    (self._stats_since,),
+        with self._db_lock:
+            with self._db() as db:
+                epoch = (self._db_revision, db.execute("PRAGMA data_version").fetchone()[0])
+                stats_since = db.execute(
+                    "SELECT value FROM metadata WHERE name='stats_since'"
                 ).fetchone()[0]
-                if counts[11]
-                else 0
-            )
+                self._stats_since = stats_since
+                cache_key = (epoch, stats_since)
+                cached = self._summary_cache
+                rows = None
+                if cached is not None and cached[0] == cache_key:
+                    base = dict(cached[1])
+                else:
+                    # One scan feeds every counter and percentile input. Repeated
+                    # polls hit the cache until this or another worker commits.
+                    rows = db.execute(
+                        """SELECT status,
+                        json_extract(payload,'$.usage_source'),
+                        json_extract(payload,'$.input_tokens'),
+                        json_extract(payload,'$.output_tokens'),
+                        json_extract(payload,'$.latency_ms'),
+                        json_extract(payload,'$.ttft_ms'),
+                        json_extract(payload,'$.proxy_decode_tokens_per_second'),
+                        json_extract(payload,'$.input_tokens_total'),
+                        json_extract(payload,'$.input_tokens_cached'),
+                        json_extract(payload,'$.usage_status')
+                        FROM requests WHERE started>=?""",
+                        (stats_since,),
+                    ).fetchall()
 
-        def percentile(q, values=None):
-            import math
+        if rows is not None:
+            counts = [0] * 12
+            latencies, ttft_values, decode_values = [], [], []
+            cache_total_known = 0
+            for (
+                status,
+                usage_source,
+                input_tokens,
+                output_tokens,
+                latency_ms,
+                ttft_ms,
+                decode_rate,
+                input_total,
+                input_cached,
+                usage_status,
+            ) in rows:
+                status = status or 0
+                counts[0] += 1
+                counts[1] += status >= 400
+                counts[2] += usage_source in ("unknown", "reservation")
+                counts[3] += input_tokens or 0
+                counts[4] += output_tokens or 0
+                counts[5] += 400 <= status < 500
+                counts[6] += status >= 500
+                counts[7] += input_total or 0
+                counts[8] += input_cached or 0
+                counts[9] += usage_status == "authoritative"
+                counts[10] += input_total is not None
+                cache_known = (
+                    input_total is not None
+                    and input_cached is not None
+                    and input_cached <= input_total
+                )
+                counts[11] += cache_known
+                if cache_known:
+                    cache_total_known += input_total
+                if latency_ms is not None:
+                    latencies.append(latency_ms)
+                if ttft_ms is not None:
+                    ttft_values.append(ttft_ms)
+                if decode_rate is not None:
+                    decode_values.append(decode_rate)
+            latencies.sort()
+            ttft_values.sort()
+            decode_values.sort()
 
-            values = latencies if values is None else values
-            return values[max(0, math.ceil(len(values) * q) - 1)] if values else None
+            def percentile(q, values):
+                import math
 
-        cached_total = counts[8]
-        cache_known_requests = counts[11]
-        return {
-            "dropped_history": self.dropped_history,
-            "since": self._stats_since,
-            "requests": counts[0],
-            "active": len(live),
-            "queued": sum(r["state"] == "queued" for r in live),
-            "loading": sum(r["state"] == "loading" for r in live),
-            "streaming": sum(r["state"] == "streaming" for r in live),
-            "errors": counts[1],
-            "client_errors": counts[5],
-            "server_errors": counts[6],
-            "p50_latency_ms": percentile(0.5),
-            "p95_latency_ms": percentile(0.95),
-            "p50_ttft_ms": percentile(0.5, ttft_values),
-            "p95_ttft_ms": percentile(0.95, ttft_values),
-            "p50_decode_tokens_per_second": percentile(0.5, decode_values),
-            "p95_decode_tokens_per_second": percentile(0.95, decode_values),
-            "unknown_usage": counts[2],
-            "input_tokens": counts[3],
-            "output_tokens": counts[4],
-            "input_tokens_total": counts[7],
-            "input_tokens_cached": cached_total,
-            "authoritative_usage_requests": counts[9],
-            "input_count_known_requests": counts[10],
-            "cache_known_requests": cache_known_requests,
-            "cache_unknown_requests": max(0, counts[10] - cache_known_requests),
-            "cache_hit_ratio": (cached_total / cache_total_known if cache_total_known else None),
-            "cache_coverage": (cache_known_requests / counts[10] if counts[10] else None),
-        }
+                return values[max(0, math.ceil(len(values) * q) - 1)] if values else None
+
+            cache_known_requests = counts[11]
+            base = {
+                "dropped_history": 0,
+                "since": stats_since,
+                "requests": counts[0],
+                "active": 0,
+                "queued": 0,
+                "loading": 0,
+                "streaming": 0,
+                "errors": counts[1],
+                "client_errors": counts[5],
+                "server_errors": counts[6],
+                "p50_latency_ms": percentile(0.5, latencies),
+                "p95_latency_ms": percentile(0.95, latencies),
+                "p50_ttft_ms": percentile(0.5, ttft_values),
+                "p95_ttft_ms": percentile(0.95, ttft_values),
+                "p50_decode_tokens_per_second": percentile(0.5, decode_values),
+                "p95_decode_tokens_per_second": percentile(0.95, decode_values),
+                "unknown_usage": counts[2],
+                "input_tokens": counts[3],
+                "output_tokens": counts[4],
+                "input_tokens_total": counts[7],
+                "input_tokens_cached": counts[8],
+                "authoritative_usage_requests": counts[9],
+                "input_count_known_requests": counts[10],
+                "cache_known_requests": cache_known_requests,
+                "cache_unknown_requests": max(0, counts[10] - cache_known_requests),
+                "cache_hit_ratio": (counts[8] / cache_total_known if cache_total_known else None),
+                "cache_coverage": (cache_known_requests / counts[10] if counts[10] else None),
+            }
+            with self._db_lock:
+                with self._db() as db:
+                    current_epoch = (
+                        self._db_revision,
+                        db.execute("PRAGMA data_version").fetchone()[0],
+                    )
+                if current_epoch == epoch:
+                    self._summary_cache = (cache_key, base)
+
+        base.update(
+            dropped_history=self.dropped_history,
+            active=len(live),
+            queued=sum(r["state"] == "queued" for r in live),
+            loading=sum(r["state"] == "loading" for r in live),
+            streaming=sum(r["state"] == "streaming" for r in live),
+        )
+        return base
 
     def reset_stats(self):
         self._stats_since = time.time()
