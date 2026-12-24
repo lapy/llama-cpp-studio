@@ -170,6 +170,22 @@ def test_loop_stall_warning_is_thresholded_and_rate_limited(monkeypatch, caplog)
     assert ops_metrics.snapshot_metrics()["event_loop_stalls"] >= 1
 
 
+@pytest.mark.asyncio
+async def test_loop_monitor_samples_at_four_hertz(monkeypatch):
+    from backend import ops_metrics
+
+    delays = []
+
+    async def stop_after_first_sleep(interval):
+        delays.append(interval)
+        raise asyncio.CancelledError
+
+    monkeypatch.setattr(ops_metrics.asyncio, "sleep", stop_after_first_sleep)
+    with pytest.raises(asyncio.CancelledError):
+        await ops_metrics.monitor_event_loop()
+    assert delays == [0.25]
+
+
 def test_admission_cache_tracks_the_settings_revision(tmp_path, monkeypatch):
     from backend import data_store, inference_auth
     from backend.data_store import DataStore

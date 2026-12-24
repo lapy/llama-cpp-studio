@@ -143,6 +143,13 @@ are committed separately before dispatch and survive that kill. Incomplete reser
 estimated charge, release concurrency and become interrupted request records.
 Live reservations owned by other local workers are not released.
 
+Repeated history summaries and per-key daily/monthly usage readings reuse
+cached results until the accounting database changes, so an open Proxy page
+does not rescan the retained history on every refresh. Idle retention sweeps
+run at most once a minute; a flush carrying new history still enforces both
+retention bounds immediately. Cleanup timestamps, reservation start times and
+usage windows are indexed for those sweeps.
+
 Reset stats changes the persistent observation window and clears model metric
 samples. It preserves request history, key usage and token budgets. Percentiles
 cover retained requests within that window, including failures.
