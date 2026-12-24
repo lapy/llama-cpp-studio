@@ -2,13 +2,32 @@
  * Tap-to-reveal bridge for PrimeVue's hover/focus tooltip directive.
  *
  * Touch screens emit no mouseenter, and a plain click hides the PrimeVue
- * tooltip. The first tap on any `v-tooltip` trigger therefore pins it and
- * cancels only that tap's activating click; the next tap on the same trigger
- * dismisses the pin and lets the control act normally. Tapping elsewhere (or
- * Escape) dismisses it. Mouse and keyboard behavior is left untouched.
+ * tooltip. The first tap on an informational trigger pins it; the next tap on
+ * the same trigger dismisses it. An actionable control (enabled button, link,
+ * summary, form control) is never intercepted: its first tap activates it.
+ * Tapping elsewhere (or Escape) dismisses a pinned tooltip. Mouse and keyboard
+ * behavior is left untouched.
  */
 export function installTouchTooltips() {
   if (typeof document === 'undefined') return () => {}
+
+  const ACTIONABLE_SELECTOR = [
+    'a[href]:not([aria-disabled="true"])',
+    'button:not([disabled]):not([aria-disabled="true"])',
+    'summary',
+    'label',
+    'input:not([disabled])',
+    'select:not([disabled])',
+    'textarea:not([disabled])',
+    '[contenteditable="true"]',
+    '[role="button"]:not([aria-disabled="true"])',
+    '[role="link"]:not([aria-disabled="true"])',
+    '[role="checkbox"]:not([aria-disabled="true"])',
+    '[role="radio"]:not([aria-disabled="true"])',
+    '[role="switch"]:not([aria-disabled="true"])',
+    '[role="tab"]:not([aria-disabled="true"])',
+    '[role="menuitem"]:not([aria-disabled="true"])',
+  ].join(', ')
 
   let activeTrigger = null
   let suppressClick = null
@@ -33,6 +52,12 @@ export function installTouchTooltips() {
     return target instanceof window.Element ? target.closest('[data-pd-tooltip]') : null
   }
 
+  function actionableInside(target, trigger) {
+    if (!(target instanceof window.Element)) return false
+    const control = target.closest(ACTIONABLE_SELECTOR)
+    return Boolean(control && trigger.contains(control))
+  }
+
   function onPointerDown(event) {
     if (event.pointerType !== 'touch' && event.pointerType !== 'pen') return
     // A cancelled first-tap gesture may not emit a click at all. Always start
@@ -40,6 +65,13 @@ export function installTouchTooltips() {
     suppressClick = null
     const trigger = triggerFor(event.target)
     if (!trigger) {
+      hide()
+      return
+    }
+    if (actionableInside(event.target, trigger)) {
+      // A control's first tap must perform its action. Suppressing pointerdown
+      // here leaves a textarea focused and the virtual keyboard open, so the
+      // browser scrolls back to it instead of running the tap's action.
       hide()
       return
     }
