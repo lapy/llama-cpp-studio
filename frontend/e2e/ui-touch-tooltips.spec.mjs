@@ -25,7 +25,10 @@ test('informational tooltips still pin on first tap and dismiss outside', async 
   await page.goto('/models/demo-model/config#launch')
   const info = page.getByRole('img', { name: 'About custom arguments' })
   await expect(info).toBeVisible()
+  await page.waitForLoadState('networkidle')
   await page.evaluate(() => document.fonts.ready)
+  await info.evaluate((element) => element.scrollIntoView({ block: 'center' }))
+  await page.waitForTimeout(100)
 
   await info.tap()
   await expect(page.getByRole('tooltip')).toContainText(
