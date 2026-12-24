@@ -1,7 +1,8 @@
-"""Per-engine model configuration: normalize stored YAML, effective flat view, merge on PUT."""
+"""Model configuration: normalize stored YAML, effective flat view, merge on PUT."""
 
 from __future__ import annotations
 
+import copy
 from typing import Any, Dict, Optional
 
 from backend.engines.registry import EMBEDDINGS_ENGINE_IDS, VALID_ENGINE_IDS, get_engine_spec
@@ -14,6 +15,8 @@ from backend.utils.coercion import coerce_json_dict
 DEFAULT_ENGINE = "llama_cpp"
 DOWNLOAD_CONFIG_REVIEW_SOURCE = "download"
 USER_CONFIG_REVIEW_SOURCE = "user"
+# Model-level names. They are independent of whichever engine section is active.
+MODEL_NAME_KEYS = ("model_alias", "swap_aliases", "set_params_by_id")
 
 
 def config_was_reviewed(model: Any) -> bool:
@@ -47,16 +50,23 @@ def _coerce_raw(config_value: Optional[Any]) -> Dict[str, Any]:
 
 
 def normalize_model_config(raw: Optional[Any]) -> Dict[str, Any]:
-    """Return canonical stored shape: {"engine": str, "engines": {engine_id: {...}}}."""
+    """Return canonical stored shape with model-level names beside the engine map.
+
+    Older rows kept names inside each engine section. Normalize those into one
+    model-level value, preferring the active engine's section and then the
+    remaining sections in storage order. The next write persists the canonical
+    shape; reads never need to rewrite the document.
+    """
     c = _coerce_raw(raw)
-    if not c or not isinstance(c.get("engines"), dict):
+    if not c:
         return {"engine": DEFAULT_ENGINE, "engines": {}}
 
     engine = c.get("engine") or DEFAULT_ENGINE
     if engine not in VALID_ENGINE_IDS:
         engine = DEFAULT_ENGINE
+    source_engines = c.get("engines") if isinstance(c.get("engines"), dict) else {}
     engines: Dict[str, Dict[str, Any]] = {}
-    for k, v in c["engines"].items():
+    for k, v in source_engines.items():
         if k not in VALID_ENGINE_IDS:
             continue
         section = dict(v) if isinstance(v, dict) else {}
@@ -65,16 +75,33 @@ def normalize_model_config(raw: Optional[Any]) -> Dict[str, Any]:
             if old in section:
                 section.setdefault(new, section.pop(old))
         engines[k] = section
-    return {"engine": engine, "engines": engines}
+    names = {key: copy.deepcopy(c[key]) for key in MODEL_NAME_KEYS if key in c}
+    fallback_engines = [engine, *(key for key in engines if key != engine)]
+    for key in MODEL_NAME_KEYS:
+        if key in names:
+            continue
+        for fallback in fallback_engines:
+            section = engines.get(fallback)
+            if isinstance(section, dict) and key in section:
+                names[key] = copy.deepcopy(section[key])
+                break
+    for section in engines.values():
+        for key in MODEL_NAME_KEYS:
+            section.pop(key, None)
+    return {"engine": engine, **names, "engines": engines}
 
 
 def effective_model_config(normalized: Dict[str, Any]) -> Dict[str, Any]:
-    """Flat dict: engine + params for the active engine (runtime and model alias)."""
+    """Flat dict: engine + active engine params + model-level names."""
     eng = normalized.get("engine") or DEFAULT_ENGINE
     if eng not in VALID_ENGINE_IDS:
         eng = DEFAULT_ENGINE
     section = dict((normalized.get("engines") or {}).get(eng) or {})
-    return {"engine": eng, **section}
+    result = {"engine": eng, **section}
+    for key in MODEL_NAME_KEYS:
+        if key in normalized:
+            result[key] = normalized[key]
+    return result
 
 
 def effective_model_config_from_raw(raw: Optional[Any]) -> Dict[str, Any]:
@@ -94,9 +121,6 @@ def config_api_response(normalized: Dict[str, Any]) -> Dict[str, Any]:
 def _strip_empty_values(d: Dict[str, Any]) -> Dict[str, Any]:
     out: Dict[str, Any] = {}
     for key, value in d.items():
-        if key == "set_params_by_id" and isinstance(value, list):
-            out[key] = value
-            continue
         if key == "runtime_env" and isinstance(value, dict):
             # An explicit empty string is a value. An empty map replaces the collection.
             cleaned: Dict[str, str] = {}
@@ -145,27 +169,51 @@ def merge_model_config_put(
     existing = migrate_audio_request_defaults(existing)
     body = body or {}
 
-    if isinstance(body.get("engines"), dict):
-        eng = body.get("engine") or existing["engine"]
-        if eng not in VALID_ENGINE_IDS:
-            eng = existing["engine"]
-        merged_engines = {k: dict(v) for k, v in existing["engines"].items()}
-        for k, v in body["engines"].items():
-            if k not in VALID_ENGINE_IDS or not isinstance(v, dict):
-                continue
-            merged_engines[k] = _strip_empty_values(dict(v))
-        return {"engine": eng, "engines": merged_engines}
-
+    has_engines = isinstance(body.get("engines"), dict)
     eng = body.get("engine") or existing["engine"]
     if eng not in VALID_ENGINE_IDS:
         eng = existing["engine"]
-    reserved = frozenset({"engine", "engines"})
-    incoming = _strip_empty_values({k: v for k, v in body.items() if k not in reserved})
-    section = dict((existing["engines"] or {}).get(eng) or {})
-    section.update(incoming)
     merged_engines = {k: dict(v) for k, v in existing["engines"].items()}
-    merged_engines[eng] = section
-    return {"engine": eng, "engines": merged_engines}
+    incoming_engines = body["engines"] if has_engines else {}
+
+    # Top-level names win; legacy names accepted from the selected incoming
+    # engine section first, then other provided sections. Presence with an empty
+    # value clears a model-level name.
+    sources = [body]
+    if has_engines:
+        if isinstance(incoming_engines.get(eng), dict):
+            sources.append(incoming_engines[eng])
+        sources.extend(
+            section
+            for key, section in incoming_engines.items()
+            if key != eng and isinstance(section, dict)
+        )
+    names = {key: existing[key] for key in MODEL_NAME_KEYS if key in existing}
+    for key in MODEL_NAME_KEYS:
+        source = body if key in body else next((item for item in sources[1:] if key in item), None)
+        if source is None:
+            continue
+        value = source[key]
+        if value is None or value == "" or value == [] or value == {}:
+            names.pop(key, None)
+        elif isinstance(value, float) and value != value:
+            names.pop(key, None)
+        else:
+            names[key] = copy.deepcopy(value)
+
+    if has_engines:
+        for k, v in incoming_engines.items():
+            if k not in VALID_ENGINE_IDS or not isinstance(v, dict):
+                continue
+            section = {name: value for name, value in v.items() if name not in MODEL_NAME_KEYS}
+            merged_engines[k] = _strip_empty_values(section)
+    else:
+        reserved = frozenset({"engine", "engines", *MODEL_NAME_KEYS})
+        incoming = _strip_empty_values({k: v for k, v in body.items() if k not in reserved})
+        section = dict((existing["engines"] or {}).get(eng) or {})
+        section.update(incoming)
+        merged_engines[eng] = section
+    return {"engine": eng, **names, "engines": merged_engines}
 
 
 def _section_has_settings(section: Any) -> bool:

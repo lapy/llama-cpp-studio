@@ -7,25 +7,21 @@ import uuid
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional
 
-from backend.models.config import DEFAULT_ENGINE, VALID_ENGINE_IDS, normalize_model_config
+from backend.models.config import (
+    DEFAULT_ENGINE,
+    MODEL_NAME_KEYS,
+    VALID_ENGINE_IDS,
+    normalize_model_config,
+)
 
 # Per-model routing; omitted from templates unless explicitly included.
 ROUTING_ONLY_KEYS = frozenset({"model_alias", "swap_aliases"})
-# Routing-only application also carries the request-alias table, which lives in
-# the engine section but is routing metadata rather than an engine flag.
+# Routing-only application also carries the model-level request-alias table.
 ROUTING_APPLY_KEYS = frozenset({*ROUTING_ONLY_KEYS, "set_params_by_id"})
 
 
 def _utc_now_iso() -> str:
     return datetime.now(timezone.utc).replace(microsecond=0).isoformat()
-
-
-def _copy_engine_section(section: Dict[str, Any], *, include_routing: bool) -> Dict[str, Any]:
-    sec = copy.deepcopy(section)
-    if not include_routing:
-        for key in ROUTING_ONLY_KEYS:
-            sec.pop(key, None)
-    return sec
 
 
 def extract_template_config(
@@ -38,7 +34,8 @@ def extract_template_config(
     Build storable template payload from a normalized model config.
 
     ``engines_scope``: ``all`` copies every engine section; ``active`` copies only
-    the active ``engine`` section.
+    the active ``engine`` section. Model-level names follow ``include_routing``
+    for primary/ordinary names; request presets always travel with the snapshot.
     """
     norm = normalize_model_config(normalized)
     engine = norm.get("engine") or DEFAULT_ENGINE
@@ -49,13 +46,20 @@ def extract_template_config(
     if engines_scope == "active":
         section = source_engines.get(engine)
         if isinstance(section, dict):
-            engines_out[engine] = _copy_engine_section(section, include_routing=include_routing)
+            engines_out[engine] = copy.deepcopy(section)
     else:
         for eng, section in source_engines.items():
             if eng not in VALID_ENGINE_IDS or not isinstance(section, dict):
                 continue
-            engines_out[eng] = _copy_engine_section(section, include_routing=include_routing)
-    return {"engine": engine, "engines": engines_out}
+            engines_out[eng] = copy.deepcopy(section)
+    payload: Dict[str, Any] = {"engine": engine, "engines": engines_out}
+    for key in MODEL_NAME_KEYS:
+        if key not in norm:
+            continue
+        if key in ROUTING_ONLY_KEYS and not include_routing:
+            continue
+        payload[key] = copy.deepcopy(norm[key])
+    return payload
 
 
 def apply_template_to_config(
@@ -73,11 +77,12 @@ def apply_template_to_config(
       current active engine (does not change target ``engine``).
     - ``all``: merge every engine section present in the template.
     - ``set_engine``: merge active section and set target ``engine`` to template's.
-    - ``routing``: copy only routing/alias keys into the target's active engine.
+    - ``routing``: copy only model-level routing/alias keys.
     """
     existing = normalize_model_config(existing_raw)
     template = normalize_model_config(template_config)
     merged_engines = {k: dict(v) for k, v in (existing.get("engines") or {}).items()}
+    merged_names = {key: copy.deepcopy(existing[key]) for key in MODEL_NAME_KEYS if key in existing}
 
     target_engine = existing.get("engine") or DEFAULT_ENGINE
     if target_engine not in VALID_ENGINE_IDS:
@@ -91,12 +96,13 @@ def apply_template_to_config(
 
     def _merge_section(target_eng: str, source_section: Dict[str, Any]) -> None:
         base = dict(merged_engines.get(target_eng) or {})
-        incoming = _copy_engine_section(source_section, include_routing=include_routing)
-        if not include_routing:
-            for key in ROUTING_ONLY_KEYS:
-                incoming.pop(key, None)
-        base.update(incoming)
+        base.update(copy.deepcopy(source_section))
         merged_engines[target_eng] = base
+
+    def _copy_names(keys) -> None:
+        for key in keys:
+            if key in template:
+                merged_names[key] = copy.deepcopy(template[key])
 
     if apply_engines == "all":
         for eng, section in template_engines.items():
@@ -109,21 +115,21 @@ def apply_template_to_config(
             _merge_section(template_engine, section)
         result_engine = template_engine
     elif apply_engines == "routing":
-        source = template_engines.get(template_engine)
-        if isinstance(source, dict):
-            base = dict(merged_engines.get(target_engine) or {})
-            for key in ROUTING_APPLY_KEYS:
-                if key in source:
-                    base[key] = copy.deepcopy(source[key])
-            merged_engines[target_engine] = base
         result_engine = target_engine
+        _copy_names(ROUTING_APPLY_KEYS)
+        return {"engine": result_engine, **merged_names, "engines": merged_engines}
     else:
         section = template_engines.get(template_engine)
         if isinstance(section, dict):
             _merge_section(target_engine, section)
         result_engine = target_engine
 
-    return {"engine": result_engine, "engines": merged_engines}
+    # Request presets were always part of a settings snapshot; routing names
+    # follow include_routing except for the explicit routing-only scope above.
+    _copy_names(["set_params_by_id"])
+    if include_routing:
+        _copy_names(ROUTING_ONLY_KEYS)
+    return {"engine": result_engine, **merged_names, "engines": merged_engines}
 
 
 def new_template_record(

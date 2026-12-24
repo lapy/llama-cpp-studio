@@ -865,6 +865,82 @@ describe('ModelConfig', () => {
     )
   })
 
+  it('keeps model-level names across engine changes and saves them outside engine sections', async () => {
+    engineDescriptors.push(
+      {
+        id: PRIMARY_ENGINE_ID,
+        label: ENGINE_DESCRIPTORS[PRIMARY_ENGINE_ID].label,
+        enabled: true,
+        installed_versions: 1,
+        artifact_formats: ['gguf'],
+      },
+      {
+        id: SECONDARY_ENGINE_ID,
+        label: ENGINE_DESCRIPTORS[SECONDARY_ENGINE_ID].label,
+        enabled: true,
+        installed_versions: 1,
+        artifact_formats: ['gguf'],
+      },
+    )
+    const baseGet = vi.mocked(axios.get).getMockImplementation()
+    vi.mocked(axios.get).mockImplementation((url, ...args) => {
+      if (url === '/api/models/model-1/config') {
+        return Promise.resolve({
+          data: {
+            engine: PRIMARY_ENGINE_ID,
+            model_alias: 'assistant',
+            swap_aliases: ['chat'],
+            set_params_by_id: [{ sub_id: 'fast', params: { thinking_effort: 'low' } }],
+            engines: {
+              [PRIMARY_ENGINE_ID]: { temperature: 0.7 },
+              [SECONDARY_ENGINE_ID]: { temperature: 0.3 },
+            },
+          },
+        })
+      }
+      return baseGet(url, ...args)
+    })
+
+    const wrapper = mountView()
+    await flushPromises()
+    await vi.runAllTimersAsync()
+    await flushPromises()
+    expect(wrapper.vm.config.model_alias).toBe('assistant')
+    expect(wrapper.vm.config.swap_aliases).toEqual(['chat'])
+    expect(wrapper.vm.config.set_params_by_id).toEqual([
+      { sub_id: 'fast', params: { thinking_effort: 'low' } },
+    ])
+
+    const option = wrapper
+      .get('.config-overview [role="radiogroup"][aria-label="Engine"]')
+      .findAll('[role="radio"]')
+      .find((radio) => radio.text().includes(ENGINE_DESCRIPTORS[SECONDARY_ENGINE_ID].label))
+    await option.trigger('click')
+    await flushPromises()
+    expect(wrapper.vm.config.engine).toBe(SECONDARY_ENGINE_ID)
+    expect(wrapper.vm.config.model_alias).toBe('assistant')
+    expect(wrapper.vm.config.swap_aliases).toEqual(['chat'])
+    expect(wrapper.vm.config.set_params_by_id).toEqual([
+      { sub_id: 'fast', params: { thinking_effort: 'low' } },
+    ])
+
+    wrapper.vm.config.model_alias = 'renamed'
+    await flushPromises()
+    await wrapper.get('button[data-label="Save changes"]').trigger('click')
+    await flushPromises()
+    const payload = vi.mocked(axios.put).mock.calls.at(-1)[1]
+    expect(payload).toMatchObject({
+      engine: SECONDARY_ENGINE_ID,
+      model_alias: 'renamed',
+      swap_aliases: ['chat'],
+      set_params_by_id: [{ sub_id: 'fast', params: { thinking_effort: 'low' } }],
+    })
+    expect(payload.engines[PRIMARY_ENGINE_ID]).not.toHaveProperty('model_alias')
+    expect(payload.engines[SECONDARY_ENGINE_ID]).not.toHaveProperty('model_alias')
+    expect(payload.engines[SECONDARY_ENGINE_ID]).not.toHaveProperty('swap_aliases')
+    expect(payload.engines[SECONDARY_ENGINE_ID]).not.toHaveProperty('set_params_by_id')
+  })
+
   it('shows launch-plan reasons in the overview with a link to the fix section', async () => {
     engineRuntime.runtimePlan.launch_manifests = true
     engineRuntime.runtimePlan.models = [

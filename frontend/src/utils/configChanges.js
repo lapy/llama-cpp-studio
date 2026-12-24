@@ -135,9 +135,9 @@ export function buildConfigChanges(current = {}, saved = {}, options = {}) {
 
   const topKeys = sortedUnion(current, saved).filter((key) => !INTERNAL_KEYS.has(key))
   for (const key of topKeys) {
-    // The working form mirrors routing/runtime fields from the active engine
-    // section. Compare the section copy only, or every change appears twice.
-    if (sectionKeys.includes(key)) continue
+    // Routing names are model-level. Legacy snapshots may also mirror them
+    // into the engine section; top-level values stay authoritative.
+    if (!ROUTING_KEYS.has(key) && sectionKeys.includes(key)) continue
     const before = hasOwn(saved, key) ? saved[key] : undefined
     const after = hasOwn(current, key) ? current[key] : undefined
     const label = TOP_LEVEL_LABELS[key] || options.paramLabels?.[key] || key
@@ -150,13 +150,13 @@ export function buildConfigChanges(current = {}, saved = {}, options = {}) {
   }
 
   for (const key of sectionKeys) {
+    if (ROUTING_KEYS.has(key)) continue
     const before = hasOwn(savedSection, key) ? savedSection[key] : undefined
     const after = hasOwn(currentSection, key) ? currentSection[key] : undefined
     const label = paramLabels[key] || TOP_LEVEL_LABELS[key] || key
     const row = buildRow(key, label, before, after)
     if (!row) continue
-    if (ROUTING_KEYS.has(key)) routingRows.push(row)
-    else if (RUNTIME_KEYS.has(key)) runtimeRows.push(row)
+    if (RUNTIME_KEYS.has(key)) runtimeRows.push(row)
     else paramRows.push(row)
   }
 

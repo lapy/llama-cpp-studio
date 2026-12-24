@@ -82,7 +82,7 @@ test('request parameter aliases save, reload, validate and remove without losing
   page,
 }) => {
   await installWorkspaceApi(page)
-  let saved = { engine: 'llama_cpp', engines: { llama_cpp: { model_alias: 'Assistant Name' } } }
+  let saved = { engine: 'llama_cpp', model_alias: 'Assistant Name', engines: { llama_cpp: {} } }
   await page.route('**/api/models/demo-model/config', (route) => {
     if (route.request().method() === 'PUT') saved = route.request().postDataJSON()
     return route.fulfill({ json: saved })
@@ -117,7 +117,7 @@ test('request parameter aliases save, reload, validate and remove without losing
   ).toBeVisible()
   await activate(page.getByRole('button', { name: 'Save changes', exact: true }))
   await expect
-    .poll(() => saved.engines.llama_cpp.set_params_by_id)
+    .poll(() => saved.set_params_by_id)
     .toEqual([
       {
         sub_id: 'thinking',
@@ -134,7 +134,7 @@ test('request parameter aliases save, reload, validate and remove without losing
   )
   await activate(page.getByRole('button', { name: 'Remove alias 1', exact: true }))
   await activate(page.getByRole('button', { name: 'Save changes', exact: true }))
-  await expect.poll(() => saved.engines.llama_cpp.set_params_by_id).toEqual([])
+  await expect.poll(() => saved.set_params_by_id).toEqual([])
 })
 
 test('native routing aliases retain multiple targets and save without backend selection', async ({

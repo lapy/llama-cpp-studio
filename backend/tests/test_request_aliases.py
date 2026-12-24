@@ -77,13 +77,12 @@ def test_named_overrides_share_model_and_leave_other_requests_unchanged():
 
 def test_aliases_preserve_legacy_settings_and_can_be_removed_explicitly():
     stored = {"engine": "llama_cpp", "engines": {"llama_cpp": config()}}
-    assert (
-        normalize_model_config(stored)["engines"]["llama_cpp"]["set_params_by_id"]
-        == config()["set_params_by_id"]
-    )
+    normalized = normalize_model_config(stored)
+    assert normalized["set_params_by_id"] == config()["set_params_by_id"]
+    assert "set_params_by_id" not in normalized["engines"]["llama_cpp"]
     removed = merge_model_config_put(stored, {"set_params_by_id": []})
-    assert removed["engines"]["llama_cpp"]["set_params_by_id"] == []
-    assert collect_model_aliases(removed["engines"]["llama_cpp"], "real") == ["assistant"]
+    assert "set_params_by_id" not in removed
+    assert collect_model_aliases(removed, "real") == ["assistant"]
 
 
 def test_request_alias_conflicts_with_another_models_api_name(monkeypatch, tmp_path):

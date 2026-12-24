@@ -26,6 +26,8 @@ def test_extract_template_omits_routing_by_default():
         }
     )
     snap = extract_template_config(raw, include_routing=False, engines_scope="all")
+    assert "model_alias" not in snap
+    assert "swap_aliases" not in snap
     assert snap["engines"]["llama_cpp"]["temperature"] == 0.7
     assert "model_alias" not in snap["engines"]["llama_cpp"]
     assert "swap_aliases" not in snap["engines"]["llama_cpp"]
@@ -66,9 +68,10 @@ def test_apply_template_active_engine_keeps_target_engine():
         existing, template, include_routing=False, apply_engines="active"
     )
     assert merged["engine"] == "ik_llama"
+    assert merged["model_alias"] == "keep-me"
     assert merged["engines"]["ik_llama"]["temperature"] == 0.7
     assert merged["engines"]["ik_llama"]["n_gpu_layers"] == 32
-    assert merged["engines"]["ik_llama"]["model_alias"] == "keep-me"
+    assert "model_alias" not in merged["engines"]["ik_llama"]
     assert merged["engines"]["llama_cpp"]["temperature"] == 0.9
 
 
@@ -119,13 +122,58 @@ def test_apply_template_routing_only_keeps_engine_settings():
     )
     section = merged["engines"]["ik_llama"]
     assert merged["engine"] == "ik_llama"
-    assert section["temperature"] == 0.1
-    assert "n_gpu_layers" not in section
-    assert section["model_alias"] == "from-template"
-    assert section["swap_aliases"] == ["template-alias"]
-    assert section["set_params_by_id"] == [
+    assert merged["model_alias"] == "from-template"
+    assert merged["swap_aliases"] == ["template-alias"]
+    assert merged["set_params_by_id"] == [
         {"sub_id": "thinking", "params": {"thinking_effort": "low"}}
     ]
+    assert section["temperature"] == 0.1
+    assert "n_gpu_layers" not in section
+    assert "model_alias" not in section
+    assert "swap_aliases" not in section
+    assert "set_params_by_id" not in section
+
+
+def test_template_names_are_model_level_and_follow_routing_inclusion():
+    source = normalize_model_config(
+        {
+            "engine": "llama_cpp",
+            "engines": {
+                "llama_cpp": {
+                    "temperature": 0.7,
+                    "model_alias": "source-name",
+                    "swap_aliases": ["source-alias"],
+                    "set_params_by_id": [{"sub_id": "fast", "params": {"x": 1}}],
+                }
+            },
+        }
+    )
+    snap = extract_template_config(source, include_routing=True, engines_scope="all")
+    assert snap["model_alias"] == "source-name"
+    assert snap["swap_aliases"] == ["source-alias"]
+    assert snap["set_params_by_id"] == [{"sub_id": "fast", "params": {"x": 1}}]
+    assert all("model_alias" not in section for section in snap["engines"].values())
+
+    target = normalize_model_config(
+        {
+            "engine": "ik_llama",
+            "engines": {"ik_llama": {"temperature": 0.2, "model_alias": "target-name"}},
+        }
+    )
+    without_names = apply_template_to_config(
+        target, snap, include_routing=False, apply_engines="active"
+    )
+    assert without_names["model_alias"] == "target-name"
+    assert "swap_aliases" not in without_names
+    assert without_names["set_params_by_id"] == [{"sub_id": "fast", "params": {"x": 1}}]
+
+    with_names = apply_template_to_config(
+        target, snap, include_routing=True, apply_engines="active"
+    )
+    assert with_names["model_alias"] == "source-name"
+    assert with_names["swap_aliases"] == ["source-alias"]
+    assert with_names["set_params_by_id"] == [{"sub_id": "fast", "params": {"x": 1}}]
+    assert "model_alias" not in with_names["engines"]["ik_llama"]
 
 
 def test_new_template_record_requires_name():

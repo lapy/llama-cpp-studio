@@ -200,7 +200,7 @@ A process uses the environment and device allocation in its published launch rev
 
 ### Configuration templates
 
-Templates contain a name, description, selected engine, and engine-section snapshots. A template can capture all engine sections or only the active engine. Routing-name inclusion is an explicit option for `model_alias` and additional ordinary aliases.
+Templates contain a name, description, selected engine, engine-section snapshots, and model-level request presets. A template can capture all engine sections or only the active engine. Routing-name inclusion is an explicit option for `model_alias` and additional ordinary aliases.
 
 The **Templates** library is searchable and keeps the save form beside the saved-template list. Each template exposes its target engines, routing/request-alias badges, and its own actions. Applying a template supports these scopes:
 
@@ -209,9 +209,9 @@ The **Templates** library is searchable and keeps the save form beside the saved
 | `active`     | Merge the template's active section into the target's active engine section.                              |
 | `all`        | Merge each engine section present in the template into its matching target section.                       |
 | `set_engine` | Merge the template's active section and select that engine on the target.                                 |
-| `routing`    | Copy only `model_alias`, `swap_aliases`, and `set_params_by_id` into the target's active engine section.  |
+| `routing`    | Copy only model-level `model_alias`, `swap_aliases`, and `set_params_by_id`.                              |
 
-Request-preset configuration is part of the captured engine section and is also included in the routing-only scope. **Apply settings** updates the working form; **Apply & save** persists immediately; **Routing only** changes aliases without touching engine parameters. Runtime application remains a separate decision.
+Request presets are model-level and captured in every template snapshot; the routing-only scope includes them as well. **Apply settings** updates the working form; **Apply & save** persists immediately; **Routing only** changes aliases without touching engine parameters. Runtime application remains a separate decision.
 
 ![Configuration templates library](screenshots/config-templates.png)
 
@@ -223,12 +223,12 @@ Studio distinguishes catalog IDs, stable runtime IDs, ordinary API aliases, requ
 | --------------------------- | -------------------------------------------- | ------------------------------------------------------------------------ |
 | Catalog ID                  | Model record `id`                            | Selects an installed model in management APIs and URLs.                  |
 | Stable runtime ID           | Model record `proxy_name` / runtime identity | Identifies the process, manifests, receipts, and runtime state.          |
-| Primary API alias           | Engine config `model_alias`                  | Friendly name clients send as `model`.                                   |
-| Additional ordinary aliases | Engine config `swap_aliases`                 | Additional names for the same real model. This is the stored field name. |
-| Request-parameter alias     | Engine config `set_params_by_id`             | Named overrides for requests to the same real model.                     |
+| Primary API alias           | Model config `model_alias`                   | Friendly name clients send as `model`.                                   |
+| Additional ordinary aliases | Model config `swap_aliases`                  | Additional names for the same real model. This is the stored field name. |
+| Request-parameter alias     | Model config `set_params_by_id`              | Named overrides for requests to the same real model.                     |
 | Live routing alias          | Proxy settings `routing_aliases`             | Dispatches an alias to one or more target IDs/aliases.                   |
 
-Studio normalizes primary and ordinary API names to safe lower-case names. Request-preset suffixes use letters, numbers, dots, underscores, or hyphens. Model configuration validates name collisions against other catalog entries. **Model configuration → Names** edits the primary API name, ordinary aliases, and request parameter aliases in one place. `GET /v1/models` lists accessible exposed IDs and aliases according to client permissions.
+These name fields sit at the top level of model config beside `engines`, so changing the selected engine does not change them. Legacy rows that kept names inside engine sections are read from the active section and saved in the model-level shape on the next write. Studio normalizes primary and ordinary API names to safe lower-case names. Request-preset suffixes use letters, numbers, dots, underscores, or hyphens. Model configuration validates name collisions against other catalog entries. **Model configuration → Names** edits the primary API name, ordinary aliases, and request parameter aliases in one place. `GET /v1/models` lists accessible exposed IDs and aliases according to client permissions.
 
 ### Request-parameter presets
 
@@ -246,7 +246,7 @@ With primary API alias `assistant`, suffix `no-thinking` exposes `assistant:no-t
 }
 ```
 
-The engine section stores presets as a list in `set_params_by_id`. An empty suffix selects the base routing name. An empty list removes the presets. Each suffix is unique within that model's preset list.
+The model config stores presets as a list in `set_params_by_id`. An empty suffix selects the base routing name. An empty list removes the presets. Each suffix is unique within that model's preset list.
 
 A request to `assistant:no-thinking` resolves to the same real process as `assistant`. Matching preset values override the incoming JSON request fields. The base name and other aliases keep their own values. The native proxy rewrites the upstream model identity as required by the engine adapter.
 

@@ -241,7 +241,7 @@ that adds the definition, with the guarding tests beside them.
   family's `--alias`). The command line overrides a launch file's own model
   name; NInfer-All's launch file sets `model-id = nemochonk-nano`, which is
   exactly the mismatch that made every request fail with `model_not_found`.
-- Engine-native names remain **aliases** in model config (`model_alias`,
+- Engine-native names remain **aliases** in model-level config (`model_alias`,
   `swap_aliases`). Never require clients to send an engine-native name:
   Connect snippets, `POST /api/models/{id}/connect-test` and
   `/v1/models/{stable-id}` all use the stable id.

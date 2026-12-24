@@ -2,7 +2,7 @@
   <PageSection
     id="config-names"
     title="Names &amp; routing"
-    description="Every name this model can answer to, where it is stored, and the control that changes it."
+    description="Every name this model can answer to, how it is stored, and the control that changes it."
   >
     <div class="names-groups">
       <section class="names-group" aria-labelledby="config-names-client-heading">
@@ -10,7 +10,8 @@
           <h3 id="config-names-client-heading" class="page-subheading">Client-facing names</h3>
           <p class="names-group__intro">
             These are the names inference clients send in the <code>model</code> field. Studio keeps
-            them with this model and resolves them to its stable runtime id.
+            them at the model level, shared by every engine, and resolves them to its stable runtime
+            id.
           </p>
         </header>
 
@@ -78,7 +79,7 @@
               }}</small>
               <p class="names-summary__hint">
                 Additional client-facing names for the same process. Studio stores them as
-                <code>swap_aliases</code> on the engine section and publishes them lower-case.
+                model-level <code>swap_aliases</code> and publishes them lower-case.
               </p>
             </dd>
           </div>
