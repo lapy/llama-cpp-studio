@@ -131,6 +131,45 @@ async def test_dataplane_unwraps_streaming_speech_sse_to_opus():
 
 
 @pytest.mark.asyncio
+async def test_dataplane_rewrites_explicit_wav_to_pcm_for_streaming_speech():
+    import base64
+    import json
+
+    if not ffmpeg_available():
+        pytest.skip("ffmpeg is required for response transcoding")
+    pcm = b"\x00\x00" * 8_000
+    sse = (
+        b'data: {"type":"speech.audio.delta","audio":"'
+        + base64.b64encode(pcm)
+        + b'"}\n\ndata: [DONE]\n\n'
+    )
+    seen: dict = {}
+
+    async def handler(request: httpx.Request) -> httpx.Response:
+        seen["payload"] = json.loads(await request.aread())
+        return httpx.Response(
+            200,
+            headers={"content-type": "text/event-stream"},
+            stream=httpx.ByteStream(sse),
+        )
+
+    plane, _registry = await _plane(handler)
+    transport = httpx.ASGITransport(app=plane)
+    async with httpx.AsyncClient(transport=transport, base_url="http://proxy") as client:
+        response = await client.post(
+            "/v1/audio/speech",
+            json={"model": "demo", "input": "hello", "response_format": "wav"},
+        )
+    await plane.close()
+    assert seen["payload"]["response_format"] == "pcm"
+    assert response.status_code == 200, response.text
+    assert response.content.startswith(b"RIFF")
+    from backend.audio.shim import wav_data_chunk_readable
+
+    assert wav_data_chunk_readable(response.content)
+
+
+@pytest.mark.asyncio
 async def test_dataplane_unwraps_streaming_speech_sse_to_default_wav():
     import base64
 

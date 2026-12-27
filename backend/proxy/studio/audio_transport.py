@@ -233,7 +233,12 @@ def prepare_speech_request(
     scope["studio.audio_pcm_channels"] = channels
     if requested in ("json", "b64_json", "pcm"):
         return body
-    if requested and requested in support_for_engine(engine_id).output:
+    support = support_for_engine(engine_id)
+    # Only an explicitly declared native codec may skip the PCM request. The
+    # conservative baseline says "wav" for offline engines, but streaming
+    # engines in that same baseline reject response_format=wav with
+    # "streaming speech currently supports response_format=pcm".
+    if requested and support.declared and requested in support.output:
         return body
     if payload.get("response_format") == "pcm":
         return body
