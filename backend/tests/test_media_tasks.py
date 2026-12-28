@@ -1191,7 +1191,7 @@ def test_video_request_maps_declared_params_aliases_and_ignores_metadata():
 
     # An unmatched size is ignored rather than forwarded.
     ignored = map_media_task_request(
-        plan, json.dumps({"prompt": "clip", "size": "800x600"}).encode()
+        plan, json.dumps({"prompt": "clip", "size": "1000x600"}).encode()
     )
     assert "aspect_ratio" not in ignored.job.params
     assert "size" not in ignored.job.params

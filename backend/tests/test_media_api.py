@@ -170,7 +170,15 @@ def test_presets_and_validation_are_manifest_driven(media_api):
     # The service capability path for list_presets does not invoke the runner.
     assert service.runner is not None
     params = {item["key"]: item for item in video["params"]}
-    assert params["aspect_ratio"]["choices"] == ["16:9", "9:16", "1:1", "21:9"]
+    assert params["aspect_ratio"]["choices"] == [
+        "21:9",
+        "16:9",
+        "4:3",
+        "1:1",
+        "3:4",
+        "9:16",
+        "9:21",
+    ]
     assert params["duration"]["min"] == 3 and params["duration"]["max"] == 15
     assert params["steps"]["min"] == 1 and params["steps"]["max"] == 50
     assert params["megapixels"]["min"] == 0.2 and params["megapixels"]["max"] == 1.5
@@ -193,7 +201,7 @@ def test_presets_and_validation_are_manifest_driven(media_api):
 @pytest.mark.parametrize(
     "overrides, needle",
     [
-        ({"aspect_ratio": "4:3"}, "aspect_ratio"),
+        ({"aspect_ratio": "5:4"}, "aspect_ratio"),
         ({"aspect_ratio": "16:9", "duration": 2}, "duration"),
         ({"duration": 16}, "duration"),
         ({"steps": 0}, "steps"),

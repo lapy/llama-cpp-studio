@@ -184,6 +184,19 @@ def _probe_environment(
         kind in {"venv_console_script", "venv_python"} or env_spec.get("prepend_bin_to_path")
     ):
         env["PATH"] = bin_dir + os.pathsep + env.get("PATH", "")
+    # One-shot jobs run on the devices declared by their selected GPU profile.
+    # Probe with the same visibility contract (the union of declared devices) so
+    # doctor reports on the GPUs the jobs can actually use, not unrelated cards.
+    devices: list[str] = []
+    for profile in engine.gpu_profiles.values():
+        if not isinstance(profile, Mapping):
+            continue
+        for device in profile.get("devices") or ():
+            token = str(device)
+            if token not in devices:
+                devices.append(token)
+    if devices:
+        env["CUDA_VISIBLE_DEVICES"] = ",".join(devices)
     return env
 
 

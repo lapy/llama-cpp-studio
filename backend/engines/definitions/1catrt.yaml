@@ -539,7 +539,8 @@ one_shot_jobs:
       - doctor
       - --json
       json_expect:
-        abi_version: 20400
+        abi_version: 20401
+        healthy: true
   gpu_profiles:
     v100_tp4:
       label: 4× V100 TP4
@@ -582,7 +583,7 @@ one_shot_jobs:
         aspect_ratio:
           label: Aspect ratio
           type: enum
-          choices: ['16:9', '9:16', '1:1', '21:9']
+          choices: ['21:9', '16:9', '4:3', '1:1', '3:4', '9:16', '9:21']
           default: '16:9'
         megapixels:
           label: Megapixels
@@ -639,7 +640,6 @@ one_shot_jobs:
           label: MiniMax H3 Ref2VA · Turbo 8
           description: Ref2VA video with the Turbo 8-step LoRA, on 4-GPU TP4 or 2-GPU compact TP2.
           model_path: /models/MiniMax-H3-Ref2VA
-          lora_path: /models/Minimax-h3-Turbo
           allowed_gpu_profiles: [v100_tp4, v100_tp2]
     image:
       label: Image

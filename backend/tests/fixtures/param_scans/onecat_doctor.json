@@ -1,11 +1,11 @@
 {
   "schema_version": "onecat-doctor/v1",
   "engine_version": "2.1.0",
-  "abi_version": 20400,
+  "abi_version": 20401,
   "backend": {
     "arch_name": "sm70",
     "backend_name": "lib1cat_sm70.so",
-    "abi_version": 20400,
+    "abi_version": 20401,
     "min_sm": 70,
     "max_sm": 70,
     "caps_mask": 25157,

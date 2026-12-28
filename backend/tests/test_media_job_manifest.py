@@ -202,7 +202,7 @@ def test_1catrt_video_kind_exposes_exact_bindings_bounds_and_preset(jobs):
             "type": "enum",
             "label": "Aspect ratio",
             "flag": "--aspect-ratio",
-            "choices": ["16:9", "9:16", "1:1", "21:9"],
+            "choices": ["21:9", "16:9", "4:3", "1:1", "3:4", "9:16", "9:21"],
             "default": "16:9",
         },
         "megapixels": {
@@ -248,7 +248,8 @@ def test_1catrt_video_kind_exposes_exact_bindings_bounds_and_preset(jobs):
     preset = video["presets"][VIDEO_PRESET]
     assert preset["label"] == "MiniMax H3 Ref2VA · Turbo 8"
     assert preset["model_path"] == "/models/MiniMax-H3-Ref2VA"
-    assert preset["lora_path"] == "/models/Minimax-h3-Turbo"
+    # The Turbo 8-step LoRA is auto-loaded from the model directory's loras/.
+    assert "lora_path" not in preset
     assert preset["allowed_gpu_profiles"] == ["v100_tp4", "v100_tp2"]
     assert preset["defaults"] == {}
     assert set(preset["allowed_gpu_profiles"]) <= set(jobs["gpu_profiles"])
@@ -385,7 +386,8 @@ def test_1catrt_readiness_probes_match_upstream_output(jobs):
     payload = json.loads((FIXTURES / "onecat_doctor.json").read_text("utf-8"))
     for path, expected in doctor["json_expect"].items():
         assert _json_path(payload, path) == expected
-    assert doctor["json_expect"]["abi_version"] == 20400
+    assert doctor["json_expect"]["abi_version"] == 20401
+    assert doctor["json_expect"]["healthy"] is True
 
 
 def test_manifest_flag_helpers_cover_parameter_io_and_profile_flags(jobs):
@@ -526,7 +528,7 @@ def test_readiness_probe_validation(jobs):
     _reject(candidate, "invalid dotted path")
 
     candidate = copy.deepcopy(jobs)
-    candidate["readiness"]["probes"][1]["json_expect"] = {"abi_version": [20400]}
+    candidate["readiness"]["probes"][1]["json_expect"] = {"abi_version": [20401]}
     _reject(candidate, "scalar expected value")
 
     candidate = copy.deepcopy(jobs)
@@ -537,7 +539,8 @@ def test_readiness_probe_validation(jobs):
     candidate["readiness"]["probes"][1]["json_expect"]["backend.arch_name"] = "sm70"
     normalized = dict(validate_one_shot_jobs(candidate, "test.yaml"))
     assert normalized["readiness"]["probes"][1]["json_expect"] == {
-        "abi_version": 20400,
+        "abi_version": 20401,
+        "healthy": True,
         "backend.arch_name": "sm70",
     }
 
@@ -589,7 +592,7 @@ def test_gpu_profile_defaults_are_normalized(jobs):
 @pytest.mark.parametrize(
     "path,value,match",
     [
-        ("aspect_ratio.default", "4:3", "must be one of its choices"),
+        ("aspect_ratio.default", "5:4", "must be one of its choices"),
         ("aspect_ratio.choices", [], "choices must be a non-empty list"),
         ("aspect_ratio.choices", ["16:9", "16:9", "1:1", "21:9"], "choices contains duplicates"),
         ("aspect_ratio.choices", ["16:9", None], "non-null scalar"),
@@ -843,7 +846,7 @@ def test_postprocessing_rule_and_optional_progress_are_supported(jobs):
         ),
         (
             "kinds.video.presets.minimax_h3_ref2va_turbo8.defaults",
-            {"aspect_ratio": "4:3"},
+            {"aspect_ratio": "5:4"},
             "must be one of",
         ),
     ],
@@ -911,7 +914,7 @@ def test_merge_parameter_defaults_rejects_unknown_type_and_bounds(jobs):
     with pytest.raises(DefinitionError, match="must be within"):
         merge_parameter_defaults(parameters, {"duration": 16})
     with pytest.raises(DefinitionError, match="must be one of"):
-        merge_parameter_defaults(parameters, {"aspect_ratio": "4:3"})
+        merge_parameter_defaults(parameters, {"aspect_ratio": "5:4"})
     with pytest.raises(DefinitionError, match="must be a boolean"):
         merge_parameter_defaults(parameters, {"sol_vae": 1})
 
@@ -968,7 +971,15 @@ def test_clap_parser_reads_video_help_defaults_flags_and_choices(jobs):
 
     aspect = params["aspect_ratio"]
     assert aspect["value_kind"] == "enum"
-    assert [option["value"] for option in aspect["options"]] == ["16:9", "9:16", "1:1", "21:9"]
+    assert [option["value"] for option in aspect["options"]] == [
+        "21:9",
+        "16:9",
+        "4:3",
+        "1:1",
+        "3:4",
+        "9:16",
+        "9:21",
+    ]
     assert aspect["default"] == "16:9"
     assert params["megapixels"]["scalar_type"] == "float"
     assert params["megapixels"]["default"] == 0.5

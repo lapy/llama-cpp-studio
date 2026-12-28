@@ -48,12 +48,14 @@ def _section_map() -> dict[str, list[dict]]:
     }
 
 
-def _fake_runner(*, doctor_abi: int = 20400, drop_video_flag: str = "", version_text: str = ""):
+def _fake_runner(*, doctor_abi: int = 20401, drop_video_flag: str = "", version_text: str = ""):
     calls: list[list[str]] = []
+    envs: list[dict[str, str]] = []
 
     def run(argv, *, timeout_s, env=None):
-        del timeout_s, env
+        del timeout_s
         calls.append(list(argv))
+        envs.append(dict(env or {}))
         args = list(argv[1:])
         if args == ["--version"]:
             return CommandOutput(
@@ -75,14 +77,16 @@ def _fake_runner(*, doctor_abi: int = 20400, drop_video_flag: str = "", version_
         return CommandOutput(2, "", "unexpected probe")
 
     run.calls = calls  # type: ignore[attr-defined]
+    run.envs = envs  # type: ignore[attr-defined]
     return run
 
 
 @pytest.mark.asyncio
 async def test_capability_probe_verifies_version_abi_and_all_manifest_flags(tmp_path):
+    runner = _fake_runner()
     probe = CapabilityProbe(
         default_manifest_registry(),
-        command_runner=_fake_runner(),
+        command_runner=runner,
         active_row_getter=lambda _engine: {
             "version": "2.1.0",
             "server_binary_path": _binary(tmp_path),
@@ -92,6 +96,9 @@ async def test_capability_probe_verifies_version_abi_and_all_manifest_flags(tmp_
     assert report.ready is True
     assert report.error is None
     assert report.binary_path == _binary(tmp_path)
+    # Doctor and help probes see the union of the one-shot GPU profiles' devices.
+    assert runner.envs[0]["CUDA_VISIBLE_DEVICES"] == "0,1,2,3"
+    assert all(env["CUDA_VISIBLE_DEVICES"] == "0,1,2,3" for env in runner.envs)
     check_ids = [item["id"] for item in report.checks]
     assert check_ids == ["version", "doctor", "help:video", "help:image"]
     assert all(item["status"] == "ok" for item in report.checks)
@@ -127,7 +134,7 @@ async def test_abi_mismatch_disables_handler_with_concrete_reason(tmp_path):
     doctor = next(item for item in report.checks if item["id"] == "doctor")
     assert doctor["status"] == "failed"
     assert "abi_version" in doctor["detail"]
-    assert "20400" in doctor["detail"]
+    assert "20401" in doctor["detail"]
     assert report.error == doctor["detail"]
 
 
@@ -200,7 +207,7 @@ def test_validation_enforces_manifest_bounds_before_command_build(tmp_path):
     assert prompt == "A teapot"
 
     invalid_values = {
-        "aspect_ratio": ["4:3", "wide"],
+        "aspect_ratio": ["5:4", "wide"],
         "megapixels": [0.1, 1.6, "0.5", True],
         "duration": [2, 16, "5", True, 5.5],
         "steps": [0, 51, "8", True],
@@ -259,7 +266,8 @@ def test_build_command_video_tp4_matches_declared_flags_and_preset(tmp_path):
     assert argv[argv.index("--duration") + 1] == "5"
     assert argv[argv.index("--steps") + 1] == "3"
     assert argv[argv.index("--out") + 1] == str(tmp_path / "output.mp4")
-    assert argv[argv.index("--lora") + 1] == "/models/Minimax-h3-Turbo"
+    # The default Turbo LoRA is auto-loaded from the declared model directory.
+    assert "--lora" not in argv
     assert "--sol-vae" in argv
     assert "--compact" not in argv
     assert "--ref-image" not in argv
@@ -298,7 +306,7 @@ def test_build_command_tp2_references_sol_vae_false_and_asset_containment(tmp_pa
     argv = cmd.argv
     assert "--compact" in argv
     assert argv[argv.index("--ref-image") + 1] == str(store.resolve(asset["asset_id"]))
-    assert argv[argv.index("--lora") + 1] == "/models/Minimax-h3-Turbo"
+    assert "--lora" not in argv
     assert "--sol-vae" not in argv  # false boolean flags are omitted
     assert argv[argv.index("--duration") + 1] == "8"
 

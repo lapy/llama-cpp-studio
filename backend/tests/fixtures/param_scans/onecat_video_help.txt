@@ -11,7 +11,7 @@ Options:
       --size <SIZE>
           Explicit WIDTHxHEIGHT (multiples of 32). Overrides --aspect-ratio / --megapixels
       --aspect-ratio <ASPECT_RATIO>
-          Aspect ratio [possible values: 16:9, 9:16, 1:1, 21:9] [default: 16:9]
+          Aspect ratio [possible values: 21:9, 16:9, 4:3, 1:1, 3:4, 9:16, 9:21] [default: 16:9]
       --megapixels <MEGAPIXELS>
           Target megapixels (e.g. 0.4=864x480, 0.5=960x544, 0.98=1344x768) [default: 0.5]
       --duration <DURATION>
