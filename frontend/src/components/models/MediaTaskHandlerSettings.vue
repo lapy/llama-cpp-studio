@@ -338,6 +338,18 @@ function selectGpuProfile(kind, value) {
   min-width: 0;
 }
 
+.media-task-handler__field,
+.media-task-handler__kind-grid > .page-form__field {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.media-task-handler__field :deep(.p-select),
+.media-task-handler__kind-grid :deep(.p-select) {
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+}
+
 .media-task-handler__hint {
   max-width: 48rem;
 }
