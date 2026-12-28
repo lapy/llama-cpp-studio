@@ -14,7 +14,15 @@ import os
 from dataclasses import dataclass, field
 from typing import Any, Mapping, Optional, Sequence
 
-from pydantic import BaseModel, ConfigDict, Field, ValidationError, create_model
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    StrictFloat,
+    StrictInt,
+    ValidationError,
+    create_model,
+)
 
 from backend.media.manifest import (
     ManifestError,
@@ -150,8 +158,9 @@ def _field_for_param(
             kwargs["ge"] = float(spec["min"])
         if isinstance(spec.get("max"), (int, float)):
             kwargs["le"] = float(spec["max"])
+        annotation = StrictInt | StrictFloat
         return (
-            float,
+            annotation,
             Field(default=default, **kwargs) if has_default else Field(**kwargs),
         )
     if param_type in {"bool", "boolean"}:
@@ -222,7 +231,9 @@ def validate_job_params(selection: PresetSelection, supplied: Mapping[str, Any])
         raise MediaParamValidationError(
             [
                 {
-                    "loc": [str(part) for part in error.get("loc", ())],
+                    # A union branch adds its type name after the field; expose
+                    # one stable field location to API/UI consumers.
+                    "loc": [str(error.get("loc", ("",))[0])] if error.get("loc") else [],
                     "msg": str(error.get("msg") or "invalid value"),
                     "type": str(error.get("type") or "value_error"),
                 }

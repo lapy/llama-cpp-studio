@@ -138,7 +138,7 @@ class MediaEngineManifest:
         raw = self.gpu_profiles.get(profile_id)
         if not isinstance(raw, Mapping):
             raise GpuProfileNotFoundError(f"{self.engine_id}: no GPU profile {profile_id!r}")
-        return dict(raw)
+        return {"id": profile_id, **dict(raw)}
 
 
 @dataclass(frozen=True)
