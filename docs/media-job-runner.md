@@ -161,7 +161,7 @@ explicit before those values are used.
 | Event hub | `backend/media/events.py` | Bounded per-job log ring, latest progress, terminal payload and subscriber queues for SSE. |
 | Worker | `backend/media/runner.py` | One active job at a time; lease → evict/drain → spawn → stream → verify → release; timeout/cancel group termination; orphan reaping. |
 | Service and routes | `backend/media/service.py`, `backend/media/routes.py`, `backend/media/contracts.py` | API orchestration, capability gating, uploads, queue/cancel/delete, SSE, artifact Range serving, Pydantic contracts. |
-| OpenAI-style task routing | `backend/media/openai_tasks.py`, `backend/media/openai_proxy.py`, dispatch in `backend/proxy/studio/dataplane.py` | Resolves a model's media task handler, maps `/v1/images/generations` and `/v1/videos/generations` to a media job, waits for the result and returns the OpenAI-style payload; leaves plain forwarding untouched when no handler is configured; management-origin passthrough. |
+| OpenAI-style task routing | `backend/media/openai_tasks.py`, `backend/media/openai_videos.py`, `backend/media/openai_proxy.py`, dispatch in `backend/proxy/studio/dataplane.py` | Resolves a model's media task handler, maps `/v1/images/generations` and `/v1/videos/generations` to a media job and waits for the result; maps `/v1/videos` to an asynchronous OpenAI `Video` job with retrieve/list/content/cancel/delete; leaves plain forwarding untouched when no handler is configured; management-origin passthrough; rejects task-generation models on serving routes. |
 | Model media-task selection | `backend/models/config.py`, `backend/model_config_templates.py`, `backend/media/openai_tasks.py` | Model-level `media_task_handler` / `media_task_presets` / `media_task_gpu_profiles` fields, save-time validation and template carry-over; `GET /api/engines` handler metadata. |
 | Media model catalog | `backend/media/model_catalog.py`, `backend/media/model_catalogs/`, `backend/media/task_models.py`, `backend/media/weight_provider.py` | Curated data-only task kinds + model profiles + components + recipes (H3 Ref2VA video, image INT8 and NVFP4), catalog-source merge (bundled/user/engine manifests), Search provider, task-generation model records and config defaults. Provenance/sync: [1cat-media-catalog-sync.md](1cat-media-catalog-sync.md). |
 | Media weights download | `backend/media/weight_install.py` | Cancellable pinned-install task; SHA-256 content-addressed blobs, shared-component reuse, verified symlink materialization and model registration. |
@@ -610,6 +610,21 @@ what they do:
   `media_task_unavailable`; `502` `media_task_failed` (with `job_id` and job error); `504`
   `media_task_timeout` after the manifest timeout + 60 s headroom. Errors use the proxy's
   `{error, code, detail?, job_id?}` envelope.
+
+For task-generation video models, `POST /v1/videos` is the asynchronous OpenAI Videos API:
+it creates and returns a `Video` job immediately (status `queued`); poll `GET /v1/videos/{id}`
+until `completed`, then download `GET /v1/videos/{id}/content` (`video/mp4`, Range supported).
+`GET /v1/videos` lists accessible jobs; `POST /v1/videos/{id}/cancel` cancels an active job;
+`DELETE /v1/videos/{id}` deletes a terminal job and its files. The job uses the same durable
+Media queue, defaults, parameter validation, capability gate and GPU lease as Media runs.
+Jobs are scoped to keys permitted for the task-generation model that produced them.
+`model` in the `Video` object is the canonical task-generation model id; `seconds` is the
+resolved duration and `size` is populated from `media_meta` after completion. Errors use the
+nested OpenAI error envelope. `POST /v1/videos/generations` remains synchronous and unchanged.
+
+Task-generation models are media-only: normal serving routes resolve the model and then
+return `400 task_generation_model_requires_media_endpoint` before any engine acquisition, so
+media bundles are never launched through `onecat serve`.
 
 `GET /api/engines` marks handler candidates with `media_task_handler: true` and exposes
 `media_task_kinds` entries (`id`, `label`, `endpoint`, `presets` as `[{id, label}]`,

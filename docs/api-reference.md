@@ -36,6 +36,12 @@ The management route and schema tables below describe the checked-in [OpenAPI do
 | `/audioapi/v1/tasks/run` | Dispatch a compatible generic audio-task request.                   |
 | `/v1/images/generations`  | OpenAI-style image generation: enqueue a media job when the model selects a media task handler, otherwise plain-forward to the serving engine. |
 | `/v1/videos/generations`  | OpenAI-style video generation: enqueue a media job when the model selects a media task handler, otherwise plain-forward to the serving engine. |
+| `POST /v1/videos`          | OpenAI-style asynchronous video job creation for a task-generation model: enqueue and return a `Video` object; otherwise plain-forward. |
+| `GET /v1/videos`           | List recent video jobs accessible to the inference key.                         |
+| `GET /v1/videos/{id}`      | Retrieve a video job's status and progress.                                     |
+| `GET`/`HEAD /v1/videos/{id}/content` | Download the completed MP4 (`variant=video`; HTTP Range supported).      |
+| `POST /v1/videos/{id}/cancel` | Studio extension: cancel an active video job.                                |
+| `DELETE /v1/videos/{id}`   | Delete a terminal video job and its stored files.                               |
 | `/upstream/{model}/…`    | Forward a concrete model-scoped engine API path.                    |
 | `/ui/{model}/…`          | Model-scoped engine UI transport with its authorization policy.     |
 | `/v/…`                   | Forward a versionless path after route-prefix rewriting.            |
@@ -158,6 +164,83 @@ Management-origin video (`seconds: 3`, `size: "864x480"`, `megapixels: 0.4`, `st
 `response_format: "b64_json"`) returned `200` in 67.66 s (valid MP4 1,999,490 B; 864×480,
 3.042 s, 24 fps, H.264 + AAC 32 kHz stereo). These are smoke results, not an exhaustive
 matrix; see the [validation boundary](media-job-runner-validation.md#real-hardware-validation-2026-12-28).
+
+### OpenAI-style asynchronous video jobs
+
+When a model selects a media task handler for the video kind, Studio also exposes the
+OpenAI-style asynchronous Videos API on both origins. It is separate from the synchronous
+`POST /v1/videos/generations` endpoint above: `POST /v1/videos` returns a job object
+immediately, the job runs in the normal Media queue, and clients poll until it completes.
+
+| Method & path | Contract |
+| --- | --- |
+| `POST /v1/videos` | Body: `model`, `prompt`, optional `seconds`, `size`, `ref_asset_ids` and declared video manifest parameters. Creates the media job immediately and returns `200` with a `Video` object. No waiting. Plain-forward when the model has no handler. |
+| `GET /v1/videos` | Lists video jobs visible to the key, newest first by default. Query: `limit` (0–100, default 20), `order` (`asc`/`desc`), `after` (cursor id). Returns `{object: "list", data: [Video], first_id, last_id, has_more}`. |
+| `GET /v1/videos/{id}` | Returns the current `Video` object. Unknown, non-video or inaccessible ids return `404`. |
+| `GET`/`HEAD /v1/videos/{id}/content` | Streams the completed MP4 with `Content-Type: video/mp4` and HTTP Range support. Only `variant=video` is available; content before completion returns `409 video_not_ready`. |
+| `POST /v1/videos/{id}/cancel` | Cancels a queued/active job and returns the updated `Video` object. This is a Studio extension, not part of OpenAI's API. |
+| `DELETE /v1/videos/{id}` | Deletes a **terminal** job and its stored files; returns `{id, object: "video.deleted", deleted: true}`. An active job returns `409 video_not_terminal` (cancel first). |
+
+`POST /v1/videos` uses the same request mapping as the synchronous endpoints: `prompt` is
+required; `seconds` maps to the declared `duration`; a video `size: WxH` maps to the matching
+declared `aspect_ratio` (exact or near-exact; unmatched sizes are ignored); declared manifest
+parameters may also be supplied directly; `ref_asset_ids` attaches uploaded reference images.
+`input_reference` (multipart base64 data URL/file id) is not supported by this task-generation
+model; upload reference images through `POST /api/media/assets` and pass their ids in
+`ref_asset_ids`. `n` must be 1. Other body fields are ignored.
+
+A `Video` object follows the OpenAI shape with additive Studio fields:
+
+```json
+{
+  "id": "<job_id>",
+  "object": "video",
+  "model": "TASK_GENERATION_MODEL_ID",
+  "status": "queued",
+  "progress": 0,
+  "created_at": 1767000000,
+  "completed_at": null,
+  "seconds": "5",
+  "size": "",
+  "prompt": "A teal kite rises over a misty lake",
+  "error": null,
+  "job_id": "<job_id>",
+  "media_meta": null,
+  "artifact_url": null
+}
+```
+
+Status mapping: Media `queued` → `queued`; `evicting_gpus`/`running`/`postprocessing` →
+`in_progress`; `completed` → `completed`; `failed` and `cancelled` → `failed` (a cancelled job
+has `error.code: "cancelled"`). `progress` is approximate: 0 while queued, 5 while loading,
+95 during muxing/postprocessing, 100 when complete, or the real `step / total_steps` ratio when
+the engine reports one (the current H3 video pipeline reports no per-step progress).
+`seconds` is the resolved duration; `size` is the actual `WIDTHxHEIGHT` once `media_meta` is
+available and is an empty string before completion. `model` is the canonical
+task-generation model id. `error`, when set, is `{code, message, type}`.
+
+**Access and isolation.** The job is linked to the task-generation model whose handler and
+video preset produced it. `GET`/content/cancel/delete require an inference key allowed to use
+that model; a scoped key that cannot use the model receives `404` (or `403` when creating),
+and `GET /v1/videos` only lists jobs for models the key may use. Internal service credentials
+are treated as unrestricted as elsewhere in the proxy.
+
+**Errors.** Async video routes use the OpenAI nested envelope
+`{"error": {"message", "type", "code", "param"}}` (plus `job_id` where relevant), unlike the
+flat `{error, code, detail?, job_id?}` envelope of the synchronous media-task endpoints.
+Creation errors include `400 media_task_invalid_request`, `400 unsupported_input_reference`,
+`422 media_task_invalid_request` (manifest validation), `503 media_task_misconfigured` /
+`media_task_unavailable`, and `502 media_task_failed`. Read/cancel/delete errors include
+`404 video_not_found`, `409 video_not_ready`, `409 video_not_terminal`, `409
+video_not_cancelled` and `404 unsupported_video_operation` (edits/extensions/remix/characters
+are not offered). The `/v1/videos` routes are listed in OpenAPI on the management origin; the
+same paths exist on the native inference origin `:2000`.
+
+**Media-only task models.** A model with task-generation metadata is for media routing only
+and is never started as a serving engine. Calling a normal serving route such as
+`/v1/chat/completions` with such a model returns `400` with code
+`task_generation_model_requires_media_endpoint` before any launch is attempted. Use Media, the
+OpenAI image routes, `/v1/videos/generations`, or `/v1/videos`.
 
 ## Common management workflows
 
@@ -830,13 +913,22 @@ inline `FileResponse` with Range/`206` and HEAD, and `DELETE` returns `204`. See
 | ------ | -------------------------- | ------------------------ | ---------- | ------------ | -------- |
 | POST   | `/v1/images/generations`   | Proxy Image Generations  | —          | —            | 200: any |
 | POST   | `/v1/videos/generations`   | Proxy Video Generations  | —          | —            | 200: any |
+| POST   | `/v1/videos`               | Proxy Video Create       | —          | —            | 200: any |
+| GET    | `/v1/videos`               | Proxy Video List         | `limit`, `order`, `after` | — | 200: any |
+| GET    | `/v1/videos/{video_id}`    | Proxy Video Retrieve     | —          | —            | 200: any |
+| GET    | `/v1/videos/{video_id}/content` | Proxy Video Content | `variant` | —        | 200: any |
+| HEAD   | `/v1/videos/{video_id}/content` | Proxy Video Content Head | `variant` | —     | 200: any |
+| POST   | `/v1/videos/{video_id}/cancel` | Proxy Video Cancel   | —          | —            | 200: any |
+| DELETE | `/v1/videos/{video_id}`    | Proxy Video Delete       | —          | —            | 200: any |
 
 These management-origin routes pass through to the native inference proxy, which resolves the
 model and either enqueues a media task job or keeps the existing plain-forward path. Request
 and response fields, the model-level task-handler selection and the `400`/`422`/`502`/`503`/
 `504` errors are described in
-[OpenAI-style image and video generation](#openai-style-image-and-video-generation). The same
-paths are also native inference routes at `:2000`.
+[OpenAI-style image and video generation](#openai-style-image-and-video-generation); the
+asynchronous video job routes are in
+[OpenAI-style asynchronous video jobs](#openai-style-asynchronous-video-jobs). The same paths
+are also native inference routes at `:2000`.
 
 ### metrics
 

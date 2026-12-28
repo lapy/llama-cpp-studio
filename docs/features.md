@@ -633,6 +633,17 @@ selected, those requests enqueue a normal media job for the model and wait for t
   parameter/reference validation; `503` misconfigured or unavailable handler; `502` job
   failed/cancelled (`media_task_failed`, with `job_id` and error); `504` wait timeout
   (`media_task_timeout`). Errors use the proxy's `{error, code, detail?, job_id?}` envelope.
+- **Asynchronous video jobs:** task-generation video models also expose the OpenAI-style
+  `POST /v1/videos` (enqueue and return a `Video` object immediately), `GET /v1/videos`
+  (list), `GET /v1/videos/{id}` (poll status/progress), `GET`/`HEAD
+  /v1/videos/{id}/content` (the completed MP4 with Range support), `POST
+  /v1/videos/{id}/cancel` (Studio extension) and `DELETE /v1/videos/{id}` (terminal job
+  deletion). Status/progress/seconds/size follow the OpenAI Video shape; errors use the
+  nested OpenAI error envelope. Jobs remain scoped to keys allowed to use the producing
+  task-generation model. Use `ref_asset_ids` for reference images; multipart
+  `input_reference` is not supported. Task-generation models are media-only: using one on a
+  normal serving route fails with `400 task_generation_model_requires_media_endpoint`
+  before any engine launch.
 
 Example with `media_task_handler: "1catrt"` configured on the model:
 

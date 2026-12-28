@@ -32,7 +32,7 @@ from fastapi.testclient import TestClient
 
 from backend.concurrency import run_blocking
 from backend.main import app
-from backend.media import openai_proxy, openai_tasks
+from backend.media import openai_proxy, openai_tasks, openai_videos
 from backend.media.capabilities import CapabilityReport
 from backend.media.contracts import MediaJobCreate, utc_now
 from backend.media.manifest import (
@@ -1718,6 +1718,10 @@ async def test_run_media_task_with_real_service_completes_url_and_b64(tmp_path):
             "/v1/videos/generations",
             {"model": "demo-model", "prompt": "A clip", "seconds": 5, "size": "1280x720"},
         ),
+        (
+            "/v1/videos",
+            {"model": "demo-model", "prompt": "A clip", "seconds": 5, "size": "1280x720"},
+        ),
     ],
 )
 async def test_dataplane_plain_forwards_media_endpoints_without_handler(monkeypatch, path, payload):
@@ -2140,6 +2144,114 @@ def test_management_origin_routes_are_in_openapi():
     assert len(set(operation_ids)) == 2
 
 
+@pytest.mark.parametrize(
+    "method,path,upstream_path,status",
+    [
+        ("POST", "/v1/videos", "/v1/videos", 200),
+        ("GET", "/v1/videos?limit=2", "/v1/videos", 200),
+        ("GET", f"/v1/videos/{JOB_ID}", f"/v1/videos/{JOB_ID}", 200),
+        ("GET", f"/v1/videos/{JOB_ID}/content", f"/v1/videos/{JOB_ID}/content", 200),
+        ("POST", f"/v1/videos/{JOB_ID}/cancel", f"/v1/videos/{JOB_ID}/cancel", 200),
+        ("DELETE", f"/v1/videos/{JOB_ID}", f"/v1/videos/{JOB_ID}", 200),
+    ],
+)
+def test_management_origin_forwards_video_job_routes(
+    monkeypatch, method, path, upstream_path, status
+):
+    from backend.inference_auth import internal_service_key
+    from backend.media import openai_proxy as proxy
+
+    monkeypatch.setattr(proxy, "_get_proxy_port", lambda: 2000)
+    seen: dict[str, Any] = {}
+    upstream = _FakeUpstreamResponse(
+        status,
+        json_body={"id": JOB_ID, "object": "video", "status": "queued"},
+        headers={"content-type": "application/json"},
+    )
+
+    async def handler(request, kwargs):
+        seen["method"] = request.method
+        seen["url"] = str(request.url)
+        seen["headers"] = dict(kwargs["headers"])
+        seen["content"] = kwargs["content"]
+        return upstream
+
+    _install_fake_proxy_client(monkeypatch, handler, seen)
+    client = TestClient(app)
+    response = client.request(
+        method,
+        path,
+        content=b'{"model": "demo-model", "prompt": "A clip"}' if method == "POST" else None,
+        headers={
+            "Authorization": "Bearer sk-client",
+            "Content-Type": "application/json",
+        },
+    )
+
+    assert response.status_code == status
+    assert seen["method"] == method
+    assert seen["url"] == f"http://127.0.0.1:2000{upstream_path}" + (
+        "?limit=2" if "?limit=2" in path else ""
+    )
+    headers = {key.lower(): value for key, value in seen["headers"].items()}
+    assert headers["authorization"] == "Bearer sk-client"
+    assert headers["x-studio-service-key"] == internal_service_key()
+    assert upstream.closed is True
+    assert seen["client_closed"] is True
+
+
+def test_management_origin_video_content_streams_bytes_and_headers(monkeypatch):
+    from backend.media import openai_proxy as proxy
+
+    monkeypatch.setattr(proxy, "_get_proxy_port", lambda: 2000)
+    seen: dict[str, Any] = {}
+    upstream = _FakeUpstreamResponse(
+        206,
+        chunks=[b"\x00\x00", b"video"],
+        headers={
+            "content-type": "video/mp4",
+            "content-range": "bytes 0-6/100",
+            "accept-ranges": "bytes",
+        },
+    )
+
+    async def handler(request, kwargs):
+        seen["method"] = request.method
+        return upstream
+
+    _install_fake_proxy_client(monkeypatch, handler, seen)
+    client = TestClient(app)
+    response = client.get(
+        f"/v1/videos/{JOB_ID}/content",
+        headers={"Range": "bytes=0-6"},
+    )
+    assert response.status_code == 206
+    assert response.content == b"\x00\x00video"
+    assert response.headers["content-type"] == "video/mp4"
+    assert response.headers["content-range"] == "bytes 0-6/100"
+    assert seen["method"] == "GET"
+    assert upstream.closed is True
+
+
+def test_management_origin_video_routes_are_in_openapi():
+    schema = app.openapi()
+    paths = schema["paths"]
+    expected = {
+        "/v1/videos": {"post", "get"},
+        "/v1/videos/{video_id}": {"get", "delete"},
+        "/v1/videos/{video_id}/content": {"get", "head"},
+        "/v1/videos/{video_id}/cancel": {"post"},
+    }
+    operation_ids: list[str] = []
+    for path, methods in expected.items():
+        assert path in paths, path
+        for method in methods:
+            assert method in paths[path], (path, method)
+            operation_ids.append(paths[path][method]["operationId"])
+    assert all(operation_ids)
+    assert len(set(operation_ids)) == len(operation_ids)
+
+
 def test_structured_engine_config_ignores_model_level_media_task_keys():
     """Media task routing keys are model-level; they must never become engine flags."""
 
@@ -2159,3 +2271,319 @@ def test_structured_engine_config_ignores_model_level_media_task_keys():
             engine="demo-engine",
             param_index={},
         )
+
+
+# --------------------------------------------------------------------------- #
+# 8. OpenAI-style asynchronous video jobs (/v1/videos)
+# --------------------------------------------------------------------------- #
+
+
+def _video_plane(
+    monkeypatch: pytest.MonkeyPatch,
+    service: Any,
+    *,
+    identity: dict[str, Any] | None = None,
+    task_generation: bool = True,
+    registry: Any = None,
+) -> tuple[StudioDataPlane, dict[str, Any]]:
+    current = {
+        "identity": identity or {"id": "key-video", "name": "Video key", "scopes": ["inference"]}
+    }
+    monkeypatch.setattr(openai_tasks, "get_store", lambda: _Store([_model()]))
+    monkeypatch.setattr(openai_tasks, "get_media_service", lambda: service)
+    plane = StudioDataPlane(
+        registry or _ExplodingRegistry(),
+        lambda name: (
+            ResolvedModel(name, engine_id="1catrt", task_generation=task_generation)
+            if name == "demo-model"
+            else None
+        ),
+        identity_resolver=lambda headers: (
+            current["identity"] if headers.get("authorization") else None
+        ),
+    )
+    return plane, current
+
+
+def _complete_video_job(
+    store: MediaJobStore,
+    job_id: str,
+    payload: bytes = b"\x00\x00\x00\x18ftypmp42video-bytes",
+    *,
+    media_meta: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    job_dir = store.job_dir(job_id)
+    job_dir.mkdir(parents=True, exist_ok=True)
+    (job_dir / "output.mp4").write_bytes(payload)
+    store.update_artifact(job_id, "output.mp4", media_meta or {"width": 960, "height": 544})
+    store.set_status(job_id, "completed")
+    job = store.get_job(job_id)
+    assert job is not None
+    return job
+
+
+async def test_dataplane_openai_video_job_lifecycle(monkeypatch, tmp_path):
+    service, store = _real_service(tmp_path)
+    plane, _current = _video_plane(monkeypatch, service)
+    traces = _capture_trace(monkeypatch, plane)
+    headers = {"Authorization": "Bearer sk-video", "Origin": "https://app.test"}
+    try:
+        async with httpx.AsyncClient(
+            transport=httpx.ASGITransport(app=plane), base_url="http://proxy"
+        ) as client:
+            missing = await client.post("/v1/videos", headers=headers, json={"model": "demo-model"})
+            assert missing.status_code == 400
+            assert missing.json()["error"]["code"] == "media_task_invalid_request"
+            assert store.list_jobs()[1] == 0
+
+            unsupported_ref = await client.post(
+                "/v1/videos",
+                headers=headers,
+                json={
+                    "model": "demo-model",
+                    "prompt": "A cat",
+                    "input_reference": {"image_url": "https://example.test/cat.png"},
+                },
+            )
+            assert unsupported_ref.status_code == 400
+            assert unsupported_ref.json()["error"]["code"] == "unsupported_input_reference"
+            assert store.list_jobs()[1] == 0
+
+            created = await client.post(
+                "/v1/videos",
+                headers=headers,
+                json={
+                    "model": "demo-model",
+                    "prompt": "A teal kite rises over a misty lake",
+                    "seconds": 5,
+                    "size": "1280x720",
+                },
+            )
+            assert created.status_code == 200, created.text
+            video = created.json()
+            job_id = video["id"]
+            assert video["object"] == "video"
+            assert video["status"] == "queued"
+            assert video["progress"] == 0
+            assert video["model"] == "demo-model"
+            assert video["seconds"] == "5"
+            assert video["prompt"] == "A teal kite rises over a misty lake"
+            assert video["job_id"] == job_id
+            assert video["completed_at"] is None
+            stored = store.get_job(job_id)
+            assert stored is not None
+            assert stored["params"]["duration"] == 5
+            assert stored["params"]["aspect_ratio"] == "16:9"
+            assert stored["params"]["megapixels"] == 0.5
+            assert stored["preset_id"] == "minimax_h3_ref2va_turbo8"
+            assert stored["gpu_profile"] == "v100_tp4"
+
+            queued = await client.get(f"/v1/videos/{job_id}", headers=headers)
+            assert queued.status_code == 200
+            assert queued.json()["status"] == "queued"
+            not_ready = await client.get(f"/v1/videos/{job_id}/content", headers=headers)
+            assert not_ready.status_code == 409
+            assert not_ready.json()["error"]["code"] == "video_not_ready"
+
+            _complete_video_job(store, job_id, media_meta={"width": 960, "height": 544})
+            done = await client.get(f"/v1/videos/{job_id}", headers=headers)
+            assert done.status_code == 200
+            body = done.json()
+            assert body["status"] == "completed"
+            assert body["progress"] == 100
+            assert body["seconds"] == "5"
+            assert body["size"] == "960x544"
+            assert isinstance(body["completed_at"], int)
+            assert body["error"] is None
+
+            content = await client.get(f"/v1/videos/{job_id}/content", headers=headers)
+            assert content.status_code == 200
+            assert content.headers["content-type"].startswith("video/mp4")
+            assert content.content == b"\x00\x00\x00\x18ftypmp42video-bytes"
+            head = await client.head(f"/v1/videos/{job_id}/content", headers=headers)
+            assert head.status_code == 200
+            assert head.content == b""
+
+            listed = await client.get("/v1/videos", headers=headers)
+            assert listed.status_code == 200
+            listing = listed.json()
+            assert listing["object"] == "list"
+            assert [item["id"] for item in listing["data"]] == [job_id]
+            assert listing["first_id"] == job_id
+            assert listing["last_id"] == job_id
+            assert listing["has_more"] is False
+
+            deleted = await client.delete(f"/v1/videos/{job_id}", headers=headers)
+            assert deleted.status_code == 200
+            assert deleted.json() == {
+                "id": job_id,
+                "object": "video.deleted",
+                "deleted": True,
+            }
+            gone = await client.get(f"/v1/videos/{job_id}", headers=headers)
+            assert gone.status_code == 404
+            assert gone.json()["error"]["code"] == "video_not_found"
+    finally:
+        await plane.close()
+
+    assert len(traces) >= 8
+    assert all(trace.get("dispatched") is None for trace in traces)
+    assert all("model" not in trace or trace["model"] == "demo-model" for trace in traces)
+
+
+async def test_dataplane_video_jobs_scope_list_cancel_and_delete(monkeypatch, tmp_path):
+    service, store = _real_service(tmp_path)
+    plane, current = _video_plane(monkeypatch, service)
+    headers = {"Authorization": "Bearer sk-video"}
+    created: list[str] = []
+    try:
+        async with httpx.AsyncClient(
+            transport=httpx.ASGITransport(app=plane), base_url="http://proxy"
+        ) as client:
+            for index in range(3):
+                response = await client.post(
+                    "/v1/videos",
+                    headers=headers,
+                    json={"model": "demo-model", "prompt": f"Clip {index}"},
+                )
+                assert response.status_code == 200, response.text
+                created.append(response.json()["id"])
+
+            page = await client.get("/v1/videos?limit=2&order=asc", headers=headers)
+            assert page.status_code == 200
+            first_page = page.json()
+            assert [item["id"] for item in first_page["data"]] == created[:2]
+            assert first_page["has_more"] is True
+            next_page = await client.get(
+                "/v1/videos?limit=2&order=asc&after=" + first_page["last_id"],
+                headers=headers,
+            )
+            assert [item["id"] for item in next_page.json()["data"]] == created[2:]
+            assert next_page.json()["has_more"] is False
+
+            # A scoped key cannot see or start another model's videos.
+            current["identity"] = {
+                "id": "key-other",
+                "name": "Other key",
+                "models": ["other-model"],
+                "scopes": ["inference"],
+            }
+            denied_post = await client.post(
+                "/v1/videos",
+                headers=headers,
+                json={"model": "demo-model", "prompt": "Not mine"},
+            )
+            assert denied_post.status_code == 403
+            denied_get = await client.get(f"/v1/videos/{created[0]}", headers=headers)
+            assert denied_get.status_code == 404
+            denied_content = await client.get(f"/v1/videos/{created[0]}/content", headers=headers)
+            assert denied_content.status_code == 404
+            hidden_list = await client.get("/v1/videos", headers=headers)
+            assert hidden_list.status_code == 200
+            assert hidden_list.json()["data"] == []
+
+            current["identity"] = {
+                "id": "key-video",
+                "name": "Video key",
+                "models": ["demo-model"],
+                "scopes": ["inference"],
+            }
+            # Cancelled jobs become failed Video objects; active DELETEs are refused.
+            active_delete = await client.delete(f"/v1/videos/{created[1]}", headers=headers)
+            assert active_delete.status_code == 409
+            assert active_delete.json()["error"]["code"] == "video_not_terminal"
+            cancelled = await client.post(f"/v1/videos/{created[1]}/cancel", headers=headers)
+            assert cancelled.status_code == 200, cancelled.text
+            assert cancelled.json()["status"] == "failed"
+            assert cancelled.json()["error"]["code"] == "cancelled"
+            deleted_cancelled = await client.delete(f"/v1/videos/{created[1]}", headers=headers)
+            assert deleted_cancelled.status_code == 200
+            assert deleted_cancelled.json()["deleted"] is True
+
+            _complete_video_job(store, created[0])
+            deleted_done = await client.delete(f"/v1/videos/{created[0]}", headers=headers)
+            assert deleted_done.status_code == 200
+            assert deleted_done.json()["object"] == "video.deleted"
+    finally:
+        await plane.close()
+
+
+async def test_task_generation_model_cannot_start_on_serving_route(monkeypatch):
+    plane, current = _video_plane(monkeypatch, _FakeMediaService(final_job=_job_row()))
+    registry = _ExplodingRegistry()
+    plane.registry = registry
+    traces = _capture_trace(monkeypatch, plane)
+    try:
+        async with httpx.AsyncClient(
+            transport=httpx.ASGITransport(app=plane), base_url="http://proxy"
+        ) as client:
+            response = await client.post(
+                "/v1/chat/completions",
+                headers={"Authorization": "Bearer sk-video"},
+                json={
+                    "model": "demo-model",
+                    "messages": [{"role": "user", "content": "hello"}],
+                },
+            )
+    finally:
+        await plane.close()
+    assert response.status_code == 400
+    assert response.json()["code"] == "task_generation_model_requires_media_endpoint"
+    assert "OpenAI media endpoints" in response.json()["error"]
+    assert registry.acquire_calls == 0
+    assert traces[0]["error"] == "task_generation_model_requires_media_endpoint"
+
+
+async def test_video_job_object_maps_active_progress_and_cancel_error():
+    job = _job_row(status="running")
+    job.update(
+        {
+            "created_at": "2026-12-28T20:00:00.000000Z",
+            "started_at": "2026-12-28T20:00:01.000000Z",
+            "finished_at": None,
+            "params": {"prompt": "A clip", "duration": 8, "ref_asset_ids": []},
+            "progress": {"stage": "muxing", "elapsed_s": 12.0},
+        }
+    )
+    active = openai_videos.video_job_object(job, model_id="demo-model")
+    assert active["status"] == "in_progress"
+    assert active["progress"] == 95
+    assert active["seconds"] == "8"
+    assert active["completed_at"] is None
+    assert active["error"] is None
+
+    cancelled = dict(job, status="cancelled", error="Cancelled by user")
+    result = openai_videos.video_job_object(cancelled, model_id="demo-model")
+    assert result["status"] == "failed"
+    assert result["error"]["code"] == "cancelled"
+    assert result["error"]["message"] == "Cancelled by user"
+
+
+def test_compiled_proxy_model_marks_task_generation_records(monkeypatch):
+    from backend.proxy import launch_spec
+    from backend.proxy.launch_spec import EnvSpec, LaunchSpec, compile_model_runtime
+
+    monkeypatch.setattr(
+        launch_spec,
+        "_compile_launch",
+        lambda model, config, stable_id, engine: LaunchSpec(
+            model_id=stable_id,
+            engine_id=engine,
+            engine_install_id="",
+            executable="/bin/true",
+            argv=[],
+            cwd=None,
+            env=EnvSpec(),
+        ),
+    )
+    base = {
+        "id": "taskgen-demo",
+        "proxy_name": "taskgen-demo",
+        "config": {"engine": "llama_cpp", "engines": {}},
+    }
+    task_model = compile_model_runtime({**base, "task_generation": {"managed": True}})
+    assert task_model.task_generation is True
+    assert task_model.proxy.task_generation is True
+    normal = compile_model_runtime(base)
+    assert normal.task_generation is False
+    assert normal.proxy.task_generation is False

@@ -190,6 +190,7 @@ class ProxyModelSpec:
     use_model_name: Optional[str]
     health_endpoint: Optional[str] = None
     capabilities: Optional[Dict[str, Any]] = None
+    task_generation: bool = False
 
 
 @dataclass
@@ -204,6 +205,9 @@ class CompiledModel:
     # It participates in the revision so a YAML/profile change is visible to
     # manifests, published pointers and staleness checks.
     profile_digest: str = ""
+    #: Task-generation records run through Media / media-task endpoints only;
+    #: they must never be started as a normal serving engine.
+    task_generation: bool = False
 
 
 def compiler_engine_ids() -> frozenset:
@@ -357,6 +361,7 @@ def compile_model_runtime(model: Mapping[str, Any]) -> CompiledModel:
         filters=filters,
         use_model_name=use_model_name,
         capabilities=model_capabilities(engine, model=dict(model), config=dict(config)),
+        task_generation=bool(model.get("task_generation")),
     )
     profile_digest = _launch_profile_digest(engine)
     revision = launch_revision(launch, profile_digest=profile_digest)
@@ -367,6 +372,7 @@ def compile_model_runtime(model: Mapping[str, Any]) -> CompiledModel:
         engine_command=format_argv(launch.executable, launch.argv),
         launcher_command=stable_launcher_command(stable_id) if launch_manifests_enabled() else "",
         profile_digest=profile_digest,
+        task_generation=bool(model.get("task_generation")),
     )
 
 

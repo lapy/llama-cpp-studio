@@ -558,9 +558,9 @@
           "count": 3,
           "file": "backend/proxy/launch_spec.py",
           "lines": [
-            406,
-            429,
-            762
+            412,
+            435,
+            768
           ]
         },
         {
@@ -1832,7 +1832,7 @@
           "count": 1,
           "file": "backend/proxy/studio/registry.py",
           "lines": [
-            145
+            161
           ]
         },
         {
@@ -2060,7 +2060,7 @@
           "count": 1,
           "file": "backend/proxy/studio/registry.py",
           "lines": [
-            145
+            161
           ]
         },
         {
@@ -2614,7 +2614,7 @@
           "count": 1,
           "file": "backend/proxy/studio/registry.py",
           "lines": [
-            145
+            161
           ]
         },
         {
@@ -5055,11 +5055,57 @@
     {
       "engines": [],
       "methods": [
+        "GET",
+        "POST"
+      ],
+      "path": "/v1/videos",
+      "responses": {
+        "GET": "unknown",
+        "POST": "unknown"
+      }
+    },
+    {
+      "engines": [],
+      "methods": [
         "POST"
       ],
       "path": "/v1/videos/generations",
       "responses": {
         "POST": "unknown"
+      }
+    },
+    {
+      "engines": [],
+      "methods": [
+        "DELETE",
+        "GET"
+      ],
+      "path": "/v1/videos/{video_id}",
+      "responses": {
+        "DELETE": "unknown",
+        "GET": "unknown"
+      }
+    },
+    {
+      "engines": [],
+      "methods": [
+        "POST"
+      ],
+      "path": "/v1/videos/{video_id}/cancel",
+      "responses": {
+        "POST": "unknown"
+      }
+    },
+    {
+      "engines": [],
+      "methods": [
+        "GET",
+        "HEAD"
+      ],
+      "path": "/v1/videos/{video_id}/content",
+      "responses": {
+        "GET": "unknown",
+        "HEAD": "unknown"
       }
     }
   ],

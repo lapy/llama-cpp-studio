@@ -11,6 +11,18 @@ import hashlib
 import json
 from dataclasses import dataclass
 from types import MappingProxyType
+from typing import Optional
+
+
+@dataclass
+class ResolvedModel:
+    model_id: str
+    use_model_name: Optional[str] = None
+    filters: Optional[dict] = None
+    routing_revision: Optional[str] = None
+    engine_id: Optional[str] = None
+    request_name: Optional[str] = None
+    task_generation: bool = False
 
 
 @dataclass(frozen=True)
