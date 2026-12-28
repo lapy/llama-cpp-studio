@@ -1436,6 +1436,17 @@ def scan_engine_version(store: Any, engine: str, version_row: dict) -> dict:
             session.set_stage("catalog", 90, "Writing parameter catalog")
             upsert_version_entry(store, engine, str(ver), entry)
             _clear_llama_flags_cache()
+            # Engine install/scan is the discovery point for media model
+            # support: invalidate cached Search recipes and refresh task-model
+            # records against the newly scanned manifest/capabilities.
+            try:
+                from backend.media.model_catalog import invalidate_media_model_catalog_cache
+                from backend.media.task_models import refresh_task_generation_models
+
+                invalidate_media_model_catalog_cache()
+                refresh_task_generation_models(engine)
+            except Exception:  # noqa: BLE001 - media discovery must not fail a scan
+                logger.debug("Media catalog refresh after scan failed", exc_info=True)
         except Exception as e:
             logger.error("Failed to write param catalog: %s", e)
             try:

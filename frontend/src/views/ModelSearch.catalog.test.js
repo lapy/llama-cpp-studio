@@ -1252,4 +1252,157 @@ describe('ModelSearch catalog integration', () => {
     expect(wrapper.find('.huggingface-token-notice').exists()).toBe(false)
     wrapper.unmount()
   })
+
+  it('downloads a media weights recipe from Search, then Configure opens its Model Config', async () => {
+    installCatalogModel.mockResolvedValue({
+      task_id: 'media-install-1',
+      model_id: 'taskgen-media_engine-minimax_h3_ref2va_turbo8',
+    })
+    const wrapper = await mountAndSearch(() => catalogMediaResult())
+
+    expect(wrapper.find('button[data-label="Install"]').exists()).toBe(false)
+    const download = wrapper.find('button[data-label="Download"]')
+    expect(download.exists()).toBe(true)
+    await download.trigger('click')
+    await flushPromises()
+
+    expect(installCatalogModel).toHaveBeenCalledWith(
+      expect.objectContaining({ provider: 'media_weights' }),
+      expect.objectContaining({ id: 'minimax_h3_ref2va_turbo8', method: 'media_bundle' }),
+      {},
+    )
+    expect(wrapper.find('button[data-label="Download"]').attributes('data-loading')).toBe('1')
+
+    fetchModels.mockImplementation(async () => {
+      modelStore.allQuantizations = [
+        {
+          id: 'taskgen-media_engine-minimax_h3_ref2va_turbo8',
+          task_generation: {
+            managed: true,
+            catalog_id: 'minimax_h3_ref2va_turbo8',
+            kind: 'video',
+            preset_id: 'minimax_h3_ref2va_turbo8',
+          },
+        },
+      ]
+    })
+    const progressStore = useProgressStore()
+    progressStore.handleEvent('task_updated', {
+      task_id: 'media-install-1',
+      type: 'media_weights_install',
+      status: 'completed',
+      progress: 100,
+      metadata: {
+        provider_item_id: 'media_engine--minimax_h3_ref2va_turbo8',
+        bundle_id: 'minimax_h3_ref2va_turbo8',
+        model_id: 'taskgen-media_engine-minimax_h3_ref2va_turbo8',
+      },
+    })
+    await flushPromises()
+
+    expect(wrapper.find('button[data-label="Download"]').exists()).toBe(false)
+    const configure = wrapper.find('button[data-label="Configure"]')
+    expect(configure.exists()).toBe(true)
+    await configure.trigger('click')
+    await flushPromises()
+    expect(routerPush).toHaveBeenCalledWith(
+      '/models/taskgen-media_engine-minimax_h3_ref2va_turbo8/config',
+    )
+  })
+
+  it('shows task-generation filters for media recipes in Search', async () => {
+    modelStore.catalogFacets = {
+      tasks: ['text-to-image', 'text-to-video'],
+      install_methods: ['media_bundle'],
+      engines: ['media_engine'],
+      output_modalities: ['image', 'video', 'audio'],
+    }
+    const wrapper = await mountAndSearch(() => catalogMediaResult())
+    const text = wrapper.text()
+    expect(text).toContain('Image generation')
+    expect(text).toContain('Video generation')
+    expect(text).toContain('Media weights')
+    const taskSelect = wrapper
+      .findAll('select.dropdown-stub')
+      .find((el) =>
+        Array.from(el.element.options || []).some((opt) => opt.value === 'text-to-video'),
+      )
+    expect(taskSelect).toBeTruthy()
+  })
+
+  it('shows Configure for a previously downloaded media weights model', async () => {
+    modelStore.allQuantizations = [
+      {
+        id: 'taskgen-media_engine-minimax_h3_ref2va_turbo8',
+        task_generation: {
+          managed: true,
+          catalog_id: 'minimax_h3_ref2va_turbo8',
+          preset_id: 'minimax_h3_ref2va_turbo8',
+        },
+      },
+    ]
+    const wrapper = await mountAndSearch(() => catalogMediaResult({ installed: true }))
+    const configure = wrapper.find('button[data-label="Configure"]')
+    expect(configure.exists()).toBe(true)
+    await configure.trigger('click')
+    expect(routerPush).toHaveBeenCalledWith(
+      '/models/taskgen-media_engine-minimax_h3_ref2va_turbo8/config',
+    )
+  })
 })
+
+function catalogMediaResult({ installed = false } = {}) {
+  return {
+    id: 'media_weights:media_engine--minimax_h3_ref2va_turbo8',
+    provider: 'media_weights',
+    provider_item_id: 'media_engine--minimax_h3_ref2va_turbo8',
+    display_name: 'MiniMax H3 Ref2VA · Turbo 8',
+    description: 'Video generation task model.',
+    artifact_format: 'safetensors',
+    package_kind: 'media_bundle',
+    family: 'Media engine',
+    tasks: ['text-to-video'],
+    compatible_engines: ['media_engine'],
+    input_modalities: ['text', 'image'],
+    output_modalities: ['video', 'audio'],
+    source: {
+      provider: 'huggingface',
+      id: 'Comfy-Org/MiniMax-H3',
+      repo_id: 'Comfy-Org/MiniMax-H3',
+      url: 'https://huggingface.co/Comfy-Org/MiniMax-H3',
+    },
+    size_bytes: 59484346203,
+    features: ['media-weights', 'task-generation'],
+    metadata: {
+      provider_label: 'Media weights',
+      featured: true,
+      raw: { catalog_id: 'minimax_h3_ref2va_turbo8' },
+      preset_id: 'minimax_h3_ref2va_turbo8',
+      kind: 'video',
+      task: 'text-to-video',
+      model_id: 'taskgen-media_engine-minimax_h3_ref2va_turbo8',
+      installed,
+      files_total: 7,
+      files_present: installed ? 7 : 0,
+      missing_files: installed ? 0 : 7,
+    },
+    install_variants: [
+      {
+        id: 'minimax_h3_ref2va_turbo8',
+        label: 'Pinned media bundle',
+        method: 'media_bundle',
+        method_label: 'Media weights',
+        method_hint: 'Downloads only the pinned files this recipe needs.',
+        format: 'safetensors',
+        installable: true,
+        default: true,
+        size_bytes: 59484346203,
+        files: [{ role: 'media_weight', filename: 'tokenizer.json', size: 7032403 }],
+        installed,
+        installed_files: installed ? 7 : 0,
+        missing_files: installed ? 0 : 7,
+        model_id: 'taskgen-media_engine-minimax_h3_ref2va_turbo8',
+      },
+    ],
+  }
+}

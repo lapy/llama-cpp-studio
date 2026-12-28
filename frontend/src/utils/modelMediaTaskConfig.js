@@ -11,6 +11,8 @@ export const MEDIA_TASK_CONFIG_KEYS = Object.freeze([
   'media_task_handler',
   'media_task_presets',
   'media_task_gpu_profiles',
+  'media_task_defaults',
+  'media_task_reference_limit',
 ])
 
 const OVERRIDE_KEYS = Object.freeze(['media_task_presets', 'media_task_gpu_profiles'])
@@ -38,6 +40,21 @@ export function normalizeMediaTaskOverrides(value) {
   return overrides
 }
 
+/** Default generation parameters preserve manifest scalar/array value types. */
+export function normalizeTaskDefaults(value) {
+  const defaults = {}
+  if (!isRecord(value)) return defaults
+  for (const [key, item] of Object.entries(value)) {
+    if (!key || item == null) continue
+    defaults[key] = Array.isArray(item) ? [...item] : item
+  }
+  return defaults
+}
+
+export function normalizeReferenceLimit(value) {
+  return Number.isInteger(value) && value >= 0 ? value : null
+}
+
 /**
  * Media-task keys as returned by GET /config. Keys the API did not send stay
  * absent so legacy configs keep their exact working shape.
@@ -50,6 +67,12 @@ export function mediaTaskConfigFromApi(config) {
   }
   for (const key of OVERRIDE_KEYS) {
     if (hasOwn(config, key)) result[key] = normalizeMediaTaskOverrides(config[key])
+  }
+  if (hasOwn(config, 'media_task_defaults')) {
+    result.media_task_defaults = normalizeTaskDefaults(config.media_task_defaults)
+  }
+  if (hasOwn(config, 'media_task_reference_limit')) {
+    result.media_task_reference_limit = normalizeReferenceLimit(config.media_task_reference_limit)
   }
   return result
 }
@@ -68,6 +91,13 @@ export function buildMediaTaskPayload(config) {
   }
   for (const key of OVERRIDE_KEYS) {
     if (hasOwn(config, key)) payload[key] = normalizeMediaTaskOverrides(config[key])
+  }
+  if (hasOwn(config, 'media_task_defaults')) {
+    payload.media_task_defaults = normalizeTaskDefaults(config.media_task_defaults)
+  }
+  if (hasOwn(config, 'media_task_reference_limit')) {
+    const limit = normalizeReferenceLimit(config.media_task_reference_limit)
+    payload.media_task_reference_limit = limit
   }
   return payload
 }

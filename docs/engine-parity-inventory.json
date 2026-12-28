@@ -276,7 +276,7 @@
           "lines": [
             29,
             125,
-            146
+            152
           ]
         },
         {
@@ -519,10 +519,10 @@
           "count": 4,
           "file": "frontend/src/views/ModelSearch.vue",
           "lines": [
-            788,
-            1125,
-            1159,
-            2853
+            775,
+            1106,
+            1140,
+            2834
           ]
         },
         {
@@ -593,8 +593,8 @@
           "count": 2,
           "file": "backend/model_catalog/base.py",
           "lines": [
-            112,
-            113
+            114,
+            115
           ]
         },
         {
@@ -625,8 +625,8 @@
           "count": 2,
           "file": "backend/routes/model_catalog.py",
           "lines": [
-            134,
-            182
+            148,
+            196
           ]
         },
         {
@@ -1566,7 +1566,7 @@
           "count": 1,
           "file": "backend/routes/models.py",
           "lines": [
-            559
+            523
           ]
         },
         {
@@ -1897,7 +1897,7 @@
             17,
             20,
             27,
-            61
+            117
           ]
         },
         {
@@ -2607,7 +2607,7 @@
           "count": 1,
           "file": "backend/models/schema.py",
           "lines": [
-            138
+            140
           ]
         },
         {
@@ -3071,6 +3071,7 @@
       ],
       "package_kinds": [
         "hf_snapshot",
+        "media_bundle",
         "sharded_bundle",
         "single_file"
       ],

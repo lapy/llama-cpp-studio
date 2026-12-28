@@ -55,7 +55,12 @@ def test_onecatrt_definition_is_yaml_owned():
     assert definition.runtime_kind == "onecat_rt"
     assert definition.scanner_kind == "onecat_help"
     assert set(definition.artifact_formats) == {"safetensors", "gguf"}
-    assert set(definition.package_kinds) == {"hf_snapshot", "single_file", "sharded_bundle"}
+    assert set(definition.package_kinds) == {
+        "hf_snapshot",
+        "single_file",
+        "sharded_bundle",
+        "media_bundle",
+    }
     assert definition.active_path_fields == ("server_binary_path",)
     assert definition.ui_kind == "rust_native"
     assert dict(definition.discovery)["cuda_env"] == "12.8"

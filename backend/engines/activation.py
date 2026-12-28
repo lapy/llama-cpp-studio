@@ -132,6 +132,12 @@ async def _finish_activation(store, engine: str, version: str, row: dict, on_sta
     elif engine in _PYTHON_SERVER_ENGINES:
         await _start_python_server_proxy(engine)
     mark_runtime_changed()
+    try:
+        from backend.media.model_catalog import invalidate_media_model_catalog_cache
+
+        invalidate_media_model_catalog_cache()
+    except Exception:  # noqa: BLE001 - media discovery is optional
+        logger.debug("Media catalog cache invalidation after activation failed", exc_info=True)
     logger.info("Activated %s version: %s", engine, version)
     return {"message": f"Activated {engine} version {version}"}
 

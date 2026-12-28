@@ -64,6 +64,8 @@ beside the unchanged serving `engine`/`engines` selection:
 | `media_task_handler` | Handler engine id, or `""`/absent to plain-forward both endpoints untouched to the serving engine (the default). |
 | `media_task_presets` | Optional `{kind: preset_id}` override, for example `{"video": "minimax_h3_ref2va_turbo8", "image": "minimax_h3_image"}`. Defaults to the first declared preset for that kind on the selected handler. |
 | `media_task_gpu_profiles` | Optional `{kind: gpu_profile_id}` override, for example `{"video": "v100_tp4"}`. Defaults to the first allowed profile of the resolved preset. |
+| `media_task_defaults` | Optional parameter-name/value map of default generation parameters for the resolved preset (for example `{"duration": 8, "steps": 6}`). Validated against the selected preset at save time. |
+| `media_task_reference_limit` | Optional non-negative integer, no greater than the resolved preset's maximum; caps `ref_asset_ids` for this model. |
 
 `GET /api/engines` marks handler candidates with `media_task_handler: true` and lists
 `media_task_kinds: [{id, label, endpoint, presets: [{id, label}], gpu_profiles: [{id, label}]}]`.
@@ -80,9 +82,9 @@ waits for that job to reach a terminal state:
 | --- | --- |
 | `model` | Resolves the model as usual; its `media_task_handler` selects the handler. |
 | `prompt` | Required non-empty string, capped by the preset prompt `max_length`; no NUL bytes. |
-| manifest parameters | Image: `size`, `seed`, `literal_prompt`. Video: `aspect_ratio`, `megapixels`, `duration`, `steps`, `sol_vae`. Omitted values use the preset defaults. |
+| manifest parameters | Image: `size`, `seed`, `literal_prompt`. Video: `aspect_ratio`, `megapixels`, `duration`, `steps`, `sol_vae`. Explicit values win; omitted values use `media_task_defaults`, then preset defaults. |
 | aliases | Video `seconds` → `duration` when `duration` is absent; video `size: WxH` → the matching declared `aspect_ratio` when `aspect_ratio` is absent (exact or near-exact ratio; an unmatched size is ignored). |
-| `ref_asset_ids` | Optional uploaded reference asset ids where the preset accepts them (video for the current 1CatRT manifest). |
+| `ref_asset_ids` | Optional uploaded reference asset ids where the preset accepts them (video for the current 1CatRT manifest); capped by `media_task_reference_limit` when configured. |
 | `n` | Must be 1; a larger integer is rejected with `400` `media_task_n_unsupported`, and a non-positive/non-integer value with `400` `media_task_invalid_request`. |
 | `response_format` | `url` (default) or `b64_json`. |
 
@@ -207,6 +209,22 @@ example:
     "image": "v100_tp2",
     "video": "v100_tp4"
   }
+}
+```
+
+Task-generation models installed from Model Search's **Media weights** entries are ordinary
+library records with `task_generation: {managed: true, engine_id, catalog_id, preset_id,
+kind, task, model_path, components, files}` and a pre-populated config of the fields above.
+Their Model Config page exposes a **Task generation** section instead of serving Runtime/
+Launch tabs. Example additions for a downloaded video task model:
+
+```json
+{
+  "media_task_handler": "1catrt",
+  "media_task_presets": {"video": "minimax_h3_ref2va_turbo8"},
+  "media_task_gpu_profiles": {"video": "v100_tp4"},
+  "media_task_defaults": {"duration": 8, "aspect_ratio": "9:16"},
+  "media_task_reference_limit": 4
 }
 ```
 
@@ -829,6 +847,19 @@ intended for a trusted scrape; it is not part of the inference origin.
 | POST   | `/api/model-catalog/install`                | Install Catalog Item | —                       | object (application/json) | 200: any |
 | POST   | `/api/model-catalog/search`                 | Search Catalog       | —                       | object (application/json) | 200: any |
 | POST   | `/api/model-catalog/tasks/{task_id}/cancel` | Cancel Audio Install | `task_id` path required | —                         | 200: any |
+
+`POST /api/model-catalog/search` accepts `query`, `page`, `page_size`, `sort`,
+`force_refresh` and the normalized filters (`engine`, `task`, `input_modality`,
+`output_modality`, `feature`, `provider`, `install_method`, `format`). Provider
+`media_weights` returns pinned media task-model recipes (for 1CatRT:
+`text-to-video` and `text-to-image`, install method `media_bundle`); their
+`metadata` includes `preset_id`, `kind`, `model_id`, component ids and installed
+file counts. `POST /api/model-catalog/install` with `provider: "media_weights"`,
+`provider_item_id` (the result id suffix, e.g. `1catrt--minimax_h3_ref2va_turbo8`)
+and optional `variant_id` (recipe id) starts a `media_weights_install` task and
+returns `{success, task_id, model_id, message}`. Cancellation uses the same task
+cancel route. Re-downloading reuses verified content; completed installs register
+the task-generation model. See [Media job runner](media-job-runner.md#media-model-catalog-and-task-generation-models).
 
 `POST /api/model-catalog/import` keeps its original audio.cpp body
 (`source_path`, optional `package_id` and `family`). Engines whose definition

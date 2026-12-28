@@ -32,6 +32,77 @@ VRAM/throughput measurements remain unrecorded. See
 [media job runner validation boundary](media-job-runner-validation.md#real-hardware-validation-2026-12-28)
 for the results and limits.
 
+## Media model catalog and task-generation models
+
+Model weights are **not** declared in an engine definition. `one_shot_jobs` stays
+engine-level (kinds, presets, GPU profiles, parameter schemas); weight recipes and reusable
+components live in a versioned, data-only **media model catalog**:
+
+- `backend/media/model_catalogs/<engine-id>.json` is the bundled seed;
+- `<data>/media/model_catalogs/<engine-id>.json` adds or overrides entries without a Studio
+  release;
+- an installed engine can ship `media-models.json` (or `model-catalog/media-models.json`)
+  under its install, source, checkout, workspace or binary directory; those manifests are
+  discovered automatically.
+
+The catalog has `components` (id, label, pinned files) and `models` (label, description,
+preset, task, component ids). Files carry repository, full pinned revision, source path,
+destination, byte size and SHA-256. H3 uses seven reusable components: tokenizer, Qwen3-VL
+INT8 text encoder, Ref2VA INT8 diffusion weights, three video/Sol/audio VAEs, Turbo 8-step
+LoRA, Image INT8 diffusion weights and the Image VAE. MiniMax H3 Ref2VA · Turbo 8 references
+7 files (~59.5 GB) and MiniMax H3 Image 4 files (~49.3 GB); the tokenizer and text encoder
+are shared, so both together transfer about 81.6 GB once. This mirrors upstream 1Cat Studio's
+data-only `creative/components.json` + recipe approach rather than putting model lists in the
+engine or parsing prose docs.
+
+**Support is inferred from the engine scan.** At catalog load, an entry is exposed only when
+the currently scanned manifest declares its `preset`/kind and the entry belongs to that
+engine; a recipe for a removed or unknown preset simply disappears. Engine parameter
+scan/activation invalidates the catalog Search cache and refreshes existing task-model
+records, so a new engine scan immediately re-evaluates support.
+
+**Search is the only acquisition surface.** The `Media weights` provider feeds the normal
+Model Search result list, with engine, task (`text-to-video` / `text-to-image`), provider,
+install-method (`media_bundle`), input/output modality and engine facets. Search for
+`MiniMax H3` (or filter provider = Media weights) and choose **Download**. The install task
+(`media_weights_install`, single-flight per engine+recipe, cancellable with progress) streams
+pinned files into content-addressed blobs under
+`<data>/media/weights/blobs/<sha-prefix>/<sha>/`; verified blobs are symlinked into the
+preset's `model_path` (hardlink/copy fallback). Existing files are SHA-256 checked: valid
+manual staging is accepted, a mismatch is refused rather than overwritten. Shared components
+are never downloaded twice. Allow roughly weight size plus 2 GiB for the engine `.1cw` pack
+cache; ~160–200 GB free is prudent for both H3 tasks.
+
+A completed download registers one managed **task-generation model** per recipe
+(`taskgen-<engine-id>-<recipe-id>`) in the ordinary model library. Its model record carries
+`task_generation` identity (catalog id, preset, kind, model path, components/files) and its
+config carries:
+
+- `media_task_handler` / `media_task_presets` / `media_task_gpu_profiles` — task routing;
+- `media_task_defaults` — editable defaults for every declared preset parameter (H3 video:
+  aspect ratio, megapixels, duration, steps, Sol VAE; image: size, seed, literal prompt);
+- `media_task_reference_limit` — per-model reference-image cap (0–preset maximum).
+
+![Media weights in Model Search](screenshots/search-media-weights.png)
+
+Search's **Configure** action opens the standard `/models/<id>/config` page. Task models hide
+serving Runtime/Launch tabs and Start/Apply actions; **Overview** gets a **Task generation**
+section for kind, preset, GPU profile, reference limit, OpenAI routing, default parameters and
+**Open in Media**, while **Names** keeps the usual routing-alias editing. The model appears in
+the library with Configure (not Start), and delete/rename work through the normal lifecycle.
+![Task-generation model configuration](screenshots/task-generation-config.png)
+
+Task kind/preset options are limited to presets that use the installed model directory.
+Clearing OpenAI routing keeps the model usable from Media; re-enabling restores the handler,
+preset and profile for the task kind.
+
+`POST /v1/images/generations` and `/v1/videos/generations` apply saved defaults before request
+parameters; explicit request values always win. `media_task_reference_limit` caps
+`ref_asset_ids`. **Open in Media** carries the preset and model id into the Generate tab, which
+prefills saved defaults, a permitted GPU profile and the reference limit; direct Media preset
+selection without a model keeps using the manifest defaults. Saving in Model Config is still
+explicit before those values are used.
+
 ## Implementation map
 
 | Piece | Module | Responsibility |
@@ -51,6 +122,9 @@ for the results and limits.
 | Service and routes | `backend/media/service.py`, `backend/media/routes.py`, `backend/media/contracts.py` | API orchestration, capability gating, uploads, queue/cancel/delete, SSE, artifact Range serving, Pydantic contracts. |
 | OpenAI-style task routing | `backend/media/openai_tasks.py`, `backend/media/openai_proxy.py`, dispatch in `backend/proxy/studio/dataplane.py` | Resolves a model's media task handler, maps `/v1/images/generations` and `/v1/videos/generations` to a media job, waits for the result and returns the OpenAI-style payload; leaves plain forwarding untouched when no handler is configured; management-origin passthrough. |
 | Model media-task selection | `backend/models/config.py`, `backend/model_config_templates.py`, `backend/media/openai_tasks.py` | Model-level `media_task_handler` / `media_task_presets` / `media_task_gpu_profiles` fields, save-time validation and template carry-over; `GET /api/engines` handler metadata. |
+| Media model catalog | `backend/media/model_catalog.py`, `backend/media/model_catalogs/`, `backend/media/task_models.py`, `backend/media/weight_provider.py` | Data-only components + recipes, engine-scan compatibility filtering, Search provider, task-generation model records and config defaults. |
+| Media weights download | `backend/media/weight_install.py` | Cancellable pinned-install task; SHA-256 content-addressed blobs, shared-component reuse, verified symlink materialization and model registration. |
+| Task model UI | `frontend/src/components/models/TaskGenerationConfig.vue`, `frontend/src/utils/catalogSearchMetadata.js`, `frontend/src/components/models/ModelConfigOverview.vue`, `ModelCardActions.vue` | Search provider/task filters, Download -> Configure -> Model Config task section; defaults, GPU profile, reference limit and OpenAI routing. |
 | Persisted audio results | `backend/media/audio_results.py`, `backend/media/audio_routes.py` | Generic upload/list/metadata/audio/delete store for the Audio tab's saved clips and the unified Gallery. |
 | Media workspace | `frontend/src/views/MediaHubView.vue`, `MediaGalleryView.vue`, `MediaWorkspace.vue`, `AudioWorkspace.vue`, `frontend/src/components/media/`, `frontend/src/api/media.ts`, `frontend/src/stores/media.js`, `frontend/src/stores/audioGallery.js` | Unified `/media` hub with Audio, Generate and Gallery subtabs; composer/live run; combined audio + visual gallery. |
 

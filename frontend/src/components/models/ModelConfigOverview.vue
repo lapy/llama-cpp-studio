@@ -61,7 +61,11 @@
           </li>
         </ul>
 
-        <p class="config-overview__next-step">
+        <p v-if="taskGeneration" class="config-overview__next-step">
+          Save changes here. Task-generation models run through Media or the OpenAI task endpoints,
+          so there is no runtime apply or Start step.
+        </p>
+        <p v-else class="config-overview__next-step">
           Use the action bar above to save, apply, or start this model. It always shows the next
           required step.
         </p>
@@ -103,18 +107,18 @@
             @keydown="onEngineKeydown"
           >
             <button
-              v-for="eng in engineOptions"
+              v-for="eng in engineChoices"
               :key="eng.value"
               type="button"
               class="engine-option"
               role="radio"
               :class="{
                 selected: config.engine === eng.value,
-                disabled: eng.disabled,
+                disabled: eng.disabled || taskGeneration,
               }"
               :aria-checked="config.engine === eng.value ? 'true' : 'false'"
-              :aria-disabled="eng.disabled ? 'true' : 'false'"
-              :disabled="eng.disabled"
+              :aria-disabled="eng.disabled || taskGeneration ? 'true' : 'false'"
+              :disabled="eng.disabled || taskGeneration"
               :tabindex="engineTabIndex(eng)"
               v-tooltip.bottom="
                 eng.disabledReason ||
@@ -176,7 +180,7 @@
               >Each runtime has its own CLI parameters. Saved values are kept when switching.</small
             >
           </div>
-          <div class="config-overview__media-task">
+          <div v-if="!taskGeneration" class="config-overview__media-task">
             <h4 class="page-subheading">Media tasks</h4>
             <MediaTaskHandlerSettings
               :descriptors="mediaTaskDescriptors"
@@ -201,6 +205,12 @@
         </dl>
       </PageSection>
     </PageSection>
+    <TaskGenerationConfig
+      v-if="taskGeneration"
+      :model="model"
+      :config="config"
+      @change="$emit('task-generation-change', $event)"
+    />
   </div>
 </template>
 
@@ -212,6 +222,7 @@ import Tag from 'primevue/tag'
 
 import PageSection from '@/components/common/PageSection.vue'
 import MediaTaskHandlerSettings from '@/components/models/MediaTaskHandlerSettings.vue'
+import TaskGenerationConfig from '@/components/models/TaskGenerationConfig.vue'
 import { presentationForEngine } from '@/engines/registry'
 import { formatLibraryBytes } from '@/utils/libraryPresentation'
 import { formatLabel } from '@/utils/modelPresentation'
@@ -247,12 +258,25 @@ const props = defineProps({
   mediaTaskGpuProfiles: { type: Object, default: () => ({}) },
 })
 
+const taskGeneration = computed(() => Boolean(props.model?.task_generation?.managed))
+const effectiveStatus = computed(() =>
+  taskGeneration.value
+    ? { key: 'task', label: 'Task model', severity: 'success', detail: '' }
+    : props.status,
+)
+const engineChoices = computed(() =>
+  taskGeneration.value
+    ? props.engineOptions.filter((option) => option.value === props.config.engine)
+    : props.engineOptions,
+)
+
 const emit = defineEmits([
   'select-engine',
   'update:sglang-runtime',
   'open-engines',
   'go-to-section',
   'media-task-change',
+  'task-generation-change',
 ])
 
 const modelLabel = computed(
@@ -348,6 +372,14 @@ const endpointFact = computed(() => {
 })
 
 const applyFact = computed(() => {
+  if (taskGeneration.value) {
+    return {
+      key: 'apply',
+      label: 'Task model',
+      value: props.hasUnsavedChanges ? 'Unsaved edits' : 'Configured',
+      hint: 'Run this model from Media or the OpenAI task endpoints.',
+    }
+  }
   if (props.hasUnsavedChanges) {
     return {
       key: 'apply',
@@ -439,6 +471,28 @@ function sectionForReason(reason) {
 }
 
 const reviewItems = computed(() => {
+  if (taskGeneration.value) {
+    if (props.hasUnsavedChanges) {
+      return [
+        {
+          key: 'unsaved',
+          tone: 'warn',
+          icon: 'pi pi-pencil',
+          title: 'Unsaved changes',
+          detail: 'Save these edits so Media and OpenAI requests use them.',
+        },
+      ]
+    }
+    return [
+      {
+        key: 'task-ready',
+        tone: 'success',
+        icon: 'pi pi-check-circle',
+        title: 'Task model configured',
+        detail: 'Saved defaults and routing are used by Media and the OpenAI task endpoints.',
+      },
+    ]
+  }
   const items = []
   if (props.configSaveHeld) {
     items.push({
@@ -553,8 +607,8 @@ const statusTone = computed(() => {
   if (tones.has('danger')) return 'danger'
   if (tones.has('warn')) return 'warn'
   if (tones.has('info')) return 'info'
-  if (props.status.severity === 'danger') return 'danger'
-  if (props.status.severity === 'warn') return 'warn'
+  if (effectiveStatus.value.severity === 'danger') return 'danger'
+  if (effectiveStatus.value.severity === 'warn') return 'warn'
   return 'success'
 })
 
@@ -568,15 +622,20 @@ const statusIcon = computed(() => {
 const statusBadge = computed(() => {
   if (statusTone.value === 'danger') {
     return props.status.severity === 'danger'
-      ? { label: props.status.label, severity: 'danger' }
+      ? { label: effectiveStatus.value.label, severity: 'danger' }
       : { label: 'Blocked', severity: 'danger' }
   }
-  if (statusTone.value === 'warn') return { label: props.status.label, severity: 'warn' }
-  if (statusTone.value === 'info') return { label: props.status.label, severity: 'info' }
-  return { label: props.status.label, severity: props.status.severity }
+  if (statusTone.value === 'warn') return { label: effectiveStatus.value.label, severity: 'warn' }
+  if (statusTone.value === 'info') return { label: effectiveStatus.value.label, severity: 'info' }
+  return { label: effectiveStatus.value.label, severity: effectiveStatus.value.severity }
 })
 
 const reviewSummary = computed(() => {
+  if (taskGeneration.value) {
+    return props.hasUnsavedChanges
+      ? 'Save these edits so Media and OpenAI requests use them.'
+      : 'Task model configured. Run it from Media or the OpenAI task endpoints.'
+  }
   if (props.configSaveHeld) return 'Fix the configuration before saving or starting this model.'
   if (props.launchPlan?.action === 'invalid') return 'Fix the configuration before applying.'
   if (!props.engineOptions.length) return 'Choose an engine before this model can run.'

@@ -449,6 +449,40 @@ beforeEach(() => {
     if (url === '/api/model-config-templates') {
       return Promise.resolve({ data: clone(templatePayload) })
     }
+    if (url === '/api/media/presets') {
+      return Promise.resolve({
+        data: {
+          presets: [
+            {
+              id: 'preset_motion',
+              label: 'Motion preset',
+              engine_id: HANDLER_ALPHA,
+              engine_label: 'Fixture task runner',
+              kind: KIND_BETA,
+              kind_label: 'Moving frames',
+              model_path: '/models/motion',
+              params: [
+                {
+                  key: 'aspect_ratio',
+                  label: 'Aspect ratio',
+                  type: 'enum',
+                  choices: ['16:9', '9:16'],
+                  default: '16:9',
+                },
+                { key: 'sol_vae', label: 'Sol VAE', type: 'boolean', default: true },
+              ],
+              defaults: { aspect_ratio: '16:9', sol_vae: true },
+              allowed_gpu_profiles: ['profile_pair', 'profile_wide'],
+              max_reference_images: 2,
+            },
+          ],
+          gpu_profiles: [
+            { id: 'profile_pair', label: 'Paired profile' },
+            { id: 'profile_wide', label: 'Wide profile' },
+          ],
+        },
+      })
+    }
     throw new Error(`Unexpected GET ${url}`)
   })
 
@@ -902,5 +936,55 @@ describe('ModelConfig media task handler', () => {
     expect(saveTemplateCall[1].config.engines[SERVING_ENGINE]).not.toHaveProperty(
       'media_task_handler',
     )
+  })
+
+  it('configures a task-generation model like a library model, with defaults and task routing', async () => {
+    storeQuantization.format = 'safetensors'
+    storeQuantization.compatible_engines = [HANDLER_ALPHA]
+    storeQuantization.task_generation = {
+      managed: true,
+      engine_id: HANDLER_ALPHA,
+      catalog_id: 'fixture_h3_video',
+      preset_id: 'preset_motion',
+      kind: KIND_BETA,
+      task: 'text-to-video',
+      model_path: '/models/motion',
+      components: ['motion'],
+      files: [{ destination: 'motion.bin', size: 10 }],
+    }
+    configPayload = {
+      engine: HANDLER_ALPHA,
+      engines: { [HANDLER_ALPHA]: {} },
+      media_task_handler: HANDLER_ALPHA,
+      media_task_presets: { [KIND_BETA]: 'preset_motion' },
+      media_task_gpu_profiles: { [KIND_BETA]: 'profile_pair' },
+      media_task_defaults: { aspect_ratio: '16:9', sol_vae: true },
+      media_task_reference_limit: 2,
+    }
+
+    const wrapper = mountView()
+    await settleView(wrapper)
+
+    expect(wrapper.vm.pageTabs.map((tab) => tab.id)).toEqual(['overview', 'names'])
+    expect(wrapper.vm.canStartModel).toBe(false)
+    expect(wrapper.vm.startModelBlockedReason).toContain('Task-generation models')
+    expect(wrapper.find('[data-testid="task-generation-config"]').exists()).toBe(true)
+    expect(wrapper.text()).not.toContain('Media tasks')
+    expect(selectValue(wrapper, 'taskgen-profile')).toBe('profile_pair')
+    expect(selectValue(wrapper, 'taskgen-param-aspect_ratio')).toBe('16:9')
+
+    await choose(wrapper, 'taskgen-param-aspect_ratio', '9:16')
+    await choose(wrapper, 'taskgen-profile', 'profile_wide')
+    expect(wrapper.vm.config.media_task_defaults.aspect_ratio).toBe('9:16')
+    expect(wrapper.vm.config.media_task_gpu_profiles[KIND_BETA]).toBe('profile_wide')
+    expect(wrapper.vm.hasUnsavedChanges).toBe(true)
+
+    await save(wrapper)
+    const payload = lastPutPayload()
+    expect(payload.media_task_handler).toBe(HANDLER_ALPHA)
+    expect(payload.media_task_presets).toEqual({ [KIND_BETA]: 'preset_motion' })
+    expect(payload.media_task_gpu_profiles).toEqual({ [KIND_BETA]: 'profile_wide' })
+    expect(payload.media_task_defaults).toEqual({ aspect_ratio: '9:16', sol_vae: true })
+    expect(payload.media_task_reference_limit).toBe(2)
   })
 })

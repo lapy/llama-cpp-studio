@@ -287,4 +287,21 @@ describe('ModelCardActions state matrix', () => {
     expect(document.activeElement).toBe(button(wrapper, 'Connect Q4_K_M').element)
     wrapper.unmount()
   })
+
+  it('task-generation models configure instead of offering a serving Start', async () => {
+    const wrapper = mountActions({
+      id: 'taskgen-model',
+      quantization: 'task-generation',
+      status: 'stopped',
+      task_generation: { managed: true, preset_id: 'preset_motion' },
+    })
+    const configure = button(wrapper, 'Configure Q4_K_M')
+    expect(configure.text()).toBe('Configure')
+    expect(wrapper.findAll('button[aria-label="Start Q4_K_M"]')).toHaveLength(0)
+    expect(wrapper.findAll('button[aria-label="Stop Q4_K_M"]')).toHaveLength(0)
+    expect(wrapper.find('button[aria-label="Start Q4_K_M with defaults"]').exists()).toBe(false)
+    await configure.trigger('click')
+    expect(wrapper.emitted('configure')?.[0]).toEqual(['taskgen-model'])
+    wrapper.unmount()
+  })
 })

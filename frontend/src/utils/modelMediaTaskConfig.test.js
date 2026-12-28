@@ -80,7 +80,26 @@ describe('modelMediaTaskConfig', () => {
       'media_task_handler',
       'media_task_presets',
       'media_task_gpu_profiles',
+      'media_task_defaults',
+      'media_task_reference_limit',
     ])
     expect(Object.isFrozen(MEDIA_TASK_CONFIG_KEYS)).toBe(true)
+  })
+
+  it('preserves task defaults and the reference limit through load and save', () => {
+    const api = mediaTaskConfigFromApi({
+      media_task_handler: 'fixture_handler',
+      media_task_defaults: { duration: 7, steps: 4, aspect_ratio: '9:16', sol_vae: false },
+      media_task_reference_limit: 2,
+    })
+    expect(api).toEqual({
+      media_task_handler: 'fixture_handler',
+      media_task_defaults: { duration: 7, steps: 4, aspect_ratio: '9:16', sol_vae: false },
+      media_task_reference_limit: 2,
+    })
+    expect(buildMediaTaskPayload(api)).toEqual(api)
+    expect(
+      buildMediaTaskPayload({ media_task_defaults: null, media_task_reference_limit: -1 }),
+    ).toEqual({ media_task_defaults: {}, media_task_reference_limit: null })
   })
 })

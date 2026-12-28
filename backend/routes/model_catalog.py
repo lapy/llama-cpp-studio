@@ -120,6 +120,20 @@ async def _run_audio_install(task_id: str, package_id: str, options: dict) -> No
 async def install_catalog_item(payload: dict = Body(default_factory=dict)):
     payload = payload or {}
     provider = str(payload.get("provider") or "")
+    if provider == "media_weights":
+        from backend.media.weight_install import schedule_media_weights_install
+
+        item_key = str(
+            payload.get("provider_item_id")
+            or payload.get("variant_id")
+            or payload.get("catalog_id")
+            or ""
+        ).strip()
+        if not item_key:
+            raise HTTPException(status_code=400, detail="provider_item_id is required")
+        return await schedule_media_weights_install(
+            item_key, str(payload.get("variant_id") or "").strip() or None
+        )
     if find_manifest_provider(provider) is not None:
         item_id = str(
             payload.get("provider_item_id")
@@ -135,9 +149,9 @@ async def install_catalog_item(payload: dict = Body(default_factory=dict)):
         raise HTTPException(
             status_code=400,
             detail=(
-                "Catalog installs are available for audio.cpp packages and "
-                "definition-declared manifest catalogs; use the existing model "
-                "download flow for Hugging Face results."
+                "Catalog installs are available for audio.cpp packages, media weight recipes, "
+                "and definition-declared manifest catalogs; use the existing model download "
+                "flow for Hugging Face results."
             ),
         )
     package_id = str(
@@ -322,12 +336,15 @@ async def import_audio_bundle(payload: dict = Body(default_factory=dict)):
 @router.post("/tasks/{task_id}/cancel")
 async def cancel_audio_install(task_id: str):
     task = get_progress_manager().get_task(task_id)
+    from backend.media.weight_install import MEDIA_WEIGHTS_INSTALL_TASK_TYPE
+
     if not task or task.get("type") not in {
         "audio_model_install",
         "audio_model_import",
         MANIFEST_INSTALL_TASK_TYPE,
+        MEDIA_WEIGHTS_INSTALL_TASK_TYPE,
     }:
-        raise HTTPException(status_code=404, detail="Audio install task not found")
+        raise HTTPException(status_code=404, detail="Install task not found")
     if task.get("status") == "cancelling":
         return {
             "success": True,
@@ -348,7 +365,7 @@ async def cancel_audio_install(task_id: str):
     from backend.task_cancel_registry import request_task_cancel
 
     get_supervisor().note_cancellation(task_id)
-    if task.get("type") == MANIFEST_INSTALL_TASK_TYPE:
+    if task.get("type") in {MANIFEST_INSTALL_TASK_TYPE, MEDIA_WEIGHTS_INSTALL_TASK_TYPE}:
         cancelled = request_task_cancel(task_id)
     else:
         cancelled = await get_audio_model_installer().cancel(task_id)

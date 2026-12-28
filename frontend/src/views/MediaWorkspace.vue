@@ -435,6 +435,8 @@
 
 <script setup>
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
+import axios from 'axios'
 import { useConfirm } from 'primevue/useconfirm'
 import { useToast } from 'primevue/usetoast'
 import Button from 'primevue/button'
@@ -482,8 +484,11 @@ const props = defineProps({
 const emit = defineEmits(['reuse-consumed'])
 
 const mediaStore = useMediaStore()
+const route = useRoute() || { query: {} }
+const router = useRouter() || { replace: () => {} }
 const toast = useToast()
 const confirm = useConfirm()
+const taskModelDefaults = ref(null)
 
 const rootClasses = computed(() => [
   'media-workspace',
@@ -665,7 +670,18 @@ const promptCountLabel = computed(() =>
 )
 const promptValid = computed(() => !promptTooLong.value && !promptMissing.value)
 
-const maxReferenceImages = computed(() => resolveReferenceLimit(selectedPreset.value))
+const maxReferenceImages = computed(() => {
+  const base = resolveReferenceLimit(selectedPreset.value)
+  const handoff = taskModelDefaults.value
+  if (
+    handoff &&
+    handoff.presetId === selectedPreset.value?.id &&
+    Number.isInteger(handoff.referenceLimit)
+  ) {
+    return Math.min(base, handoff.referenceLimit)
+  }
+  return base
+})
 const promptHelp = computed(() =>
   maxReferenceImages.value > 0 ? 'Use <Picture N> to point the prompt at a reference image.' : '',
 )
@@ -726,12 +742,26 @@ function ensureParamValues(preset) {
   paramValues.value = next
 }
 
+function referenceLimitForPreset(preset) {
+  if (preset?.id && preset.id === selectedPreset.value?.id) return maxReferenceImages.value
+  return resolveReferenceLimit(preset)
+}
+
 function applyPresetDefaults(preset) {
   if (!preset) return
   paramValues.value = resolvePresetParamValues(preset)
+  const handoff = taskModelDefaults.value
+  if (handoff && handoff.presetId === preset.id) {
+    for (const spec of normalizeMediaParamSpecs(preset.params)) {
+      if (Object.prototype.hasOwnProperty.call(handoff.defaults || {}, spec.key)) {
+        paramValues.value[spec.key] = handoff.defaults[spec.key]
+      }
+    }
+  }
   const allowed = allowedGpuProfilesForPreset(preset, mediaStore.gpuProfiles)
-  selectedGpuProfile.value = allowed[0]?.id || ''
-  const max = resolveReferenceLimit(preset)
+  selectedGpuProfile.value =
+    allowed.find((profile) => profile.id === handoff?.gpuProfile)?.id || allowed[0]?.id || ''
+  const max = referenceLimitForPreset(preset)
   if (max <= 0) references.value = []
   else if (references.value.length > max) references.value = references.value.slice(0, max)
   referenceError.value = ''
@@ -767,7 +797,7 @@ function reconcileSelection() {
   if (!allowed.some((profile) => profile.id === selectedGpuProfile.value)) {
     selectedGpuProfile.value = allowed[0]?.id || ''
   }
-  const max = resolveReferenceLimit(preset)
+  const max = referenceLimitForPreset(preset)
   if (max <= 0) references.value = []
   else if (references.value.length > max) references.value = references.value.slice(0, max)
 }
@@ -797,6 +827,50 @@ function selectPresetById(id) {
 function selectGpuProfile(id) {
   if (!id) return
   selectedGpuProfile.value = id
+}
+
+function requestedPresetId() {
+  const raw = route.query?.preset
+  return Array.isArray(raw) ? String(raw[0] ?? '') : String(raw ?? '')
+}
+
+function applyRequestedPreset() {
+  const requested = requestedPresetId()
+  if (!requested) return false
+  const preset = mediaStore.presets.find((item) => item.id === requested)
+  if (!preset) return false
+  if (selectedPresetId.value !== preset.id) selectPresetById(preset.id)
+  else if (preset.kind) selectedKind.value = preset.kind
+  return true
+}
+
+function clearHandoffQuery() {
+  if (!route.query?.preset && !route.query?.model) return
+  const query = { ...(route.query || {}) }
+  delete query.preset
+  delete query.model
+  router.replace({ query })
+}
+
+async function loadTaskModelDefaults() {
+  const raw = route.query?.model
+  const modelId = Array.isArray(raw) ? String(raw[0] ?? '') : String(raw ?? '')
+  if (!modelId) return
+  try {
+    const { data } = await axios.get(`/api/models/${encodeURIComponent(modelId)}/config`)
+    const presets = data?.media_task_presets || {}
+    const kind = Object.keys(presets)[0] || ''
+    if (!kind) return
+    taskModelDefaults.value = {
+      modelId,
+      presetId: String(presets[kind] || ''),
+      defaults: data?.media_task_defaults || {},
+      gpuProfile: String(data?.media_task_gpu_profiles?.[kind] || ''),
+      referenceLimit: data?.media_task_reference_limit,
+    }
+  } catch {
+    taskModelDefaults.value = null
+  }
 }
 
 function setParamValue(key, value) {
@@ -1086,14 +1160,23 @@ watch(
 
 onMounted(async () => {
   const presetsRequest = mediaStore.loadPresets()
+  const taskModelRequest = loadTaskModelDefaults()
   mediaStore.loadCompletedJobs()
   mediaStore.restoreActiveJob()
-  await presetsRequest
+  await Promise.all([presetsRequest, taskModelRequest])
   if (!disposed) {
     reconcileSelection()
+    if (applyRequestedPreset()) clearHandoffQuery()
     consumePendingReuse()
   }
 })
+
+watch(
+  () => route.query.preset,
+  () => {
+    if (!disposed && applyRequestedPreset()) clearHandoffQuery()
+  },
+)
 
 onUnmounted(() => {
   disposed = true

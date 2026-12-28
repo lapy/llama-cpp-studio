@@ -219,6 +219,7 @@
           @open-engines="requestLeave('/engines')"
           @go-to-section="goToConfigSection"
           @media-task-change="changeMediaTaskConfig"
+          @task-generation-change="changeTaskGenerationConfig"
         />
       </div>
 
@@ -851,6 +852,7 @@
 
 <script setup>
 import { formatLabel } from '@/utils/modelPresentation'
+import { modelConfigPageTabs } from '@/utils/modelConfigTabs'
 import UnsavedChangesDialog from '@/components/common/UnsavedChangesDialog.vue'
 import { ref, computed, onMounted, onBeforeUnmount, watch, nextTick } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
@@ -1185,23 +1187,8 @@ const engineRuntimeKey = computed(() => runtimeKeyFor(config.value.engine))
 const isSglangEngine = computed(() => Boolean(engineRuntimeKey.value))
 const sglangRuntimeOptions = SGLANG_RUNTIME_OPTIONS
 const sglangRuntime = computed(() => normalizeSglangRuntime(config.value[engineRuntimeKey.value]))
-const DEFAULT_CONFIG_TABS = Object.freeze([
-  Object.freeze({ id: 'runtime', label: 'Runtime', icon: 'pi pi-server' }),
-  Object.freeze({ id: 'launch', label: 'Launch', icon: 'pi pi-play' }),
-])
-/**
- * Identity comes before engine behavior: names are routing metadata, not a
- * runtime parameter, so the tab sits directly after Overview instead of being
- * buried between engine-specific tabs and Launch.
- */
-const NAMES_CONFIG_TAB = Object.freeze({ id: 'names', label: 'Names', icon: 'pi pi-tags' })
 const pageTab = ref(MODEL_CONFIG_OVERVIEW_TAB.id)
-const pageTabs = computed(() => {
-  const engineTabs = ENGINE_DESCRIPTORS[config.value.engine]?.configTabs || DEFAULT_CONFIG_TABS
-  const launchTabs = engineTabs.filter((tab) => tab.id === 'launch')
-  const parameterTabs = engineTabs.filter((tab) => tab.id !== 'launch')
-  return [MODEL_CONFIG_OVERVIEW_TAB, NAMES_CONFIG_TAB, ...parameterTabs, ...launchTabs]
-})
+const pageTabs = computed(() => modelConfigPageTabs(model.value, config.value))
 watch(
   () => pageTabs.value,
   (tabs) => {
@@ -2387,6 +2374,10 @@ function changeSglangRuntime(runtime) {
 /** Media-task selection is model-level; changing it never changes the serving engine. */
 function changeMediaTaskConfig(next) {
   applyMediaTaskConfig(config.value, next)
+}
+
+function changeTaskGenerationConfig(patch) {
+  if (patch && typeof patch === 'object') Object.assign(config.value, patch)
 }
 
 async function checkForModelUpdates() {

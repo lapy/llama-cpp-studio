@@ -187,6 +187,21 @@ points at a different tree and declares ABI `20400`, while Studio's Media readin
 activate a source snapshot that reports ABI `20401`, or change the manifest and re-verify
 only if you have confirmed the binary is compatible.
 
+**Weights and task models.** Do not hand-stage H3 files. In Model Search, the `Media weights`
+provider lists **MiniMax H3 Ref2VA · Turbo 8** (video) and **MiniMax H3 Image**; Download
+fetches only the pinned components for the recipe (sharing the tokenizer and Qwen3-VL text
+encoder), verifies SHA-256 and installs them into the preset `model_path` directories above.
+The completion registers one task-generation model per recipe in the Model Library. Configure
+opens the normal Model Config page, where the Task generation section edits task kind/preset,
+GPU profile, reference limit, OpenAI endpoint routing and default generation parameters; the
+OpenAI image/video endpoints and **Open in Media** use those saved defaults.
+
+These recipes are data in the media model catalog, not entries in `1catrt.yaml`: the
+definition only declares the CLI surface, presets and that the engine supports the
+`media_weights` catalog provider. New weights are catalog data; engine install/scan
+revalidates compatible recipes and discovers engine-provided `media-models.json` manifests.
+See [Media model catalog and task-generation models](media-job-runner.md#media-model-catalog-and-task-generation-models).
+
 **Real-hardware check (2026-12-28).** On an isolated Unraid dev container with a 1CatRT 2.1.0
 source build, 4× V100-SXM2-32GB and an additional SM86 RTX 3090 Ti: `onecat --version` was
 `onecat 2.1.0`, and doctor reported ABI 20401 with an sm70 backend. All five GPUs visible

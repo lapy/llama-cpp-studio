@@ -56,7 +56,7 @@
       />
 
       <Button
-        v-if="!needsSetup"
+        v-if="!needsSetup && !isTaskModel"
         class="model-actions__chip model-actions__chip--configure"
         :label="compact ? undefined : 'Configure'"
         icon="pi pi-cog"
@@ -86,7 +86,7 @@
             Connect
           </button>
           <button
-            v-if="needsSetup"
+            v-if="needsSetup && !isTaskModel"
             type="button"
             class="model-actions__start-defaults"
             :aria-label="`Start ${label} with defaults`"
@@ -97,6 +97,7 @@
             Start with defaults
           </button>
           <ModelWarmupButton
+            v-if="!isTaskModel"
             :model="model"
             :disabled="runtimeState.key === 'starting' || runtimeState.key === 'stopping'"
           />
@@ -177,6 +178,7 @@ const runtimeState = computed(() =>
   }),
 )
 const isAudio = computed(() => isAudioPackage(props.model))
+const isTaskModel = computed(() => Boolean(props.model?.task_generation?.managed))
 const needsSetup = computed(() => modelNeedsSetup(props.model, runtimeState.value))
 const setupHint = computed(
   () =>
@@ -184,7 +186,9 @@ const setupHint = computed(
 )
 const errorText = computed(() => String(props.model?.last_error || '').trim())
 const showStop = computed(
-  () => runtimeState.value.key === 'running' || runtimeState.value.key === 'starting',
+  () =>
+    !isTaskModel.value &&
+    (runtimeState.value.key === 'running' || runtimeState.value.key === 'starting'),
 )
 const stopLabel = computed(() => `Stop ${label.value}`)
 const stopTooltip = computed(() =>
@@ -194,6 +198,15 @@ const stopTooltip = computed(() =>
 /** One primary action per state; the label and action change together. */
 const primary = computed(() => {
   const state = runtimeState.value
+  if (isTaskModel.value)
+    return {
+      label: 'Configure',
+      icon: 'pi pi-cog',
+      severity: 'info',
+      action: 'configure',
+      tooltip: 'Configure task defaults, GPU profile and endpoint routing',
+      ariaLabel: `Configure ${label.value}`,
+    }
   if (state.key === 'starting')
     return {
       label: 'Starting…',
