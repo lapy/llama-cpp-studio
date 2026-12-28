@@ -168,7 +168,9 @@ These 1CatRT values are catalog/manifest data; the generic Media runner, OpenAI 
 gallery and workspace code contain no 1CatRT-specific branch, preset or flag.
 
 The manifest requires 1CatRT 2.1.0 (`onecat --version` matches `2.1.x`) and
-`onecat doctor --json` reporting C ABI `20401` and `healthy: true`. Probes run with
+`onecat doctor --json` reporting C ABI `20400` (official `v2.1.0` release) or
+`20401` (post-release `main` source builds) and `healthy: true`. The readiness probe accepts
+both ABIs; a nonmatching ABI still fails closed. Probes run with
 `CUDA_VISIBLE_DEVICES` set to the union of the declared GPU-profile devices (0–3), then scan
 `video --help` and `image --help` for every bound flag. GPU profiles are `4× V100 TP4`
 (devices 0–3) and `2× V100 TP2` with `--compact` (devices 0–1); both use a 1024 MiB
@@ -187,12 +189,12 @@ one prompt per job. See
 [Generic one-shot media job runner](media-job-runner.md) and its
 [validation boundary](media-job-runner-validation.md).
 
-**Reproduction pin.** The validated binary was a source build of the upstream `main`
-snapshot at `f026ae75` (`onecat 2.1.0`, ABI `20401`). The upstream `v2.1.0` release tag
-points at a different tree and declares ABI `20400`, while Studio's Media readiness expects
-`20401`; a plain v2.1.0 release install may therefore show Media disabled. Build and
-activate a source snapshot that reports ABI `20401`, or change the manifest and re-verify
-only if you have confirmed the binary is compatible.
+**Reproduction pin.** The original hardware validation used a source build of upstream
+`main` at `f026ae75` (`onecat 2.1.0`, ABI `20401`). The official `v2.1.0` release tag points
+at a different tree and reports ABI `20400`; it includes the H3 image/Ref2VA features. The
+readiness probe now accepts **either** official `v2.1.0` (`20400`) or post-release `main`
+source builds (`20401`). Keep `onecat` and `lib1cat_sm70.so` from the same package/revision;
+if `doctor` reports an ABI outside that set, fix the installed engine pin before using Media.
 
 **Weights and task models.** Do not hand-stage H3 files. In Model Search, the `Media weights`
 provider lists all curated recipes supported by our 1CatRT one-shot adapter:

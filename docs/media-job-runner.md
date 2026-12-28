@@ -193,7 +193,7 @@ one_shot_jobs:
   readiness:
     probes:
       - {id: version, argv: [--version], expect_regex: '\b2\.1\.\d+\b'}
-      - {id: doctor, argv: [doctor, --json], json_expect: {abi_version: 20401, healthy: true}}
+      - {id: doctor, argv: [doctor, --json], json_expect: {abi_version: [20400, 20401], healthy: true}}
   gpu_profiles:
     v100_tp4: {label: 4× V100 TP4, devices: [0, 1, 2, 3], flags: [], safety_floor_mib: 1024}
     v100_tp2: {label: 2× V100 TP2, devices: [0, 1], flags: [--compact], safety_floor_mib: 1024}
@@ -255,7 +255,7 @@ The validator accepts these shapes:
   timeout and `kinds` are required at the engine-definition level; the merged manifest must
   contain non-empty `kinds`.
 - **Readiness probe:** `id`, `argv`, and optionally `expect_regex` or `json_expect` (dotted
-  JSON paths to scalar expected values).
+  JSON paths to a scalar expected value or a non-empty list of accepted scalar values).
 - **GPU profile:** `label`, non-empty `devices` (non-negative integers), optional `flags`,
   and `safety_floor_mib` (default 1024).
 - **Kind:** `label`, `description`, `subcommand`, `scan.argv`, `prompt_binding` (`flag`,
@@ -285,8 +285,9 @@ The probe sequence:
 1. Resolve the active install and its executable (`active_install` / `binary` checks when
    unavailable).
 2. Run each `readiness.probes` entry. `1catrt` requires a `onecat --version` match for
-   `2.1.x` and a successful `onecat doctor --json` whose `abi_version` is `20401` and
-   `healthy` is `true`. This is probe visibility only, not a GPU reservation or lease;
+   `2.1.x` and a successful `onecat doctor --json` whose `abi_version` is `20400` (official
+   `v2.1.0` release) or `20401` (post-release `main` builds) and `healthy` is `true`.
+   `json_expect` values may be a scalar or a non-empty list of accepted scalars. This is probe visibility only, not a GPU reservation or lease;
    per-job device exclusion and the VRAM safety floor remain admission concerns.
 3. Run `<kind> --help` for every declared kind, parse it with the generic clap parser, and
    verify every manifest-bound flag: prompt, model, LoRA, output, reference, parameter and the
@@ -693,7 +694,7 @@ validation.
 
 **Real hardware (2026-12-28, isolated Unraid dev container, 4× V100 TP4, 1CatRT 2.1.0,
 audio.cpp 0.9.9; production untouched).** `onecat --version` was `onecat 2.1.0`; doctor
-reported ABI 20401/sm70 `healthy: true` when restricted to devices 0–3 (all five host GPUs
+reported ABI 20401/sm70 `healthy: true` on the source build when restricted to devices 0–3 (all five host GPUs
 visible was unhealthy because the RTX 3090 Ti is SM86). Real jobs completed: management-origin
 OpenAI image (`url`, 1024×1024) in 34.75 s and video (`b64_json`, 3 s) in 67.66 s; Media UI
 image in 34.156 s (a later UI run took 32.436 s) and video in 67.974 s (864×480, 3.042 s,

@@ -192,7 +192,7 @@ match the model directory assembled by the recipe.
 | --- | --- | --- |
 | `1CatAI/1cat-studio` | `a7dc7211940fabe1526715bd345c4ad419a72f98` | Recipes, components, model/workflow inventory |
 | `1CatAI/1CatRT` | `52387981e00a6bc56c6c2be0b5b3ed14a910f4b5` | One-shot CLI flags, defaults, progress keys, supported partitions |
-| 1CatRT hardware-validated source pin | `f026ae75` (`onecat 2.1.0`, ABI 20401) | Baseline for the original hardware validation; see validation doc |
+| 1CatRT hardware-validated source pin | `f026ae75` (`onecat 2.1.0`, ABI 20401) | Baseline for the original hardware validation; official `v2.1.0` release reports ABI 20400 and is also accepted by readiness |
 
 Pinned Hugging Face repositories/commits:
 
@@ -459,6 +459,7 @@ runbook and update the catalog/diff deliberately.
 - **Upstream changes its Python/TS code shape.** We do not parse it at runtime; this only
   affects our manual inspection steps. If repeated drift becomes burdensome, propose a
   machine-readable manifest upstream rather than adding brittle parsers in Studio.
-- **A capability/ABI mismatch** (for example installed `onecat` reports ABI 20400 while the
-  profile/readiness requires 20401): fix the installed engine pin, not the catalog; Media
-  must remain disabled until readiness passes.
+- **A capability/ABI mismatch** (for example installed `onecat` reports an ABI outside the
+  accepted set): fix the installed engine pin, not the catalog; Media must remain disabled
+  until readiness passes. The current manifest accepts official `v2.1.0` (`20400`) and
+  post-release main (`20401`); keep `onecat` and its shared library from the same package.

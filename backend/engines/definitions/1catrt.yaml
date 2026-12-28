@@ -543,7 +543,8 @@ one_shot_jobs:
       - doctor
       - --json
       json_expect:
-        abi_version: 20401
+        # Official 2.1.0 releases report 20400; post-release main builds report 20401.
+        abi_version: [20400, 20401]
         healthy: true
   gpu_profiles:
     v100_tp4:

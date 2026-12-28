@@ -184,12 +184,22 @@ def _validate_probe(probe: Any, where: str) -> Dict[str, Any]:
                 f"probe.json_expect has invalid dotted path {path!r}",
                 where,
             )
-            _require(
-                _is_json_scalar(value),
-                f"probe.json_expect.{path} must be a scalar expected value",
-                where,
-            )
-            normalized[path] = value
+            if isinstance(value, (list, tuple)):
+                _require(
+                    bool(value) and all(_is_json_scalar(item) for item in value),
+                    f"probe.json_expect.{path} must be a scalar or non-empty list "
+                    "of scalar expected values",
+                    where,
+                )
+                normalized[path] = list(value)
+            else:
+                _require(
+                    _is_json_scalar(value),
+                    f"probe.json_expect.{path} must be a scalar or non-empty list "
+                    "of scalar expected values",
+                    where,
+                )
+                normalized[path] = value
         out["json_expect"] = normalized
     return out
 

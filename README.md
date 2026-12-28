@@ -190,7 +190,8 @@ no engine, preset, model or flag is hardcoded in Python or frontend code.
 Requirements:
 
 - An active **1CatRT 2.1.0** install whose `onecat --version` matches 2.1.x and whose
-  `onecat doctor --json` reports C ABI **20401** and `healthy: true`. Capability probes set
+  `onecat doctor --json` reports C ABI **20400** (official `v2.1.0` release) or **20401**
+(post-release `main` source builds) and `healthy: true`. Capability probes set
   `CUDA_VISIBLE_DEVICES` to the union of the manifest's GPU-profile devices so `doctor` sees
   the GPUs jobs can use. Media stays disabled with the failed checks for older installs, an
   ABI mismatch or an unhealthy doctor report.
@@ -267,7 +268,8 @@ audio task saved to Gallery. Recorded: UI image 34.156 s, UI video 67.974 s (864
 and video `b64_json` 67.66 s; native-origin image `url` 33.79 s; audio 4.56 s / 24 kHz
 mono WAV. A later UI image run completed in 32.436 s (1024×1024, 3 stages); the final Gallery
 had 8 completed outputs (1 audio + 7 visual) in the unified grid. Readiness required ABI
-20401/sm70 and `healthy: true`; on this mixed-GPU host all
+20401/sm70 on the validated source build (official 2.1.0 reports 20400, now also accepted) and
+`healthy: true`; on this mixed-GPU host all
 five GPUs visible made `doctor` unhealthy (RTX 3090 Ti is SM86), so probes restricted
 `CUDA_VISIBLE_DEVICES` to the manifest's 0–3 V100s. The real video CLI emitted only
 `load` and final JSON, so progress jumped loading → muxing → completed — do not claim real
@@ -611,7 +613,7 @@ ownership, recovery boundaries, and environment-dependent checks.
 | Request alias does not change behavior               | Verify the exposed name, preset path, target engine's parameter support, and use of a JSON inference route.                                                                     |
 | HTTP 429                                             | Inspect the policy/queue reason, reservations, limits, and Retry-After value in Proxy request details.                                                                          |
 | Audio task is unavailable                            | Inspect the selected task/family contract and model profile; rescan the engine/model metadata when required.                                                                    |
-| Media preset is unavailable                          | Check the active 1CatRT install is 2.1.0, `onecat --version` matches 2.1.x, `onecat doctor --json` reports ABI `20401` and `healthy: true` for the manifest's GPU devices, and the installed CLI advertises the manifest flags; refresh or reinstall. On a mixed-GPU host, check `doctor` with `CUDA_VISIBLE_DEVICES=0,1,2,3`: SM86 cards visible beside SM70 make it unhealthy, and Studio's probe restricts visibility to the manifest's GPU-profile devices. |
+| Media preset is unavailable                          | Check the active 1CatRT install is 2.1.0, `onecat --version` matches 2.1.x, `onecat doctor --json` reports ABI `20400` or `20401` and `healthy: true` for the manifest's GPU devices, and the installed CLI advertises the manifest flags; refresh or reinstall. On a mixed-GPU host, check `doctor` with `CUDA_VISIBLE_DEVICES=0,1,2,3`: SM86 cards visible beside SM70 make it unhealthy, and Studio's probe restricts visibility to the manifest's GPU-profile devices. |
 | Inference returns 503 with a lease-aware `Retry-After`         | A Media job holds the overlapping GPU lease. Wait for it to finish or cancel it, then retry; a competing resident model is not started while the lease is held.              |
 | OpenAI image/video request fails                     | Check the model's Media task handler selection and handler readiness. `503` = misconfigured/unavailable handler, `502` = job failed/cancelled (inspect the returned `job_id`), `504` = wait timeout. With no handler, the request is forwarded to the serving engine. |
 | Media job fails or produces no artifact              | Inspect the job error and `data/media/jobs/<id>/run.log`; check preset model/LoRA paths, GPU memory and lease drain, `ffprobe` availability, and engine output.               |

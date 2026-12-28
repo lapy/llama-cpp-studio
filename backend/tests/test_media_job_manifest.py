@@ -431,8 +431,12 @@ def test_1catrt_readiness_probes_match_upstream_output(jobs):
     assert doctor["argv"] == ["doctor", "--json"]
     payload = json.loads((FIXTURES / "onecat_doctor.json").read_text("utf-8"))
     for path, expected in doctor["json_expect"].items():
-        assert _json_path(payload, path) == expected
-    assert doctor["json_expect"]["abi_version"] == 20401
+        actual = _json_path(payload, path)
+        if isinstance(expected, list):
+            assert actual in expected
+        else:
+            assert actual == expected
+    assert doctor["json_expect"]["abi_version"] == [20400, 20401]
     assert doctor["json_expect"]["healthy"] is True
 
 
@@ -576,8 +580,12 @@ def test_readiness_probe_validation(jobs):
     _reject(candidate, "invalid dotted path")
 
     candidate = copy.deepcopy(jobs)
-    candidate["readiness"]["probes"][1]["json_expect"] = {"abi_version": [20401]}
-    _reject(candidate, "scalar expected value")
+    candidate["readiness"]["probes"][1]["json_expect"] = {"abi_version": [20401, {"bad": 1}]}
+    _reject(candidate, "scalar or non-empty list")
+
+    candidate = copy.deepcopy(jobs)
+    candidate["readiness"]["probes"][1]["json_expect"] = {"abi_version": []}
+    _reject(candidate, "scalar or non-empty list")
 
     candidate = copy.deepcopy(jobs)
     candidate["readiness"]["probes"][0]["id"] = "Bad Id"
@@ -587,7 +595,7 @@ def test_readiness_probe_validation(jobs):
     candidate["readiness"]["probes"][1]["json_expect"]["backend.arch_name"] = "sm70"
     normalized = dict(validate_one_shot_jobs(candidate, "test.yaml"))
     assert normalized["readiness"]["probes"][1]["json_expect"] == {
-        "abi_version": 20401,
+        "abi_version": [20400, 20401],
         "healthy": True,
         "backend.arch_name": "sm70",
     }

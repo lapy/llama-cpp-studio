@@ -347,7 +347,8 @@ class CapabilityProbe:
                     failures = []
                     for dotted, expected in dict(probe["json_expect"]).items():
                         found, actual = _lookup_path(document, dotted)
-                        if not found or actual != expected:
+                        accepted = expected if isinstance(expected, (list, tuple)) else [expected]
+                        if not found or actual not in accepted:
                             failures.append(f"{dotted}={actual!r} (expected {expected!r})")
                     if failures:
                         ok = False
