@@ -39,6 +39,8 @@ accounting stay on your machine.
 | ![Review model changes](docs/screenshots/config-change-review.png)            | ![Configuration templates](docs/screenshots/config-templates.png)      |
 | **Structured request aliases**                                                | **Gateway operations**                                                 |
 | ![Structured request parameter aliases](docs/screenshots/request-aliases.png) | ![Proxy gateway overview and engine fleet](docs/screenshots/proxy.png) |
+| **One-shot generation with inline result**                                    | **Unified Media Gallery**                                              |
+| ![Generation result shown inline below the run log](docs/screenshots/media-generate.png) | ![Unified Media gallery mixing audio and visual results](docs/screenshots/media-gallery.png) |
 
 ## Quick start
 

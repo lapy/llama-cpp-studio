@@ -26,6 +26,10 @@ The footer shows compact application/service status and a link to System. Activi
 outputs. Three subtabs share one navigation entry, selected by `?view=audio`,
 `?view=generate` (default), or `?view=gallery`:
 
+![One-shot generation with the result shown inline below the collapsed run log](screenshots/media-generate.png)
+
+![Unified Media Gallery mixing audio and visual results](screenshots/media-gallery.png)
+
 | Tab | Behavior |
 | --- | --- |
 | **Audio** | Embeds the audio model/task UI: model selector, Speech/Transcribe and discovered generic task panels, voice and reference-audio controls, result playback and download. Completed audio clips are saved automatically to Gallery. |
