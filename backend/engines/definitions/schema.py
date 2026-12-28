@@ -76,6 +76,8 @@ V2_ONLY_KEYS = (
     "release_assets",
     # Declared native host mechanism. Selection is by host name, not engine id.
     "native_host",
+    # One-shot media job manifest (subcommands, GPU profiles, presets).
+    "one_shot_jobs",
     # Presentation family consumed by the frontend overlay. Not engine logic.
     "ui_kind",
 )
@@ -409,118 +411,25 @@ def _schema_models():
     return schema_models
 
 
-# Build-option catalog validation lives in its own module: the catalog is one
-# cohesive unit and this module is size-budgeted (scripts/module-size-budgets.json).
-_PROTOCOL_PROBE_KEYS = frozenset(
-    {
-        "model_flag",
-        "family_flag",
-        "spec_override_flag",
-        "load_option_flag",
-        "inspect_flag",
-        "json_flag",
-    }
-)
-_PROTOCOL_ARTIFACT_KEYS = frozenset(
-    {"builtin_family", "root_gguf_name", "gguf_suffix", "builtin_id_pattern"}
-)
+def _schema_jobs():
+    """Load the one-shot media job validator lazily (it imports schema helpers)."""
+    from backend.engines.definitions import schema_jobs
+
+    return schema_jobs
 
 
 def _validate_protocol(value: Any, where: str) -> Tuple[Tuple[str, Any], ...]:
-    """Engine protocol constants: inspect probe flags + artifact path contract."""
-    _require(isinstance(value, Mapping), "protocol must be a mapping", where)
-    unknown = set(value) - {"probe", "artifact", "launch"}
-    _require(not unknown, f"protocol has unknown keys {sorted(unknown)}", where)
-    probe = value.get("probe")
-    _require(isinstance(probe, Mapping), "protocol.probe must be a mapping", where)
-    unknown = set(probe) - _PROTOCOL_PROBE_KEYS
-    _require(not unknown, f"protocol.probe has unknown keys {sorted(unknown)}", where)
-    for key, flag in probe.items():
-        flag_text = _check_str(f"protocol.probe.{key}", flag, where)
-        _require(flag_text.startswith("--"), f"protocol.probe.{key} must be a flag", where)
-    artifact = value.get("artifact")
-    _require(isinstance(artifact, Mapping), "protocol.artifact must be a mapping", where)
-    unknown = set(artifact) - _PROTOCOL_ARTIFACT_KEYS
-    _require(not unknown, f"protocol.artifact has unknown keys {sorted(unknown)}", where)
-    for key, raw in artifact.items():
-        _check_str(f"protocol.artifact.{key}", raw, where)
-    suffix = artifact.get("gguf_suffix")
-    if suffix is not None:
-        _require(
-            str(suffix).startswith("."),
-            "protocol.artifact.gguf_suffix must start with '.'",
-            where,
-        )
-    pattern = artifact.get("builtin_id_pattern")
-    if pattern is not None:
-        try:
-            re.compile(str(pattern))
-        except re.error as exc:  # pragma: no cover - defensive
-            raise DefinitionError(
-                f"{where}: protocol.artifact.builtin_id_pattern is not a regex: {exc}"
-            ) from None
-    launch = value.get("launch")
-    if launch is not None:
-        _require(isinstance(launch, Mapping), "protocol.launch must be a mapping", where)
-        unknown = set(launch) - {"config_flag", "config_macro"}
-        _require(not unknown, f"protocol.launch has unknown keys {sorted(unknown)}", where)
-        config_flag = _check_str("protocol.launch.config_flag", launch.get("config_flag"), where)
-        _require(
-            config_flag.startswith("--"),
-            "protocol.launch.config_flag must be a flag",
-            where,
-        )
-        config_macro = _check_str("protocol.launch.config_macro", launch.get("config_macro"), where)
-        _require(
-            bool(_TOKEN_RE.match(config_macro)),
-            f"invalid launch macro name {config_macro!r}",
-            where,
-        )
-    return tuple((key, value[key]) for key in sorted(value))
+    """Delegate schema-v2 protocol validation to its extracted module."""
+    from backend.engines.definitions.schema_surfaces import validate_protocol
+
+    return validate_protocol(value, where)
 
 
 def _validate_extensions(value: Any, where: str) -> Tuple[Mapping[str, Any], ...]:
-    """Typed extension surfaces the engine's own router declares and serves."""
-    _require(
-        isinstance(value, Sequence) and not isinstance(value, (str, bytes)),
-        "extensions must be a list",
-        where,
-    )
-    seen_ids: List[str] = []
-    seen_paths: List[str] = []
-    out: List[Mapping[str, Any]] = []
-    for index, extension in enumerate(value):
-        ewhere = f"{where}.extensions[{index}]"
-        _require(isinstance(extension, Mapping), "extension must be a mapping", ewhere)
-        unknown = set(extension) - {"id", "path", "methods", "description"}
-        _require(not unknown, f"extension has unknown keys {sorted(unknown)}", ewhere)
-        extension_id = _check_str("id", extension.get("id"), ewhere)
-        _require(
-            bool(_TOKEN_RE.match(extension_id)), f"invalid extension id {extension_id!r}", ewhere
-        )
-        path = _check_str("path", extension.get("path"), ewhere)
-        _require(path.startswith("/"), "extension path must start with '/'", ewhere)
-        methods = extension.get("methods") or ["GET"]
-        _require(
-            isinstance(methods, Sequence)
-            and not isinstance(methods, (str, bytes))
-            and bool(methods),
-            "extension methods must be a non-empty list",
-            ewhere,
-        )
-        for method in methods:
-            _check_str("methods item", method, ewhere)
-            _require(
-                str(method).isupper(), f"extension method {method!r} must be upper-case", ewhere
-            )
-        if "description" in extension:
-            _check_str("description", extension["description"], ewhere)
-        _require(extension_id not in seen_ids, f"duplicate extension id {extension_id!r}", ewhere)
-        _require(path not in seen_paths, f"duplicate extension path {path!r}", ewhere)
-        seen_ids.append(extension_id)
-        seen_paths.append(path)
-        out.append(dict(extension))
-    return tuple(out)
+    """Delegate schema-v2 extension-surface validation to its extracted module."""
+    from backend.engines.definitions.schema_surfaces import validate_extensions
+
+    return validate_extensions(value, where)
 
 
 def _validate_request_defaults(value: Any, where: str) -> Tuple[Tuple[str, Any], ...]:
@@ -1711,6 +1620,10 @@ class EngineDefinition:
     build_defaults: Tuple[Tuple[str, Any], ...] = ()
     source_build: Tuple[Tuple[str, Any], ...] = ()
     release_assets: Tuple[Tuple[str, Any], ...] = ()
+    # One-shot media job manifest (schema-v2 ``one_shot_jobs``). Declaration
+    # data only: excluded from EngineSpec/API; the media manifest projection
+    # reads it from the validated definition.
+    one_shot_jobs: Tuple[Tuple[str, Any], ...] = ()
 
     def profile(self, name: str = "") -> Mapping[str, Any]:
         """Named runtime profile (default-marked when no name is given)."""
@@ -1956,6 +1869,9 @@ def validate_definition(raw: Any, *, source: str) -> EngineDefinition:
             else (),
             release_assets=_validate_release_assets(raw["release_assets"], where)
             if raw.get("release_assets") is not None
+            else (),
+            one_shot_jobs=_schema_jobs().validate_one_shot_jobs(raw["one_shot_jobs"], where)
+            if raw.get("one_shot_jobs") is not None
             else (),
             build_defaults=_validate_build_defaults(raw["build_defaults"], where)
             if raw.get("build_defaults") is not None
