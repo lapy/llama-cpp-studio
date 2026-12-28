@@ -37,6 +37,7 @@ from backend.routes import (
     storage,
 )
 from backend.engines.audio_cpp import service as audio_cpp_service
+from backend.media import routes as media_routes
 from backend.models.hub import set_huggingface_token
 from backend.logging_config import describe_error, get_logger, log_api_error, setup_logging
 from backend.operations.action_recovery import ActionAdmissionError
@@ -63,7 +64,7 @@ def ensure_data_directories():
 
     # Shared studio folders plus every engine's DECLARED data directories
     # (schema-v2 ``data_dirs``): a YAML-onboarded engine gets its folders too.
-    subdirs = ["config", "logs", "temp"]
+    subdirs = ["config", "logs", "temp", "media"]
     for spec in ENGINE_REGISTRY.values():
         subdirs.extend(spec.data_dirs)
     subdirs = list(dict.fromkeys(subdirs))
@@ -267,6 +268,13 @@ async def lifespan(app: FastAPI):
             "Install or activate a compatible engine to enable model serving."
         )
 
+    from backend.media.service import get_media_service
+
+    try:
+        await get_media_service().startup()
+    except Exception as exc:  # noqa: BLE001 - media jobs are additive to the core workspace
+        logger.exception("Failed to start the media job runner: %s", exc)
+
     yield
 
     # Shutdown
@@ -279,6 +287,11 @@ async def lifespan(app: FastAPI):
             pass
 
     from backend.operations.supervisor import get_supervisor
+
+    try:
+        await get_media_service().shutdown()
+    except Exception:  # noqa: BLE001
+        logger.exception("Error stopping the media job runner")
 
     await get_supervisor().drain()
 
@@ -456,6 +469,7 @@ _COLLECTION_PATHS = (
     "/api/models",
     "/api/llama-versions",
     "/api/model-config-templates",
+    "/api/media/jobs",
 )
 
 
@@ -511,6 +525,7 @@ app.include_router(
 )
 app.include_router(proxy_admin.router, prefix="/api/proxy", tags=["proxy"])
 app.include_router(storage.router, prefix="/api", tags=["storage"])
+app.include_router(media_routes.router, prefix="/api/media", tags=["media"])
 app.include_router(
     audio_openai_proxy.router,
     prefix="/v1/audio",

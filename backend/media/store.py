@@ -619,9 +619,10 @@ class MediaJobStore:
                     "WHERE id = ?",
                     (INTERRUPTED_ERROR, finished_at, row["id"]),
                 )
+            id_placeholders = ", ".join("?" for _ in rows)
             recovered = conn.execute(
                 f"SELECT * FROM media_jobs WHERE status = 'failed' AND error = ? "
-                f"AND finished_at = ? AND id IN ({placeholders}) "
+                f"AND finished_at = ? AND id IN ({id_placeholders}) "
                 "ORDER BY created_at ASC, rowid ASC",
                 (INTERRUPTED_ERROR, finished_at, *[row["id"] for row in rows]),
             ).fetchall()
