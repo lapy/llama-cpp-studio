@@ -8,6 +8,11 @@ from fastapi import APIRouter, Depends, File, HTTPException, Query, Response, Up
 from fastapi.responses import FileResponse, StreamingResponse
 
 from backend.media.assets import MAX_ASSET_BYTES
+from backend.media.audio_routes import (
+    get_audio_result_store,
+    reset_audio_result_store,
+    router as audio_router,
+)
 from backend.media.contracts import (
     MediaAssetResponse,
     MediaJobCreate,
@@ -162,4 +167,14 @@ async def head_media_artifact(
     return await _artifact_file(service, job_id)
 
 
-__all__ = ["get_media_service", "router"]
+# Persisted audio results (upload/list/play/delete) share the /api/media mount
+# and its management auth; the sub-router owns the /audio-results paths.
+router.include_router(audio_router)
+
+
+__all__ = [
+    "get_audio_result_store",
+    "get_media_service",
+    "reset_audio_result_store",
+    "router",
+]
