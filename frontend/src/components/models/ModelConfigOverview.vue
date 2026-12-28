@@ -176,6 +176,16 @@
               >Each runtime has its own CLI parameters. Saved values are kept when switching.</small
             >
           </div>
+          <div class="config-overview__media-task">
+            <h4 class="page-subheading">Media tasks</h4>
+            <MediaTaskHandlerSettings
+              :descriptors="mediaTaskDescriptors"
+              :handler="mediaTaskHandler"
+              :presets="mediaTaskPresets"
+              :gpu-profiles="mediaTaskGpuProfiles"
+              @change="$emit('media-task-change', $event)"
+            />
+          </div>
         </div>
       </PageSection>
 
@@ -201,6 +211,7 @@ import Select from 'primevue/select'
 import Tag from 'primevue/tag'
 
 import PageSection from '@/components/common/PageSection.vue'
+import MediaTaskHandlerSettings from '@/components/models/MediaTaskHandlerSettings.vue'
 import { presentationForEngine } from '@/engines/registry'
 import { formatLibraryBytes } from '@/utils/libraryPresentation'
 import { formatLabel } from '@/utils/modelPresentation'
@@ -230,6 +241,10 @@ const props = defineProps({
   modelRuntimeQuality: { type: String, default: '' },
   running: { type: Boolean, default: false },
   starting: { type: Boolean, default: false },
+  mediaTaskDescriptors: { type: Array, default: () => [] },
+  mediaTaskHandler: { type: String, default: '' },
+  mediaTaskPresets: { type: Object, default: () => ({}) },
+  mediaTaskGpuProfiles: { type: Object, default: () => ({}) },
 })
 
 const emit = defineEmits([
@@ -237,6 +252,7 @@ const emit = defineEmits([
   'update:sglang-runtime',
   'open-engines',
   'go-to-section',
+  'media-task-change',
 ])
 
 const modelLabel = computed(
@@ -611,6 +627,15 @@ const reviewSummary = computed(() => {
 }
 
 .config-overview__engine {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  margin-top: 0.75rem;
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--border-primary);
+}
+
+.config-overview__media-task {
   display: flex;
   flex-direction: column;
   gap: 0.4rem;

@@ -11,14 +11,17 @@ import asyncio
 import time
 import uuid
 from dataclasses import dataclass
-from http.cookies import SimpleCookie
 from http.cookiejar import CookieJar, DefaultCookiePolicy
 from typing import Any, AsyncIterator, Callable, Optional
-from urllib.parse import parse_qs, quote, unquote
+from urllib.parse import unquote
 
 import httpx
 
 from backend.audio.shim import AudioShimError
+from backend.media.openai_tasks import (
+    TASK_ENDPOINT_KINDS as _TASK_ENDPOINT_KINDS,
+    run_openai_media_task as _run_openai_media_task,
+)
 from backend.proxy.studio import audio_transport
 from backend.proxy.studio.accounting import Accounting, AdmissionError
 from backend.proxy.studio.compat import (
@@ -63,6 +66,24 @@ from backend.proxy.studio.request_query import (
     recorded_request_path,
     strip_credential_pairs as _strip_credential_pairs,
 )
+from backend.proxy.studio.request_shaping import (
+    json_body as _json_body,
+    model_route as _model_route,
+    prepare_body as _prepare_body,
+    requested_model as _requested_model,
+    requested_stream as _requested_stream,
+    rewrite_html_base as _rewrite_html_base,
+    sequence_scope as _sequence_scope,
+    strip_version_prefix as _strip_version_prefix,
+    usage_tokens as _usage_tokens,
+)
+from backend.proxy.studio.web_ui import (
+    UI_COOKIE as _UI_COOKIE,
+    landing_page as _landing_page,
+    query_key as _query_key,
+    redirect_with_ui_cookie as _redirect_with_ui_cookie,
+    ui_cookie_value as _ui_cookie_value,
+)
 
 ModelResolver = Callable[[str], Optional["ResolvedModel"]]
 CatalogProvider = Callable[[], list[dict]]
@@ -80,12 +101,6 @@ _COMPAT_DISCOVERY_PATHS = frozenset(
     {"/version", "/props", "/v1/props", "/api/tags", "/api/v1/models"}
 )
 _COMPAT_MODEL_PREFIX = "/v1/models/"
-
-# Cookie holding the inference key for browser navigation of engine UIs,
-# which cannot attach Authorization headers to page navigation or asset GETs.
-# HttpOnly (page scripts cannot read it), SameSite=Lax (no cross-site POST),
-# and it only ever grants GET/HEAD passthrough — never admin or inference.
-_UI_COOKIE = "studio_ui_grant"
 
 
 class NoUpstreamCookieStorage(DefaultCookiePolicy):
@@ -718,6 +733,20 @@ class StudioDataPlane:
                 origin=origin,
             )
             return
+        media_task_kind = _TASK_ENDPOINT_KINDS.get(path) if method == "POST" else None
+        if media_task_kind is not None:
+            outcome = await _run_openai_media_task(
+                kind=media_task_kind,
+                model_id=resolved.model_id,
+                requested_model=requested,
+                body=body,
+            )
+            if outcome is not None:
+                trace["status"] = outcome.status_code
+                if outcome.code:
+                    trace["error"] = outcome.code
+                await _json_response(send, outcome.status_code, outcome.payload, origin=origin)
+                return
         if method == "GET" and browser_key and path.startswith("/ui/"):
             # Only mint the cookie after canonical model/scope authorization.
             await _redirect_with_ui_cookie(send, scope, browser_key, origin)
@@ -1021,7 +1050,13 @@ class StudioDataPlane:
         except (RegistryError, ValueError, OSError) as exc:
             status, payload, error_code = RegistryError.response(exc)
             trace["error"] = error_code
-            await _json_response(send, status, payload, origin=origin)
+            await _json_response(
+                send,
+                status,
+                payload,
+                origin=origin,
+                extra_headers=RegistryError.response_headers(exc),
+            )
         finally:
             if generation is None and loading_started is not None:
                 trace["loading_ms"] = (time.monotonic() - loading_started) * 1000
@@ -1836,258 +1871,3 @@ def _engine_build_label(raw: str | None) -> str:
     if version and commit:
         return f"{version}@{commit[:12]}"
     return version or (f"commit {commit[:12]}" if commit else str(raw)[:160])
-
-
-def _sequence_scope(body: bytes, path: str) -> str:
-    payload = _json_body(body)
-    n = payload.get("n", 1)
-    if isinstance(n, int) and not isinstance(n, bool) and n > 1:
-        return "multi_choice"
-    if path.endswith("/responses") and (
-        payload.get("previous_response_id") or payload.get("conversation")
-    ):
-        return "stateful"
-    prompt = payload.get("prompt")
-    if (
-        not path.endswith("/chat/completions")
-        and isinstance(prompt, list)
-        and prompt
-        and all(isinstance(item, str) for item in prompt)
-    ):
-        return "batched_prompts"
-    return "single"
-
-
-def _usage_tokens(body: bytes) -> tuple[int, int]:
-    """Extract OpenAI usage from JSON or SSE without buffering unbounded output."""
-    candidates = [body]
-    if body.startswith(b"data:") or b"\ndata:" in body:
-        candidates = [
-            line[5:].strip()
-            for line in body.splitlines()
-            if line.startswith(b"data:") and line[5:].strip() not in (b"", b"[DONE]")
-        ]
-    prompt = completion = 0
-    for candidate in candidates:
-        try:
-            payload = json.loads(candidate)
-        except (ValueError, UnicodeDecodeError):
-            continue
-        usage = payload.get("usage") if isinstance(payload, dict) else None
-        if not isinstance(usage, dict):
-            continue
-        prompt = max(prompt, int(usage.get("prompt_tokens") or usage.get("input_tokens") or 0))
-        completion = max(
-            completion,
-            int(usage.get("completion_tokens") or usage.get("output_tokens") or 0),
-        )
-    return prompt, completion
-
-
-def _requested_model(scope: dict[str, Any], body: bytes) -> str:
-    for key, value in scope.get("headers", []):
-        if key.lower() in (b"x-studio-model", b"x-llama-swap-model"):
-            return value.decode("utf-8", "replace").strip()
-    for key, values in parse_qs(scope.get("query_string", b"").decode("latin-1")).items():
-        if key.lower() == "model" and values:
-            return values[0].strip()
-    payload = _json_body(body)
-    return str(payload.get("model") or "").strip() or audio_transport.multipart_model(scope, body)
-
-
-def _requested_stream(body: bytes) -> bool | None:
-    """Return the client's explicit ``stream`` intent, or None when absent."""
-    if not body:
-        return None
-    payload = _json_body(body)
-    value = payload.get("stream")
-    return value if isinstance(value, bool) else None
-
-
-def _prepare_body(body: bytes, resolved: ResolvedModel, requested: str) -> bytes:
-    """Apply Studio proxy filter semantics and useModelName to a JSON body."""
-    if not body:
-        return body
-    payload = _json_body(body)
-    if not payload:
-        return body
-    if resolved.filters:
-        payload = apply_request_filters(
-            payload, resolved.filters, resolved.request_name or requested
-        )
-    if resolved.use_model_name and payload.get("model") != resolved.use_model_name:
-        payload["model"] = resolved.use_model_name
-    return json.dumps(payload, separators=(",", ":")).encode()
-
-
-def _strip_version_prefix(path: str) -> str:
-    """Versionless /v/... routes reach the upstream as /... (Studio proxy #728)."""
-    if path.startswith("/v/"):
-        return path[len("/v") :]
-    if path.startswith("/audioapi/"):
-        return path[len("/audioapi") :]
-    return path
-
-
-def _model_route(path: str) -> tuple[str, str]:
-    prefix = next(
-        (
-            item
-            for item in ("/ui/", "/upstream/", "/audiocpp/", "/comfyui/")
-            if path.startswith(item)
-        ),
-        "",
-    )
-    if not prefix:
-        return "", path
-    if prefix in ("/audiocpp/", "/comfyui/"):
-        # Fixed-model passthroughs from Studio proxy. Studio has no fixed model;
-        # resolve via ?model= or a single registered model in the resolver.
-        return "", path[len(prefix) - 1 :]
-    rest = path[len(prefix) :]
-    encoded_model, separator, suffix = rest.partition("/")
-    if not encoded_model:
-        return "", path
-    return unquote(encoded_model), "/" + suffix if separator else "/"
-
-
-def _rewrite_html_base(body: bytes, model_id: str) -> bytes:
-    """Pin relative UI assets and links to this model's proxy namespace."""
-    base = f'<base href="/ui/{quote(model_id, safe="")}/">'.encode()
-    lower = body.lower()
-    start = lower.find(b"<base ")
-    if start >= 0:
-        end = lower.find(b">", start)
-        if end >= 0:
-            return body[:start] + base + body[end + 1 :]
-    head = lower.find(b"<head")
-    if head >= 0:
-        end = lower.find(b">", head)
-        if end >= 0:
-            return body[: end + 1] + base + body[end + 1 :]
-    return base + body
-
-
-_LANDING = """<!doctype html>
-<html><head><meta charset="utf-8"><title>Studio inference proxy</title>
-<meta name="viewport" content="width=device-width, initial-scale=1"></head>
-<body style="font-family: system-ui, sans-serif; margin: 2rem; max-width: 46rem">
-<h1>Studio inference proxy</h1>
-<p>This port is served by Studio's native proxy. Engine interfaces appear here
-once their model is running.</p>
-<p id="auth" hidden>Access keys are enabled. Paste an inference key (stored in
-this browser only): <input id="key" type="password" size="40"
-autocomplete="off"><button id="save">Save</button></p>
-<ul id="models"></ul>
-<script>
-async function load() {
-  const list = document.getElementById('models');
-  const auth = document.getElementById('auth');
-  const key = localStorage.getItem('studio-proxy-key') || '';
-  const url = '/running' + (key ? '?key=' + encodeURIComponent(key) : '');
-  let data;
-  try {
-    const r = await fetch(url);
-    if (r.status === 401 || r.status === 403) { auth.hidden = false; return; }
-    data = await r.json();
-  } catch (e) { return; }
-  auth.hidden = true;
-  for (const item of data.running || []) {
-    const li = document.createElement('li');
-    const a = document.createElement('a');
-    a.href = '/ui/' + encodeURIComponent(item.model) + '/' +
-      (key ? '?key=' + encodeURIComponent(key) : '');
-    a.textContent = item.model + ' (' + item.state + ')';
-    li.appendChild(a);
-    list.appendChild(li);
-  }
-}
-document.getElementById('save').addEventListener('click', () => {
-  localStorage.setItem('studio-proxy-key', document.getElementById('key').value.trim());
-  document.getElementById('models').innerHTML = '';
-  load();
-});
-load();
-</script></body></html>
-"""
-
-
-async def _landing_page(send: Callable, *, origin: str = "") -> None:
-    body = _LANDING.encode()
-    await send(
-        {
-            "type": "http.response.start",
-            "status": 200,
-            "headers": [
-                (b"content-type", b"text/html; charset=utf-8"),
-                (b"content-length", str(len(body)).encode()),
-                *cors_headers(origin),
-            ],
-        }
-    )
-    await send({"type": "http.response.body", "body": body})
-
-
-def _query_key(scope: dict[str, Any]) -> str:
-    for key, values in parse_qs(scope.get("query_string", b"").decode("latin-1")).items():
-        if key.lower() in ("key", "api_key") and values:
-            return values[0].strip()
-    return ""
-
-
-def _ui_cookie_value(request_headers: dict[str, str]) -> str:
-    cookie = SimpleCookie()
-    try:
-        cookie.load(request_headers.get("cookie", ""))
-    except ValueError:
-        return ""
-    morsel = cookie.get(_UI_COOKIE)
-    return morsel.value if morsel else ""
-
-
-def _ui_cookie_grants(request_headers: dict[str, str], verify_token: Callable[[str], bool]) -> bool:
-    """True when the UI grant cookie carries a valid inference key.
-
-    Grants browser navigation (GET/HEAD) only: callers must check the method
-    before consulting this, and admin routes never see it.
-    """
-    value = _ui_cookie_value(request_headers)
-    return bool(value and verify_token(value))
-
-
-async def _redirect_with_ui_cookie(
-    send: Callable, scope: dict[str, Any], key: str, origin: str
-) -> None:
-    """Set the UI grant cookie and re-enter the path with ?key= stripped."""
-    query = _strip_credential_pairs(scope.get("query_string", b"").decode("latin-1"))
-    location = scope.get("path", "/")
-    if query:
-        location += "?" + query
-    await send(
-        {
-            "type": "http.response.start",
-            "status": 302,
-            "headers": [
-                (b"location", location.encode("latin-1")),
-                (
-                    b"set-cookie",
-                    (
-                        f"{_UI_COOKIE}={quote(key, safe='')}; Path=/ui/{quote(_model_route(scope.get('path', '/'))[0], safe='')}/; HttpOnly; SameSite=Lax"
-                    ).encode("latin-1"),
-                ),
-                (b"content-length", b"0"),
-                *cors_headers(origin),
-            ],
-        }
-    )
-    await send({"type": "http.response.body", "body": b""})
-
-
-def _json_body(body: bytes) -> dict:
-    if not body:
-        return {}
-    try:
-        payload = json.loads(body)
-    except (ValueError, UnicodeDecodeError):
-        return {}
-    return payload if isinstance(payload, dict) else {}

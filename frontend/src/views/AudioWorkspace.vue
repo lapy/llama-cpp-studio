@@ -1,9 +1,9 @@
 <template>
-  <div class="audio-workspace page-shell page-shell--relaxed page-shell--wide">
-    <PageHeader
-      title="Audio"
-      description="Run audio tasks on an audio.cpp model, then play or download the result."
-    >
+  <div :class="rootClasses">
+    <PageHeader title="Audio" :description="headerDescription">
+      <template #title>
+        <component :is="embedded ? 'h2' : 'h1'" class="page-title">Audio</component>
+      </template>
       <template #meta>
         <Tag v-if="selectedConfig?.family" :value="selectedConfig.family" severity="secondary" />
         <Tag
@@ -61,23 +61,23 @@
     <EmptyState
       v-else-if="audioEngineDisabled"
       icon="pi pi-power-off"
-      title="audio.cpp is disabled"
-      description="The audio.cpp engine is turned off by the AUDIO_CPP_ENABLED server setting. Enable it and restart Studio before installing audio models."
+      :title="`${audioEngineLabel} is disabled`"
+      description="The audio engine is turned off by a server setting. Enable it and restart Studio before installing audio models."
     >
       <Button label="Open Engines" icon="pi pi-cog" @click="$router.push('/engines')" />
     </EmptyState>
     <EmptyState
       v-else-if="audioEngineMissing"
       icon="pi pi-exclamation-circle"
-      title="audio.cpp engine unavailable"
-      description="This Studio build does not expose an audio.cpp engine. Enable or install audio.cpp on the Engines page before adding audio models."
+      :title="`${audioEngineLabel} unavailable`"
+      description="This Studio build does not expose an audio engine. Enable or install an audio engine on the Engines page before adding audio models."
     >
       <Button label="Open Engines" icon="pi pi-cog" @click="$router.push('/engines')" />
     </EmptyState>
     <EmptyState
       v-else-if="!audioModels.length"
       icon="pi pi-volume-up"
-      title="No audio.cpp models installed"
+      title="No audio models installed"
       description="Download an audio model to transcribe files or generate speech and music."
     >
       <Button label="Search models" icon="pi pi-search" @click="$router.push('/search')" />
@@ -166,7 +166,7 @@
             v-if="contractEngineVersion"
             class="param-key-hint"
             data-testid="audio-engine-version"
-            >audio.cpp {{ contractEngineVersion }}</code
+            >{{ audioEngineLabel }} {{ contractEngineVersion }}</code
           >
         </div>
         <PageToolbar v-if="needsReferenceHint" plain label="Reference audio">
@@ -245,7 +245,7 @@
               Saved voices from this model's configuration. Choosing one fills its reference audio.
             </small>
           </div>
-          <div v-for="field in workspaceFields" :key="field.key" class="param-field">
+          <div v-for="field in primaryWorkspaceFields" :key="field.key" class="param-field">
             <label class="param-field__label" :for="`audio-task-${field.key}`">
               {{ field.label || field.key }}{{ field.required ? ' *' : '' }}
             </label>
@@ -259,6 +259,34 @@
             />
             <small v-if="field.description" class="page-form__hint">{{ field.description }}</small>
           </div>
+          <details
+            v-if="advancedWorkspaceFields.length"
+            class="audio-advanced"
+            data-testid="audio-advanced-settings"
+          >
+            <summary>
+              Advanced options
+              <span class="audio-advanced__count">{{ advancedWorkspaceFields.length }}</span>
+            </summary>
+            <div class="audio-advanced__body">
+              <div v-for="field in advancedWorkspaceFields" :key="field.key" class="param-field">
+                <label class="param-field__label" :for="`audio-task-${field.key}`">
+                  {{ field.label || field.key }}{{ field.required ? ' *' : '' }}
+                </label>
+                <AudioParamField
+                  :id="`audio-task-${field.key}`"
+                  v-model="requestValues[field.key]"
+                  @update:json="(value) => updateJsonRequestValue(field.key, value)"
+                  :param="field"
+                  :options="field.options || []"
+                  :disabled="taskLoading"
+                />
+                <small v-if="field.description" class="page-form__hint">{{
+                  field.description
+                }}</small>
+              </div>
+            </div>
+          </details>
           <div class="page-form__actions">
             <p v-if="missingRequiredFields.length" class="page-form__hint" role="status">
               Complete required {{ missingRequiredFields.length === 1 ? 'field' : 'fields' }}:
@@ -318,7 +346,6 @@ import { requireSingleConfirmation } from '@/composables/singleConfirm'
 import { withheldConfirmation } from '@/composables/actionConfirmation'
 import { useModelStore } from '@/stores/models'
 import { useEnginesStore } from '@/stores/engines'
-import { DEFAULT_AUDIO_ENGINE_ID } from '@/engines/registry'
 import { jsonParamDisplay } from '@/engines/audioParamValues'
 import {
   audioInferenceModelId,
@@ -340,6 +367,23 @@ const confirm = useConfirm()
 const modelStore = useModelStore()
 const enginesStore = useEnginesStore()
 
+const props = defineProps({
+  /** Render inside the Media hub: section heading, no page shell. */
+  embedded: { type: Boolean, default: false },
+})
+
+const emit = defineEmits(['result'])
+
+const rootClasses = computed(() => [
+  'audio-workspace',
+  props.embedded ? 'audio-workspace--embedded' : 'page-shell page-shell--relaxed page-shell--wide',
+])
+const headerDescription = computed(() =>
+  props.embedded
+    ? 'Run audio tasks on an audio model, then play or download the result. Completed outputs are also saved to Gallery.'
+    : 'Run audio tasks on an audio model, then play or download the result.',
+)
+
 const ALL_TABS = [
   { id: 'task', label: 'Run task', icon: 'pi pi-play', kinds: ['task'] },
   { id: 'music', label: 'Music', icon: 'pi pi-headphones', kinds: ['music'] },
@@ -354,11 +398,13 @@ const configError = ref('')
 const contractError = ref('')
 const referenceAudioError = ref('')
 const engineDescriptorsLoaded = ref(false)
-const audioEngineDescriptor = computed(
-  () =>
-    (enginesStore.engineDescriptors || []).find(
-      (engine) => engine.id === DEFAULT_AUDIO_ENGINE_ID,
-    ) || null,
+const audioEngineDescriptors = computed(() =>
+  (enginesStore.engineDescriptors || []).filter((engine) => engine?.ui_kind === 'audio'),
+)
+const audioEngineDescriptor = computed(() => audioEngineDescriptors.value[0] || null)
+const audioEngineId = computed(() => String(audioEngineDescriptor.value?.id || '').trim())
+const audioEngineLabel = computed(
+  () => String(audioEngineDescriptor.value?.label || '').trim() || 'Audio engine',
 )
 const audioEngineDisabled = computed(() => audioEngineDescriptor.value?.enabled === false)
 const audioEngineMissing = computed(
@@ -384,6 +430,12 @@ const modelRegistry = ref(null)
 const modelRegistryError = ref('')
 const requestValues = ref({})
 const workspaceFields = computed(() => modelRegistry.value?.workspace_request_fields || [])
+const primaryWorkspaceFields = computed(() =>
+  workspaceFields.value.filter((field) => !field.nested || field.required),
+)
+const advancedWorkspaceFields = computed(() =>
+  workspaceFields.value.filter((field) => field.nested && !field.required),
+)
 const jsonValidationErrors = computed(() =>
   workspaceFields.value.flatMap((field) => {
     if (field.type !== 'json') return []
@@ -439,7 +491,18 @@ const taskResult = ref('')
 /** Shared playable outputs for the generic task form. */
 const resultAudioClips = ref([])
 
-const audioModels = computed(() => modelStore.allQuantizations.filter((m) => isAudioPackage(m)))
+const audioModels = computed(() => {
+  const engineIds = new Set(
+    audioEngineDescriptors.value.map((engine) => String(engine?.id || '').trim()).filter(Boolean),
+  )
+  const quantizations = modelStore.allQuantizations || []
+  return quantizations.filter((model) => {
+    if (!engineIds.size) return isAudioPackage(model)
+    const engine = String(model?.config?.engine || model?.engine || '').trim()
+    const format = String(model?.format || model?.artifact?.format || '').trim()
+    return engineIds.has(engine) || engineIds.has(format)
+  })
+})
 
 const modelOptions = computed(() =>
   audioModels.value.map((m) => ({
@@ -450,6 +513,15 @@ const modelOptions = computed(() =>
 
 const selectedModel = computed(
   () => audioModels.value.find((m) => m.id === selectedModelId.value) || null,
+)
+const selectedModelLabel = computed(() =>
+  String(
+    selectedModel.value?.display_name ||
+      selectedModel.value?.base_model_name ||
+      selectedModel.value?.id ||
+      selectedModelId.value ||
+      '',
+  ).trim(),
 )
 
 const inferenceModelId = computed(() =>
@@ -530,7 +602,7 @@ const contractValidationHint = computed(() => {
   const validated = contract.validated_through
     ? ` Studio validated the contract through ${contract.validated_through}.`
     : ''
-  return `audio.cpp ${engine} is newer than the contract Studio validated.${validated} Some controls may be incomplete; the engine still runs.`
+  return `${audioEngineLabel.value} ${engine} is newer than the contract Studio validated.${validated} Some controls may be incomplete; the engine still runs.`
 })
 
 const configuredTask = computed(() =>
@@ -538,6 +610,14 @@ const configuredTask = computed(() =>
     .trim()
     .toLowerCase(),
 )
+const resultTaskLabel = computed(() => {
+  const task = configuredTask.value
+  const mapped = taskDisplayLabel(task)
+  if (task && mapped && mapped !== task) return mapped
+  const tabLabel = taskLabel.value
+  if (tabLabel && tabLabel !== 'Run task') return tabLabel
+  return task || tabLabel || mapped || ''
+})
 
 /**
  * Tab presentation for a configured task. Generic execution renders every task
@@ -632,13 +712,26 @@ async function loadReferenceAudio(modelId) {
   }
 }
 
+/** Active audio engine id, falling back to the selected model's declared engine. */
+function audioEngineForModel(modelId) {
+  if (audioEngineId.value) return audioEngineId.value
+  const model = audioModels.value.find((item) => item.id === modelId) || selectedModel.value
+  return String(model?.config?.engine || model?.engine || model?.format || '').trim()
+}
+
 async function loadModelRegistry(modelId) {
   modelRegistry.value = null
   modelRegistryError.value = ''
   if (!modelId) return false
+  const engineId = audioEngineForModel(modelId)
+  if (!engineId) {
+    if (selectedModelId.value === modelId)
+      modelRegistryError.value = 'Could not load request fields. Retry before running inference.'
+    return false
+  }
   try {
     const response = await fetch(
-      `/api/models/param-registry?engine=${encodeURIComponent(DEFAULT_AUDIO_ENGINE_ID)}&model_id=${encodeURIComponent(modelId)}`,
+      `/api/models/param-registry?engine=${encodeURIComponent(engineId)}&model_id=${encodeURIComponent(modelId)}`,
     )
     if (!response.ok) {
       if (selectedModelId.value === modelId)
@@ -776,9 +869,9 @@ watch(visibleTabs, (tabs) => {
 
 watch([selectedModelId, activeTab], ([model, tab]) => {
   if (!model) return
-  const nextQuery = { model, tab }
+  const nextQuery = { ...route.query, model, tab }
   if (route.query.model === model && route.query.tab === tab) return
-  router.replace({ name: 'audio', query: nextQuery })
+  router.replace({ query: nextQuery })
 })
 
 watch(activeTab, () => {
@@ -861,19 +954,44 @@ function setTaskResult(result, { defaultFilename = 'audio.wav' } = {}) {
   taskResult.value = ''
   if (result == null) {
     clearResultAudio()
-    return
+    return { clips: [], meta: null }
   }
 
   const { clips, meta } = extractAudioClipsFromTaskResult(result)
-  publishAudioClips(
-    clips.map((clip) => (clip.id === 'audio' ? { ...clip, filename: defaultFilename } : clip)),
+  const published = clips.map((clip) =>
+    clip.id === 'audio' ? { ...clip, filename: defaultFilename } : clip,
   )
+  publishAudioClips(published)
 
   if (clips.length && meta) {
     // Keep timing / text / segments, omit giant base64 payloads.
     taskResult.value = JSON.stringify(meta, null, 2)
   } else if (!clips.length) {
     taskResult.value = typeof result === 'string' ? result : JSON.stringify(result, null, 2)
+  }
+  return { clips: published, meta }
+}
+
+/** Build the persisted-result event from one completed audio task run. */
+function buildResultEvent({ clips, meta }, input) {
+  const total = clips.length
+  return {
+    clips: clips.map((clip, index) => ({
+      blob: clip.blob,
+      filename: clip.filename || 'audio.wav',
+      label:
+        total > 1
+          ? clip.label || `${resultTaskLabel.value || 'Audio'} ${index + 1}`
+          : resultTaskLabel.value || clip.label || 'Audio result',
+      sample_rate: clip.sample_rate ?? meta?.sample_rate ?? null,
+      channels: clip.channels ?? meta?.channels ?? null,
+    })),
+    meta: meta || null,
+    model_id: selectedModelId.value || null,
+    model_label: selectedModelLabel.value || null,
+    task: configuredTask.value || null,
+    task_label: resultTaskLabel.value || null,
+    input: input && typeof input === 'object' ? input : null,
   }
 }
 
@@ -950,7 +1068,8 @@ async function runTask(input, { defaultFilename = 'audio.wav' } = {}) {
       signal: controller.signal,
     })
     if (runWasCancelled(controller)) return
-    setTaskResult(result, { defaultFilename })
+    const normalized = setTaskResult(result, { defaultFilename })
+    emit('result', buildResultEvent(normalized, input))
   } catch (error) {
     if (runWasCancelled(controller) || error?.name === 'AbortError') return
     taskError.value = error?.message || String(error)
@@ -1020,6 +1139,14 @@ function runSchemaTask() {
     if (field.nested) (input.options ||= {})[field.key] = value
     else input[field.key] = value
   }
+  // Voice presets may own request keys the engine does not declare as form
+  // fields (for example a packaged voice id). Forward those preset-owned
+  // values instead of dropping them with the undeclared field set.
+  const declaredKeys = new Set(workspaceFields.value.map((field) => field.key))
+  for (const [key, value] of Object.entries(requestValues.value)) {
+    if (declaredKeys.has(key) || value == null || value === '') continue
+    input[key] = value
+  }
   return runTask(input)
 }
 
@@ -1035,6 +1162,17 @@ function downloadBlob(blob, name) {
 </script>
 
 <style scoped>
+.audio-workspace--embedded {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-lg, 1rem);
+  min-width: 0;
+}
+
+.audio-workspace--embedded :deep(.page-header .page-title) {
+  font-size: var(--text-xl);
+}
+
 .audio-model-bar {
   display: flex;
   flex-wrap: wrap;
@@ -1045,6 +1183,37 @@ function downloadBlob(blob, name) {
 .audio-model-dropdown {
   flex: 1 1 16rem;
   min-width: 12rem;
+}
+
+.audio-advanced {
+  border: 1px solid var(--border-primary);
+  border-radius: var(--radius-md);
+  background: color-mix(in srgb, var(--bg-surface) 55%, transparent);
+}
+
+.audio-advanced > summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.6rem 0.75rem;
+  color: var(--text-primary);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.audio-advanced__count {
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  font-weight: 500;
+}
+
+.audio-advanced__body {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  padding: 0 0.75rem 0.75rem;
 }
 
 /* The two-column task layout is an audio-specific exception: the engine form

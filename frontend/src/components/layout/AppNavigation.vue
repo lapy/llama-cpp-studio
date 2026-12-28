@@ -27,12 +27,13 @@ const $route = useRoute()
 
 function isCurrent(item) {
   if (item.name === 'models') return $route.name === 'models' || $route.name === 'model-config'
+  if (item.name === 'media') return $route.name === 'media' || $route.name === 'audio'
   return $route.name === item.name
 }
 
 const items = [
   { name: 'models', to: '/models', label: 'Models', iconClass: 'pi-database' },
-  { name: 'audio', to: '/audio', label: 'Audio', iconClass: 'pi-volume-up' },
+  { name: 'media', to: '/media', label: 'Media', iconClass: 'pi-images' },
   {
     name: 'search',
     to: '/search',

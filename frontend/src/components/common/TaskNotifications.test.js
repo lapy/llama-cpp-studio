@@ -370,7 +370,7 @@ describe('TaskNotifications', () => {
     const log = wrapper.get('.log-body')
     expect(log.text()).toContain('cmake ..')
     expect(log.text()).toContain('make -j')
-    expect(wrapper.get('button[aria-label="Follow log output"]').text()).toContain('Following')
+    expect(wrapper.get('button[aria-label="Following log output"]').text()).toContain('Following')
 
     await wrapper.get('button[aria-label="Copy"]').trigger('click')
     await flushPromises()
@@ -381,9 +381,9 @@ describe('TaskNotifications', () => {
     Object.defineProperty(pre, 'clientHeight', { configurable: true, value: 100 })
     pre.scrollTop = 300
     await log.trigger('scroll')
-    expect(wrapper.get('button[aria-label="Follow log output"]').attributes('aria-pressed')).toBe(
-      'true',
-    )
+    expect(
+      wrapper.get('button[aria-label="Following log output"]').attributes('aria-pressed'),
+    ).toBe('true')
 
     pre.scrollTop = 0
     await log.trigger('scroll')
@@ -392,9 +392,9 @@ describe('TaskNotifications', () => {
     ).toBe('false')
 
     await wrapper.get('button[aria-label="Resume following log output"]').trigger('click')
-    expect(wrapper.get('button[aria-label="Follow log output"]').attributes('aria-pressed')).toBe(
-      'true',
-    )
+    expect(
+      wrapper.get('button[aria-label="Following log output"]').attributes('aria-pressed'),
+    ).toBe('true')
   })
 
   it('keeps following when new log lines grow the view without the user scrolling up', async () => {
@@ -418,15 +418,15 @@ describe('TaskNotifications', () => {
     Object.defineProperty(pre, 'scrollHeight', { configurable: true, writable: true, value: 400 })
     pre.scrollTop = 300
     await wrapper.get('.log-body').trigger('scroll')
-    expect(wrapper.get('button[aria-label="Follow log output"]').attributes('aria-pressed')).toBe(
-      'true',
-    )
+    expect(
+      wrapper.get('button[aria-label="Following log output"]').attributes('aria-pressed'),
+    ).toBe('true')
 
     pre.scrollHeight = 900
     await wrapper.get('.log-body').trigger('scroll')
-    expect(wrapper.get('button[aria-label="Follow log output"]').attributes('aria-pressed')).toBe(
-      'true',
-    )
+    expect(
+      wrapper.get('button[aria-label="Following log output"]').attributes('aria-pressed'),
+    ).toBe('true')
     expect(pre.scrollTop).toBe(900)
   })
 

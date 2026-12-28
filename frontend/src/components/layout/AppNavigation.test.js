@@ -27,9 +27,18 @@ describe('AppNavigation', () => {
 
     const links = wrapper.findAll('a')
     expect(links).toHaveLength(6)
+    expect(links.map((link) => link.attributes('href'))).toEqual([
+      '/models',
+      '/media',
+      '/search',
+      '/proxy',
+      '/engines',
+      '/system',
+    ])
     expect(wrapper.text()).toContain('Models')
     expect(wrapper.text()).not.toContain('Restore')
-    expect(wrapper.text()).toContain('Audio')
+    expect(wrapper.text()).not.toContain('Audio')
+    expect(wrapper.text()).toContain('Media')
     expect(wrapper.text()).toContain('Search')
     expect(links[2].attributes('aria-label')).toBe('Search models')
     expect(wrapper.text()).toContain('Proxy')
@@ -38,9 +47,32 @@ describe('AppNavigation', () => {
     expect(links[2].attributes('aria-current')).toBe('page')
     expect(links[0].classes()).toContain('p-button-outlined')
 
+    // The Operations group starts at Proxy (index 3): Models, Media, Search are
+    // Workspace destinations; Proxy, Engines, System are Operations.
+    const navChildren = [...wrapper.get('.nav-content').element.children]
+    expect(navChildren.filter((node) => node.classList.contains('nav-section-label'))).toHaveLength(
+      2,
+    )
+    const operationsStart = navChildren.findIndex(
+      (node) => node.textContent?.trim() === 'Operations',
+    )
+    expect(operationsStart).toBeGreaterThan(0)
+    expect(navChildren[operationsStart + 1].textContent).toContain('Proxy')
+
     route.name = 'model-config'
     await nextTick()
     expect(wrapper.findAll('a')[0].attributes('aria-current')).toBe('page')
+
+    route.name = 'media'
+    await nextTick()
+    expect(wrapper.findAll('a')[1].attributes('aria-current')).toBe('page')
+    expect(wrapper.findAll('a')[1].attributes('href')).toBe('/media')
+
+    // Legacy /audio links redirect into the Media hub's audio view; the Media
+    // destination remains the active entry even if resolved by its old name.
+    route.name = 'audio'
+    await nextTick()
+    expect(wrapper.findAll('a')[1].attributes('aria-current')).toBe('page')
 
     route.name = 'engines'
     await nextTick()

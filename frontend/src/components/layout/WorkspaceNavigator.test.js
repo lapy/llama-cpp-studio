@@ -40,6 +40,30 @@ describe('WorkspaceNavigator', () => {
     expect(wrapper.findAll('[role="option"]')).toHaveLength(1)
     wrapper.unmount()
   })
+  it('offers Media as a workspace destination', async () => {
+    push.mockClear()
+    const wrapper = mountNavigator()
+    await wrapper.get('.workspace-search').trigger('click')
+    await wrapper.get('input').setValue('media')
+    expect(wrapper.findAll('[role="option"]')).toHaveLength(1)
+    expect(wrapper.text()).toContain('Media')
+    await wrapper.get('input').trigger('keydown', { key: 'Enter' })
+    expect(push).toHaveBeenCalledWith('/media')
+    wrapper.unmount()
+    window.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'k', ctrlKey: true }))
+  })
+  it('finds audio and visual work under the single Media destination', async () => {
+    for (const term of ['audio', 'speech', 'tts', 'asr', 'music', 'gallery', 'video']) {
+      const wrapper = mountNavigator()
+      await wrapper.get('.workspace-search').trigger('click')
+      await wrapper.get('input').setValue(term)
+      const options = wrapper.findAll('[role="option"]')
+      expect(options, `search term ${term}`).toHaveLength(1)
+      expect(options[0].text()).toContain('Media')
+      wrapper.unmount()
+    }
+    window.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'k', ctrlKey: true }))
+  })
   it('supports arrow keys and handles an empty search without navigating', async () => {
     push.mockClear()
     const wrapper = mountNavigator()

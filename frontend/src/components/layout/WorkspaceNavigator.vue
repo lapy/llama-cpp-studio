@@ -98,11 +98,13 @@ const destinations = [
     keywords: 'llama vllm sglang versions',
   },
   {
-    label: 'Audio',
-    description: 'Speech, transcription, and audio workspace',
-    icon: 'pi-volume-up',
-    to: '/audio',
-    keywords: 'tts asr voice',
+    label: 'Media',
+    description:
+      'Generate audio, images, and video; play, download, and reuse results from the gallery',
+    icon: 'pi-images',
+    to: '/media',
+    keywords:
+      'speech tts asr transcription music voice audio image video generation gallery render one-shot',
   },
   {
     label: 'Search models',

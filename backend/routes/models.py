@@ -25,6 +25,7 @@ from backend.models.config import (
     merge_model_config_put,
     normalize_model_config,
 )
+from backend.models.config_validation import validate_model_runtime_config
 from backend.models.schema import compatible_engines_for_record
 from backend.models import removal as _model_removal
 
@@ -1749,25 +1750,7 @@ def _model_config_response(model: Dict[str, Any]) -> Dict[str, Any]:
 
 
 def _validate_model_runtime_config(store, model: dict, normalized: dict) -> None:
-    config = effective_model_config(normalized)
-    aliases = config.get("set_params_by_id", [])
-    if not isinstance(aliases, list):
-        raise HTTPException(status_code=422, detail="Request parameter aliases must be a list")
-    seen = set()
-    for item in aliases:
-        if not isinstance(item, dict) or not isinstance(item.get("params"), dict):
-            raise HTTPException(status_code=422, detail="Each request alias needs a params object")
-        suffix = str(item.get("sub_id") or "").strip()
-        if suffix in seen or (
-            suffix and not all(c.isascii() and (c.isalnum() or c in "._-") for c in suffix)
-        ):
-            raise HTTPException(
-                status_code=422,
-                detail="Request alias suffixes must be unique and contain letters, numbers, dots, underscores, or hyphens",
-            )
-        seen.add(suffix)
-        if any(str(key).rstrip("?").split(".")[0] == "model" for key in item["params"]):
-            raise HTTPException(status_code=422, detail="The model parameter is managed by Studio")
+    validate_model_runtime_config(store, model, normalized)
     if not is_audio_engine_id(effective_model_config(normalized).get("engine")):
         return
     from backend.audio.model_config import validate_audio_model_config

@@ -28,6 +28,9 @@ accounting stay on your machine.
   readings, configuration history, and backups from the same UI.
 - **Audio as a first-class workload.** Discover audio packages and run speech,
   transcription, and generic audio tasks with typed request contracts and voice presets.
+- **One-shot media generation.** Run MiniMax H3 video (with 32 kHz stereo audio) and image
+  jobs on V100 GPUs through manifest-defined presets, exclusive GPU leases, live progress,
+  and a gallery.
 
 ## Screenshots
 
@@ -36,6 +39,8 @@ accounting stay on your machine.
 | ![Review model changes](docs/screenshots/config-change-review.png)            | ![Configuration templates](docs/screenshots/config-templates.png)      |
 | **Structured request aliases**                                                | **Gateway operations**                                                 |
 | ![Structured request parameter aliases](docs/screenshots/request-aliases.png) | ![Proxy gateway overview and engine fleet](docs/screenshots/proxy.png) |
+| **One-shot generation with inline result**                                    | **Unified Media Gallery**                                              |
+| ![Generation result shown inline below the run log](docs/screenshots/media-generate.png) | ![Unified Media gallery mixing audio and visual results](docs/screenshots/media-gallery.png) |
 
 ## Quick start
 
@@ -80,7 +85,7 @@ The npm backend scripts invoke `python`, so activate the environment first. Use
 | ----------- | --------------------------------------------------------------------------------------------------------------------------- |
 | **Models**  | Model library, cards/table views, runtime actions, Connect, warm-up, file inspection, configuration, and deletion.          |
 | **Search**  | Hugging Face discovery, artifact/quantization selection, companion files, downloads, and audio package installation.        |
-| **Audio**   | Speech, transcription, and discovered generic audio tasks with typed options, voices, reference audio, and outputs.         |
+| **Media**   | Unified **Audio** / **Generate** / **Gallery** workspace: speech, transcription and generic audio tasks; one-shot `onecat video` / `onecat image` jobs; and persisted audio + visual results. |
 | **Engines** | Runtime installs, source builds, versions, activation, build settings, updates, and CLI parameter scans.                    |
 | **Proxy**   | Traffic, engine health, GPU admission, logs, request traces, access keys, budgets, routing aliases, serving limits, and gateway lifecycle. |
 | **System**  | Hardware readings, storage cleanup, CUDA/toolkit controls, diagnostics, backup and restore, and configuration change history.                |
@@ -119,6 +124,121 @@ unsupported and does not claim their loader/inspect surface works; their Linux
 prebuilts may require a newer glibc than the host provides. See
 [audio.cpp engine compatibility](docs/audio-cpp-compatibility.md) for the matrix
 and the source-build path.
+
+## Media workspace
+
+The **Media** workspace (`/media`) combines audio, image, and video generation with one
+gallery. It has three subtabs (default `?view=generate`; `?view=audio` and `?view=gallery`
+select the others):
+
+| Tab | What it does |
+| --- | --- |
+| **Audio** | Select an audio model, choose Speech, Transcribe or a discovered generic task, manage voices/reference audio, run it, and play or download the result. Optional nested task fields collapse under **Advanced options**. Completed audio clips are saved automatically to Gallery. |
+| **Generate** | Run one-shot MiniMax H3 video or image jobs through `onecat` on exclusive V100 leases: preset and GPU profile, prompt, reference images, advanced parameters, live progress and cancel. Run logs are collapsed by default; a completed run shows a **Result** preview and **Download result** inline below the log. |
+| **Gallery** | One newest-first grid mixing every completed output: audio results (play, Download, Open audio, Delete) and visual jobs (preview, Download, Reuse Params, Delete). One `N completed` total, one Refresh, one whole-gallery loading/empty state. Reuse Params opens Generate prefilled; Open audio returns to the Audio tab with the saved model/task context. |
+
+`/audio` deep links redirect to `/media?view=audio`, preserving the `model` and `tab` query
+parameters.
+
+**Gallery** has no type-split filter tabs or per-family headings/containers: audio, image and
+video cards share one grid and are ordered newest first. Each card keeps its own
+player/preview, metadata badges and actions. Load-more controls appear only when that family
+has further pages; a load error names and retries the failing audio or visual source.
+
+When the current generation completes, its **Active run** card shows a **Result** section
+directly below the run-log summary — native image, video or audio preview plus **Download
+result** — without opening Gallery; active and failed runs show no result. **Run log** is
+collapsed by default to a one-line line-count summary (`Run log N lines`); expand it for the
+full output. Status/progress and the inline result are the primary reading order.
+
+The **Generate** tab runs one-shot MiniMax H3 generation through `onecat` on V100 GPUs. Jobs
+share the engine definition, GPU coordinator, and data directory with resident models; each
+run is a durable job that acquires exclusive GPU leases, runs one CLI subcommand to
+completion, verifies its artifact, and releases the GPUs. Jobs can be started in Generate or
+through the OpenAI-style `/v1/images/generations` and `/v1/videos/generations` endpoints when
+a model selects a one-shot media task handler.
+The runner, task path, gallery and workspace UI are engine-neutral: presets, flags, model
+paths and GPU profiles come from engine definitions, scanned CLI help and API descriptors;
+no engine, preset, model or flag is hardcoded in Python or frontend code.
+
+| Preset | Kind | CLI | Output |
+| --- | --- | --- | --- |
+| MiniMax H3 Ref2VA · Turbo 8 | Video | `onecat video` | MP4 at 24 fps with 32 kHz stereo audio (plus the engine's WAV sidecar); 3–15 s; up to 9 reference images |
+| MiniMax H3 Image | Image | `onecat image` | PNG promoted from the engine's numbered output directory |
+
+Requirements:
+
+- An active **1CatRT 2.1.0** install whose `onecat --version` matches 2.1.x and whose
+  `onecat doctor --json` reports C ABI **20401** and `healthy: true`. Capability probes set
+  `CUDA_VISIBLE_DEVICES` to the union of the manifest's GPU-profile devices so `doctor` sees
+  the GPUs jobs can use. Media stays disabled with the failed checks for older installs, an
+  ABI mismatch or an unhealthy doctor report.
+- Linux x86_64 with a CUDA 12-compatible NVIDIA driver and **V100 (SM70) GPUs**: `4× V100 TP4`
+  (devices 0–3) or `2× V100 TP2` with `--compact` (devices 0–1). V100 32 GB cards are the
+  upstream-tested configuration.
+- Model weights at the server-side preset paths (the 1CatRT manifest's declared defaults:
+  `/models/MiniMax-H3-Ref2VA` and `/models/MiniMax-H3-Image`; editable in the definition)
+  and `ffmpeg`/`ffprobe` for video muxing and output verification. The container image
+  includes ffmpeg; Media does not download weights. The video preset's Turbo 8-step LoRA is
+  auto-loaded from the model directory's `loras/`; Studio does not pass `--lora`.
+- Studio's manifest exposes all seven video aspect ratios (`21:9`, `16:9`, `4:3`, `1:1`,
+  `3:4`, `9:16`, `9:21`) and reference images only. `--ref-video`/`--ref-audio` need a
+  manifest change, not code.
+
+Jobs are serialized: one runs at a time and later submissions wait as `queued`. Before a
+run, Studio evicts resident models on the target GPUs and waits for VRAM to drain. While the
+job holds its lease, an inference request that would start an overlapping resident model
+returns **HTTP 503** with **`Retry-After: 30`** instead of launching a competing process. The
+lease is released after the process group ends (success, failure, timeout, cancellation, or
+shutdown). Startup fails interrupted jobs and reaps their recorded process group; queued
+jobs resume.
+
+**OpenAI-style image and video endpoints.** A model can select a **Media task handler** in
+its configuration, separately from its serving engine, to route `POST /v1/images/generations`
+and `POST /v1/videos/generations` to a 1CatRT preset. With no handler selected (the default),
+those paths plain-forward unchanged to the serving engine, preserving native SGLang and
+other image/video generation endpoints. With a handler, Studio enqueues a normal media job,
+waits for the artifact, and returns an OpenAI-style payload
+`{created, data: [{url} | {b64_json}], model, job_id, media_meta}`; `url` is relative to the
+Studio management origin. Optional per-kind preset and GPU-profile selectors choose the
+handler preset/profile, and both origins expose the endpoints. Progress remains available
+in the Media workspace.
+
+```bash
+curl http://localhost:2000/v1/images/generations \
+  -H 'Content-Type: application/json' \
+  -d '{"model":"MODEL_ID","prompt":"A small red ceramic teapot.","size":"1024x1024"}'
+```
+
+Jobs, logs, artifacts, uploaded reference images, and persisted audio results live under
+`<STUDIO_DATA_DIR>/media/` (`/app/data/media` in the container) and are not part of portable
+configuration export. **Generate** offers preset/GPU-profile selection with eviction badges,
+prompt and advanced parameters, reference images inserted as `<Picture N>`, live
+stage/step/log via SSE, and cancel; run logs are collapsed by default, and a completed run
+shows its **Result** preview + **Download result** inline below the log. **Gallery** is one
+newest-first grid of completed audio results and visual jobs; see the
+[API reference](docs/api-reference.md#persist-and-browse-audio-results) for audio-result
+upload/list/playback/delete. See the
+[Media job runner](docs/media-job-runner.md) for the `one_shot_jobs` manifest, lease, state,
+and API contracts, and its [validation boundary](docs/media-job-runner-validation.md) for
+verified hardware results and remaining checks.
+
+**Real-hardware validation (2026-12-28).** An isolated Unraid dev container (production
+untouched) with 4× V100-SXM2-32GB TP4, 1CatRT 2.1.0 and audio.cpp 0.9.9 completed real
+image and video jobs through both Media UI and OpenAI-style endpoints, and a real PocketTTS
+audio task saved to Gallery. Recorded: UI image 34.156 s, UI video 67.974 s (864×480,
+3.042 s, 24 fps, H.264 + AAC 32 kHz stereo); management-origin OpenAI image `url` 34.75 s
+and video `b64_json` 67.66 s; native-origin image `url` 33.79 s; audio 4.56 s / 24 kHz
+mono WAV. A later UI image run completed in 32.436 s (1024×1024, 3 stages); the final Gallery
+had 8 completed outputs (1 audio + 7 visual) in the unified grid. Readiness required ABI
+20401/sm70 and `healthy: true`; on this mixed-GPU host all
+five GPUs visible made `doctor` unhealthy (RTX 3090 Ti is SM86), so probes restricted
+`CUDA_VISIBLE_DEVICES` to the manifest's 0–3 V100s. The real video CLI emitted only
+`load` and final JSON, so progress jumped loading → muxing → completed — do not claim real
+per-step video progress. TP2, exhaustive parameter/reference coverage, real
+eviction/`503`/cancel/recovery/timeout, plain-forward hardware, VRAM/throughput benchmarks,
+Firefox/WebKit and a manual screen-reader session remain unestablished; see the
+[validation boundary](docs/media-job-runner-validation.md#real-hardware-validation-2026-12-28).
 
 ## Configuration and serving model
 
@@ -287,8 +407,16 @@ volumes, SSH/MCP, and no Docker socket.
 9. Inspect **Proxy** for client policy, request outcomes, engine logs, and usage.
 
 For audio models, the configuration exposes family/task, assets, request defaults, and
-launch controls. **Open Audio** selects the model in the Audio workspace. The model's
-contract supplies supported task panels and request options.
+launch controls. **Open Audio** opens **Media → Audio** with the model selected (an `/audio`
+link redirects to `/media?view=audio`); completed clips are saved to **Gallery**. The
+model's contract supplies supported task panels and request options.
+
+For one-shot media, install 1CatRT 2.1.0 and open **Media → Generate**. The tab combines the
+preset, GPU profile, reference images, and parameters into an exclusive GPU job; the
+completed video or image appears inline below the collapsed run log (preview + **Download
+result**) and in **Gallery**. To serve OpenAI-style image/video requests,
+also select 1CatRT as the model's **Media task handler**, separately from its serving
+engine; with no handler those endpoints forward to the serving engine.
 
 ## Inference examples
 
@@ -349,6 +477,7 @@ inference origin (`:2000/v1/audio/...`). See the
 | `llama-cpp/`, `unsloth-llama/`, `ninfer-all/`, `lmdeploy/`, `1cat-vllm/`, `1catrt/`, `vllm/`, `sglang/`, `sglang-v100/`, `audio-cpp/` | Engine sources, builds, environments, distributions, and their per-version `caches/` compile/JIT trees. |
 | `model-catalog/`                                                                                            | Content-addressed files installed from definition-declared model catalogs (for example `.ninfer` artifacts). |
 | `cuda/`                                                                                                     | Managed CUDA toolkit installations and active path.                                         |
+| `media/`                                                                                                    | Media job database, per-job `request.json`/`run.log`/artifacts, content-addressed reference images, and persisted audio results (`audio_results.sqlite3`, `audio/`). Not in portable configuration export. |
 | `logs/`, `temp/`                                                                                            | Background/install logs and temporary work.                                                 |
 
 Portable configuration export contains selected preferences, model settings, and
@@ -431,6 +560,7 @@ ownership, recovery boundaries, and environment-dependent checks.
 | [Audio codec shim](docs/audio-codec-shim.md)                     | Engine-agnostic codec negotiation, live Opus/MP3/AAC/FLAC/WebM transcoding, streaming, and limits.               |
 | [NInfer-All engine](docs/ninfer-all-engine.md)                   | `.ninfer` installation, pinned model catalog, companion artifacts, launch profile, parameter discovery, limits.  |
 | [1CatRT engine](docs/1catrt-engine.md)                           | Rust `onecat` release archive, launch/tokenization contract, clap help scan, managed caches, legacy `1cat_vllm` handling. |
+| [Media job runner](docs/media-job-runner.md)                     | Unified Media workspace (Audio / Generate / Gallery), one-shot `onecat` jobs, `one_shot_jobs` manifest, GPU leases, state/API, persisted audio results, and [validation boundary](docs/media-job-runner-validation.md). |
 | [Project Maya engine](docs/project-maya-engine.md)              | Source setup, required model/setup settings, JSON config import, HTTP launch profile, and validation scope.        |
 | [Engineering reference](docs/current-engineering-status.md)      | Persistence, authorization boundaries, operations, source modules, and quality checks.                           |
 | [Documentation index](docs/README.md)                            | Navigation across all reference documentation.                                                                   |
@@ -445,6 +575,12 @@ ownership, recovery boundaries, and environment-dependent checks.
 | Request alias does not change behavior               | Verify the exposed name, preset path, target engine's parameter support, and use of a JSON inference route.                                                                     |
 | HTTP 429                                             | Inspect the policy/queue reason, reservations, limits, and Retry-After value in Proxy request details.                                                                          |
 | Audio task is unavailable                            | Inspect the selected task/family contract and model profile; rescan the engine/model metadata when required.                                                                    |
+| Media preset is unavailable                          | Check the active 1CatRT install is 2.1.0, `onecat --version` matches 2.1.x, `onecat doctor --json` reports ABI `20401` and `healthy: true` for the manifest's GPU devices, and the installed CLI advertises the manifest flags; refresh or reinstall. On a mixed-GPU host, check `doctor` with `CUDA_VISIBLE_DEVICES=0,1,2,3`: SM86 cards visible beside SM70 make it unhealthy, and Studio's probe restricts visibility to the manifest's GPU-profile devices. |
+| Inference returns 503 with `Retry-After: 30`         | A Media job holds the overlapping GPU lease. Wait for it to finish or cancel it, then retry; a competing resident model is not started while the lease is held.              |
+| OpenAI image/video request fails                     | Check the model's Media task handler selection and handler readiness. `503` = misconfigured/unavailable handler, `502` = job failed/cancelled (inspect the returned `job_id`), `504` = wait timeout. With no handler, the request is forwarded to the serving engine. |
+| Media job fails or produces no artifact              | Inspect the job error and `data/media/jobs/<id>/run.log`; check preset model/LoRA paths, GPU memory and lease drain, `ffprobe` availability, and engine output.               |
+| Video run jumps from loading to muxing/completed     | The current 1CatRT video CLI emits only `load` and final JSON in `run.log`; it has no intermediate denoise/encode lines. The image CLI emits loading → encoding → saving. Missing video step lines are engine output, not Studio progress loss. |
+| Audio clip is missing from Gallery                   | Check the Audio tab's save warning and `GET /api/media/audio-results`; accepted audio is WAV/MP3/Ogg/FLAC/M4A/AAC/WebM up to 256 MiB. Refresh Gallery; **Open audio** needs a saved model/task context. Playback/download remains available in the Audio result panel. |
 | Hardware readings are unknown                        | Refresh System → Hardware and inspect diagnostic/probe errors. Missing readings do not measure zero usage.                                                                      |
 | Save/restore response is uncertain                   | Retain the draft, refresh/reconcile authoritative state, and follow the returned outcome instead of replaying a mutation automatically.                                         |
 | Data directory is not writable                       | Check mount ownership and access for Studio's runtime user.                                                                                                                     |

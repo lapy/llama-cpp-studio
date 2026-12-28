@@ -42,6 +42,12 @@ feature overview.
 - [1CatRT engine](1catrt-engine.md): the Rust successor to 1Cat-vLLM, prebuilt SM70
   release archive, `onecat` launch profile and tokenization contract, clap help scan,
   managed caches, and the archived `1cat_vllm` Python line.
+- [Generic one-shot media job runner](media-job-runner.md): engine-neutral `onecat video` /
+  `onecat image` jobs, the unified Media workspace (Audio / Generate / Gallery), persisted
+  audio results, the `one_shot_jobs` manifest and CLI checks, shared GPU leases, durable job
+  state, OpenAI-style `/v1/images/generations` and `/v1/videos/generations` routing via a
+  model's media task handler, the 4× V100 TP4 real-hardware results, and the
+  [validation boundary](media-job-runner-validation.md).
 - [Project Maya engine](project-maya-engine.md): source setup and required model settings,
   generated JSON config import, the direct Python HTTP launch profile, discovery and
   validation limits.

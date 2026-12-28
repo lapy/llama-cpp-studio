@@ -17,6 +17,117 @@ DOWNLOAD_CONFIG_REVIEW_SOURCE = "download"
 USER_CONFIG_REVIEW_SOURCE = "user"
 # Model-level names. They are independent of whichever engine section is active.
 MODEL_NAME_KEYS = ("model_alias", "swap_aliases", "set_params_by_id")
+# Top-level media task handler selection.  Independent of the serving engine:
+# an empty/absent handler keeps the OpenAI media endpoints on plain-forward.
+MEDIA_TASK_HANDLER_KEY = "media_task_handler"
+MEDIA_TASK_PRESETS_KEY = "media_task_presets"
+MEDIA_TASK_GPU_PROFILES_KEY = "media_task_gpu_profiles"
+MEDIA_TASK_CONFIG_KEYS = (
+    MEDIA_TASK_HANDLER_KEY,
+    MEDIA_TASK_PRESETS_KEY,
+    MEDIA_TASK_GPU_PROFILES_KEY,
+)
+
+
+class MediaTaskConfigError(ValueError):
+    """A supplied media task handler/preset/GPU profile selection is invalid."""
+
+
+def _normalize_overrides(value: Any) -> Dict[str, str]:
+    """Keep non-empty string kind -> target overrides; drop anything else."""
+    if not isinstance(value, dict):
+        return {}
+    overrides: Dict[str, str] = {}
+    for key, item in value.items():
+        if not isinstance(key, str) or not isinstance(item, str):
+            continue
+        kind_id = key.strip()
+        target = item.strip()
+        if kind_id and target:
+            overrides[kind_id] = target
+    return overrides
+
+
+def media_task_config_fields(raw: Any) -> Dict[str, Any]:
+    """Top-level media task handler fields from a raw or normalized config.
+
+    An empty/absent ``media_task_handler`` means plain-forward and removes the
+    override maps, so old configs without any of these keys normalize to the
+    exact same document as before.
+    """
+    if not isinstance(raw, dict):
+        return {}
+    handler = raw.get(MEDIA_TASK_HANDLER_KEY)
+    handler_id = handler.strip() if isinstance(handler, str) else ""
+    if not handler_id:
+        return {}
+    fields: Dict[str, Any] = {MEDIA_TASK_HANDLER_KEY: handler_id}
+    for key in (MEDIA_TASK_PRESETS_KEY, MEDIA_TASK_GPU_PROFILES_KEY):
+        overrides = _normalize_overrides(raw.get(key))
+        if overrides:
+            fields[key] = overrides
+    return fields
+
+
+def _merge_media_task_fields(body: Dict[str, Any], existing: Dict[str, Any]) -> Dict[str, Any]:
+    """Merge the top-level media task selection supplied by a config PUT.
+
+    Presence semantics mirror the model-level names: an empty/absent handler is
+    plain-forward and removes every override map; an explicit empty override map
+    clears it; a handler change without new maps drops the old handler's maps.
+    """
+    existing_handler = str(existing.get(MEDIA_TASK_HANDLER_KEY) or "")
+    if MEDIA_TASK_HANDLER_KEY in body:
+        raw_handler = body[MEDIA_TASK_HANDLER_KEY]
+        if raw_handler is None:
+            handler = ""
+        elif isinstance(raw_handler, str):
+            handler = raw_handler.strip()
+        else:
+            raise MediaTaskConfigError("media_task_handler must be an engine id string or empty")
+        handler_changed = handler != existing_handler
+    else:
+        handler = existing_handler
+        handler_changed = False
+    if not handler:
+        return {}
+    fields: Dict[str, Any] = {MEDIA_TASK_HANDLER_KEY: handler}
+    for key in (MEDIA_TASK_PRESETS_KEY, MEDIA_TASK_GPU_PROFILES_KEY):
+        if key in body:
+            raw_map = body[key]
+            if raw_map is None:
+                overrides: Dict[str, str] = {}
+            elif isinstance(raw_map, dict):
+                overrides = {}
+                for kind_id, target in raw_map.items():
+                    if not isinstance(kind_id, str) or not kind_id.strip():
+                        raise MediaTaskConfigError(f"{key} keys must be media kind ids")
+                    if target is None:
+                        continue
+                    if not isinstance(target, str):
+                        raise MediaTaskConfigError(
+                            f"{key}[{kind_id!r}] must be a preset or GPU profile id string"
+                        )
+                    if target.strip():
+                        overrides[kind_id.strip()] = target.strip()
+            else:
+                raise MediaTaskConfigError(f"{key} must be an object mapping media kind ids to ids")
+        elif handler_changed:
+            overrides = {}
+        else:
+            overrides = _normalize_overrides(existing.get(key))
+        if overrides:
+            fields[key] = overrides
+    return fields
+
+
+def validate_media_task_fields(fields: Dict[str, Any]) -> None:
+    """Validate a normalized media task selection; empty means plain-forward."""
+    if not fields.get(MEDIA_TASK_HANDLER_KEY):
+        return
+    from backend.media.openai_tasks import validate_media_task_config
+
+    validate_media_task_config(fields)
 
 
 def config_was_reviewed(model: Any) -> bool:
@@ -86,9 +197,14 @@ def normalize_model_config(raw: Optional[Any]) -> Dict[str, Any]:
                 names[key] = copy.deepcopy(section[key])
                 break
     for section in engines.values():
-        for key in MODEL_NAME_KEYS:
+        for key in (*MODEL_NAME_KEYS, *MEDIA_TASK_CONFIG_KEYS):
             section.pop(key, None)
-    return {"engine": engine, **names, "engines": engines}
+    return {
+        "engine": engine,
+        **names,
+        **media_task_config_fields(c),
+        "engines": engines,
+    }
 
 
 def effective_model_config(normalized: Dict[str, Any]) -> Dict[str, Any]:
@@ -101,6 +217,8 @@ def effective_model_config(normalized: Dict[str, Any]) -> Dict[str, Any]:
     for key in MODEL_NAME_KEYS:
         if key in normalized:
             result[key] = normalized[key]
+    for key, value in media_task_config_fields(normalized).items():
+        result[key] = copy.deepcopy(value)
     return result
 
 
@@ -205,15 +323,20 @@ def merge_model_config_put(
         for k, v in incoming_engines.items():
             if k not in VALID_ENGINE_IDS or not isinstance(v, dict):
                 continue
-            section = {name: value for name, value in v.items() if name not in MODEL_NAME_KEYS}
+            section = {
+                name: value
+                for name, value in v.items()
+                if name not in MODEL_NAME_KEYS and name not in MEDIA_TASK_CONFIG_KEYS
+            }
             merged_engines[k] = _strip_empty_values(section)
     else:
-        reserved = frozenset({"engine", "engines", *MODEL_NAME_KEYS})
+        reserved = frozenset({"engine", "engines", *MODEL_NAME_KEYS, *MEDIA_TASK_CONFIG_KEYS})
         incoming = _strip_empty_values({k: v for k, v in body.items() if k not in reserved})
         section = dict((existing["engines"] or {}).get(eng) or {})
         section.update(incoming)
         merged_engines[eng] = section
-    return {"engine": eng, **names, "engines": merged_engines}
+    media = _merge_media_task_fields(body, media_task_config_fields(existing))
+    return {"engine": eng, **names, **media, "engines": merged_engines}
 
 
 def _section_has_settings(section: Any) -> bool:

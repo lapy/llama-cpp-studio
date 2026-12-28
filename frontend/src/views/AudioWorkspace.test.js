@@ -2,7 +2,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils'
 
 import { audioContractFixture, audioParamRegistryFixture } from '@/test-fixtures/audioContract'
-import { DEFAULT_AUDIO_ENGINE_ID } from '@/engines/registry'
 
 const toastAdd = vi.fn()
 const push = vi.fn()
@@ -30,7 +29,10 @@ vi.mock('primevue/useconfirm', () => ({
   useConfirm: () => ({ require: (...args) => confirmRequire(...args) }),
 }))
 
-const AUDIO_ENGINE = { id: DEFAULT_AUDIO_ENGINE_ID, label: 'audio.cpp', enabled: true }
+// Generic descriptor fixture: the workspace discovers the audio engine from
+// `ui_kind` and renders whatever id/label the descriptor provides.
+const AUDIO_ENGINE_ID = 'audio-engine'
+const AUDIO_ENGINE = { id: AUDIO_ENGINE_ID, label: 'Audio Engine', ui_kind: 'audio', enabled: true }
 let engineDescriptors = [AUDIO_ENGINE]
 let systemStatus = { proxy_status: { healthy: true, port: 2000 } }
 let audioQuantizations = []
@@ -83,37 +85,37 @@ function makeAudioModels() {
     {
       id: 'audio/asr',
       display_name: 'ASR Demo',
-      format: DEFAULT_AUDIO_ENGINE_ID,
+      format: AUDIO_ENGINE_ID,
       is_active: true,
-      config: { engine: DEFAULT_AUDIO_ENGINE_ID },
+      config: { engine: AUDIO_ENGINE_ID },
     },
     {
       id: 'audio/ace',
       display_name: 'ACE-Step',
-      format: DEFAULT_AUDIO_ENGINE_ID,
+      format: AUDIO_ENGINE_ID,
       is_active: true,
-      config: { engine: DEFAULT_AUDIO_ENGINE_ID },
+      config: { engine: AUDIO_ENGINE_ID },
     },
     {
       id: 'audio/heartmula',
       display_name: 'HeartMuLa',
-      format: DEFAULT_AUDIO_ENGINE_ID,
+      format: AUDIO_ENGINE_ID,
       is_active: true,
-      config: { engine: DEFAULT_AUDIO_ENGINE_ID },
+      config: { engine: AUDIO_ENGINE_ID },
     },
     {
       id: 'audio/tts',
       display_name: 'TTS Demo',
-      format: DEFAULT_AUDIO_ENGINE_ID,
+      format: AUDIO_ENGINE_ID,
       is_active: true,
-      config: { engine: DEFAULT_AUDIO_ENGINE_ID },
+      config: { engine: AUDIO_ENGINE_ID },
     },
     {
       id: 'audio/sep',
       display_name: 'Demucs',
-      format: DEFAULT_AUDIO_ENGINE_ID,
+      format: AUDIO_ENGINE_ID,
       is_active: true,
-      config: { engine: DEFAULT_AUDIO_ENGINE_ID },
+      config: { engine: AUDIO_ENGINE_ID },
     },
   ]
 }
@@ -213,7 +215,7 @@ const mountStubs = {
   PageHeader: {
     props: ['title', 'description'],
     template:
-      '<header class="page-header"><h1 class="page-title">{{ title }}</h1><p v-if="description" class="page-header__description">{{ description }}</p><slot name="meta" /><slot name="actions" /></header>',
+      '<header class="page-header"><slot name="title"><h1 class="page-title">{{ title }}</h1></slot><p v-if="description" class="page-header__description">{{ description }}</p><slot name="meta" /><slot name="actions" /></header>',
   },
   EmptyState: {
     props: ['title', 'description', 'icon'],
@@ -222,9 +224,10 @@ const mountStubs = {
   RouterLink: true,
 }
 
-function mountWorkspace() {
+function mountWorkspace({ props = {} } = {}) {
   return mount(AudioWorkspace, {
     attachTo: document.body,
+    props,
     global: {
       directives: { tooltip: () => {} },
       stubs: mountStubs,
@@ -272,6 +275,7 @@ describe('AudioWorkspace', () => {
   beforeEach(() => {
     routeQuery.model = undefined
     routeQuery.tab = undefined
+    delete routeQuery.view
     engineDescriptors = [AUDIO_ENGINE]
     systemStatus = { proxy_status: { healthy: true, port: 2000 } }
     audioQuantizations = makeAudioModels()
@@ -609,6 +613,34 @@ describe('AudioWorkspace', () => {
     expect(input.text).toBe('hello')
   })
 
+  it('forwards a preset-owned voice id even when the engine schema omits that field', async () => {
+    routeQuery.model = 'audio/tts'
+    paramRegistryFor = () =>
+      audioParamRegistryFixture({
+        workspace_request_fields: [
+          { key: 'text', label: 'Text', type: 'textarea', nested: false, required: true },
+          { key: 'voice_ref', label: 'Voice ref', type: 'string', nested: false },
+        ],
+      })
+    getModelConfig.mockResolvedValue({
+      task: 'tts',
+      model_alias: 'demo',
+      speech_defaults: {},
+      default_voice_preset: 'alba',
+      voice_presets: { alba: { voice_id: 'alba' } },
+    })
+    runAudioTask.mockResolvedValue({ audio: wavBase64(), sample_rate: 24000, channels: 1 })
+    const wrapper = mountWorkspace()
+    await flushPromises()
+
+    await wrapper.get('#audio-task-text').setValue('hello')
+    await wrapper.find('button[data-label="Run task"]').trigger('click')
+    await flushPromises()
+
+    const input = runAudioTask.mock.calls[0][0].input
+    expect(input).toEqual({ text: 'hello', voice_id: 'alba' })
+  })
+
   it('rejects invalid JSON drafts and submits an object JSON value', async () => {
     routeQuery.model = 'audio/tts'
     paramRegistryFor = () =>
@@ -783,8 +815,8 @@ describe('AudioWorkspace', () => {
     const wrapper = mountWorkspace()
     await flushPromises()
 
-    expect(wrapper.text()).toContain('audio.cpp is disabled')
-    expect(wrapper.text()).toContain('AUDIO_CPP_ENABLED')
+    expect(wrapper.text()).toContain('Audio Engine is disabled')
+    expect(wrapper.text()).toContain('server setting')
     expect(wrapper.find('button[data-label="Search models"]').exists()).toBe(false)
     expect(wrapper.find('button[data-label="Open Engines"]').exists()).toBe(true)
   })
@@ -796,20 +828,20 @@ describe('AudioWorkspace', () => {
     const wrapper = mountWorkspace()
     await flushPromises()
 
-    expect(wrapper.text()).toContain('audio.cpp engine unavailable')
+    expect(wrapper.text()).toContain('Audio engine unavailable')
     expect(wrapper.find('button[data-label="Search models"]').exists()).toBe(false)
     expect(wrapper.find('button[data-label="Open Engines"]').exists()).toBe(true)
   })
 
   it('renders a 409 contract failure without claiming the workspace can run', async () => {
-    contractFailure = errorResponse(409, 'No composed audio.cpp contract is available.')
+    contractFailure = errorResponse(409, 'No composed audio contract is available.')
     routeQuery.model = 'audio/tts'
     getModelConfig.mockResolvedValue({ task: 'tts', model_alias: 'tts-demo' })
 
     const wrapper = mountWorkspace()
     await flushPromises()
 
-    expect(wrapper.text()).toContain('No composed audio.cpp contract is available')
+    expect(wrapper.text()).toContain('No composed audio contract is available')
     expect(wrapper.find('button[data-label="Retry capabilities"]').exists()).toBe(true)
     expect(wrapper.find('button[data-label="Run task"]').element.disabled).toBe(true)
   })
@@ -837,7 +869,7 @@ describe('AudioWorkspace', () => {
 
     const header = wrapper.get('.page-header')
     expect(header.get('h1').text()).toBe('Audio')
-    expect(header.get('.page-header__description').text()).toContain('audio.cpp model')
+    expect(header.get('.page-header__description').text()).toContain('audio model')
 
     const modelContext = wrapper
       .findAll('.page-section')
@@ -930,5 +962,138 @@ describe('AudioWorkspace', () => {
       expect.objectContaining({ header: 'Confirm model start' }),
     )
     expect(toastAdd).not.toHaveBeenCalledWith(expect.objectContaining({ summary: 'Start failed' }))
+  })
+
+  it('renders an embedded section heading without page padding while keeping actions and meta', async () => {
+    routeQuery.model = 'audio/tts'
+    getModelConfig.mockResolvedValue({ task: 'tts', model_alias: 'tts-demo' })
+
+    const wrapper = mountWorkspace({ props: { embedded: true } })
+    await flushPromises()
+
+    const root = wrapper.get('.audio-workspace')
+    expect(root.classes()).toContain('audio-workspace--embedded')
+    expect(root.classes()).not.toContain('page-shell')
+    expect(wrapper.find('h1').exists()).toBe(false)
+    const header = wrapper.get('.page-header')
+    expect(header.get('h2').text()).toBe('Audio')
+    expect(header.get('.page-header__description').text()).toContain('saved to Gallery')
+    expect(wrapper.find('button[aria-label="Refresh audio models"]').exists()).toBe(true)
+    expect(wrapper.find('button[data-label="Configure"]').exists()).toBe(true)
+    expect(wrapper.findAll('tag-stub').map((tag) => tag.attributes('value'))).toContain(
+      'Inference proxy ready',
+    )
+  })
+
+  it('keeps the hub view query when it writes the selected model and tab', async () => {
+    routeQuery.view = 'audio'
+
+    const wrapper = mountWorkspace({ props: { embedded: true } })
+    await flushPromises()
+
+    expect(replace).toHaveBeenCalledWith({
+      query: expect.objectContaining({
+        view: 'audio',
+        model: 'audio/asr',
+        tab: 'task',
+      }),
+    })
+    expect(wrapper.find('[data-testid="audio-engine-version"]').exists()).toBe(true)
+  })
+
+  it('emits the completed task result with request and model metadata for gallery persistence', async () => {
+    routeQuery.model = 'audio/tts'
+    getModelConfig.mockResolvedValue({ task: 'tts', model_alias: 'tts-demo' })
+    runAudioTask.mockResolvedValue({
+      audio: wavBase64(),
+      sample_rate: 24000,
+      channels: 1,
+      timing: { wall_ms: 5 },
+    })
+
+    const wrapper = mountWorkspace()
+    await flushPromises()
+
+    await wrapper.find('textarea').setValue('Hello there')
+    await wrapper.find('button[data-label="Run task"]').trigger('click')
+    await flushPromises()
+
+    const events = wrapper.emitted('result')
+    expect(events).toHaveLength(1)
+    const payload = events[0][0]
+    expect(payload).toMatchObject({
+      model_id: 'audio/tts',
+      model_label: 'TTS Demo',
+      task: 'tts',
+      task_label: 'Speech',
+      input: { text: 'Hello there' },
+    })
+    expect(payload.meta).toMatchObject({ sample_rate: 24000, channels: 1 })
+    expect(payload.clips).toHaveLength(1)
+    expect(payload.clips[0]).toMatchObject({
+      filename: 'audio.wav',
+      label: 'Speech',
+      sample_rate: 24000,
+      channels: 1,
+    })
+    expect(payload.clips[0].blob).toBeInstanceOf(Blob)
+    expect(payload.clips[0].blob.size).toBe(4)
+    expect(wrapper.find('audio.audio-player').exists()).toBe(true)
+  })
+
+  it('emits one labelled clip per named output for multi-output tasks', async () => {
+    routeQuery.model = 'audio/sep'
+    routeQuery.tab = 'separate'
+    paramRegistryFor = () =>
+      audioParamRegistryFixture({
+        workspace_request_fields: [
+          { key: 'audio', label: 'Audio', type: 'string', nested: false, required: true },
+        ],
+      })
+    getModelConfig.mockResolvedValue({
+      family: 'htdemucs',
+      task: 'sep',
+      model_alias: 'sep-demo',
+    })
+    const b64 = wavBase64()
+    runAudioTask.mockResolvedValue({
+      named_audio_outputs: [
+        { id: 'drums', audio: b64, sample_rate: 44100, channels: 2 },
+        { id: 'vocals', audio: b64, sample_rate: 44100, channels: 2 },
+      ],
+      timing: { wall_ms: 9 },
+    })
+
+    const wrapper = mountWorkspace()
+    await flushPromises()
+
+    await wrapper.find('#audio-task-audio').setValue('/data/mix.wav')
+    await wrapper.find('button[data-label="Separate"]').trigger('click')
+    await flushPromises()
+
+    const payload = wrapper.emitted('result')[0][0]
+    expect(payload.model_id).toBe('audio/sep')
+    expect(payload.model_label).toBe('Demucs')
+    expect(payload.task).toBe('sep')
+    expect(payload.task_label).toBe('Separate')
+    expect(payload.clips.map((clip) => clip.label)).toEqual(['drums', 'vocals'])
+    expect(payload.clips.map((clip) => clip.filename)).toEqual(['drums.wav', 'vocals.wav'])
+    expect(payload.clips[0]).toMatchObject({ sample_rate: 44100, channels: 2 })
+  })
+
+  it('does not emit a result event when the task fails', async () => {
+    routeQuery.model = 'audio/tts'
+    getModelConfig.mockResolvedValue({ task: 'tts', model_alias: 'tts-demo' })
+    runAudioTask.mockRejectedValue(new Error('Task failed upstream'))
+
+    const wrapper = mountWorkspace()
+    await flushPromises()
+
+    await wrapper.find('textarea').setValue('Hello there')
+    await wrapper.find('button[data-label="Run task"]').trigger('click')
+    await flushPromises()
+
+    expect(wrapper.emitted('result')).toBeUndefined()
+    expect(wrapper.text()).toContain('Task failed upstream')
   })
 })

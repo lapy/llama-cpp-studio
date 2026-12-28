@@ -47,7 +47,11 @@ from backend.engines.llama_cpp.server_exec import (
 from backend.logging_config import get_logger
 
 
-from backend.models.config import effective_model_config_from_raw, merge_model_config_put
+from backend.models.config import (
+    MEDIA_TASK_CONFIG_KEYS,
+    effective_model_config_from_raw,
+    merge_model_config_put,
+)
 
 
 from backend.proxy.client import MODEL_START_BUDGET_SECONDS
@@ -77,6 +81,7 @@ _ALLOWED_NONCANONICAL_KEYS = frozenset(
         "swap_aliases",
         "runtime_env",
         "runtime_env_unset",
+        *MEDIA_TASK_CONFIG_KEYS,
         "gpu_mode",
         "gpu_devices",
         "sglang_runtime",

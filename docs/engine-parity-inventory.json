@@ -609,16 +609,16 @@
           "count": 2,
           "file": "backend/proxy/commands.py",
           "lines": [
-            502,
-            638
+            507,
+            643
           ]
         },
         {
           "count": 2,
           "file": "backend/routes/engines.py",
           "lines": [
-            42,
-            64
+            45,
+            67
           ]
         },
         {
@@ -941,10 +941,10 @@
           "count": 4,
           "file": "backend/proxy/commands.py",
           "lines": [
-            352,
-            457,
-            463,
-            490
+            357,
+            462,
+            468,
+            495
           ]
         },
         {
@@ -1029,7 +1029,7 @@
           "count": 1,
           "file": "backend/main.py",
           "lines": [
-            457
+            478
           ]
         },
         {
@@ -1392,11 +1392,11 @@
           "count": 5,
           "file": "backend/proxy/commands.py",
           "lines": [
-            352,
             357,
-            393,
-            467,
-            490
+            362,
+            398,
+            472,
+            495
           ]
         },
         {
@@ -1538,7 +1538,7 @@
           "count": 1,
           "file": "backend/main.py",
           "lines": [
-            457
+            478
           ]
         },
         {
@@ -1566,7 +1566,7 @@
           "count": 1,
           "file": "backend/routes/models.py",
           "lines": [
-            558
+            559
           ]
         },
         {
@@ -1832,7 +1832,7 @@
           "count": 1,
           "file": "backend/proxy/studio/registry.py",
           "lines": [
-            126
+            145
           ]
         },
         {
@@ -2060,7 +2060,14 @@
           "count": 1,
           "file": "backend/proxy/studio/registry.py",
           "lines": [
-            126
+            145
+          ]
+        },
+        {
+          "count": 1,
+          "file": "frontend/src/components/layout/WorkspaceNavigator.vue",
+          "lines": [
+            98
           ]
         },
         {
@@ -2075,13 +2082,6 @@
           "file": "frontend/src/components/ParseCommandDialog.vue",
           "lines": [
             23
-          ]
-        },
-        {
-          "count": 1,
-          "file": "frontend/src/components/layout/WorkspaceNavigator.vue",
-          "lines": [
-            98
           ]
         },
         {
@@ -2614,7 +2614,7 @@
           "count": 1,
           "file": "backend/proxy/studio/registry.py",
           "lines": [
-            126
+            145
           ]
         },
         {
@@ -4094,6 +4094,128 @@
     {
       "engines": [],
       "methods": [
+        "GET",
+        "HEAD"
+      ],
+      "path": "/api/media/artifacts/{job_id}",
+      "responses": {
+        "GET": "unknown",
+        "HEAD": "unknown"
+      }
+    },
+    {
+      "engines": [],
+      "methods": [
+        "POST"
+      ],
+      "path": "/api/media/assets",
+      "responses": {
+        "POST": "MediaAssetResponse"
+      }
+    },
+    {
+      "engines": [],
+      "methods": [
+        "GET"
+      ],
+      "path": "/api/media/assets/{asset_id}",
+      "responses": {
+        "GET": "unknown"
+      }
+    },
+    {
+      "engines": [],
+      "methods": [
+        "GET",
+        "POST"
+      ],
+      "path": "/api/media/audio-results",
+      "responses": {
+        "GET": "AudioResultListResponse",
+        "POST": "AudioResultResponse"
+      }
+    },
+    {
+      "engines": [],
+      "methods": [
+        "DELETE",
+        "GET"
+      ],
+      "path": "/api/media/audio-results/{audio_id}",
+      "responses": {
+        "DELETE": "empty",
+        "GET": "AudioResultResponse"
+      }
+    },
+    {
+      "engines": [],
+      "methods": [
+        "GET",
+        "HEAD"
+      ],
+      "path": "/api/media/audio-results/{audio_id}/audio",
+      "responses": {
+        "GET": "unknown",
+        "HEAD": "unknown"
+      }
+    },
+    {
+      "engines": [],
+      "methods": [
+        "GET",
+        "POST"
+      ],
+      "path": "/api/media/jobs",
+      "responses": {
+        "GET": "MediaJobListResponse",
+        "POST": "MediaJobResponse"
+      }
+    },
+    {
+      "engines": [],
+      "methods": [
+        "DELETE",
+        "GET"
+      ],
+      "path": "/api/media/jobs/{job_id}",
+      "responses": {
+        "DELETE": "empty",
+        "GET": "MediaJobResponse"
+      }
+    },
+    {
+      "engines": [],
+      "methods": [
+        "POST"
+      ],
+      "path": "/api/media/jobs/{job_id}/cancel",
+      "responses": {
+        "POST": "MediaJobResponse"
+      }
+    },
+    {
+      "engines": [],
+      "methods": [
+        "GET"
+      ],
+      "path": "/api/media/jobs/{job_id}/events",
+      "responses": {
+        "GET": "unknown"
+      }
+    },
+    {
+      "engines": [],
+      "methods": [
+        "GET"
+      ],
+      "path": "/api/media/presets",
+      "responses": {
+        "GET": "MediaPresetsResponse"
+      }
+    },
+    {
+      "engines": [],
+      "methods": [
         "GET"
       ],
       "path": "/api/metrics",
@@ -4874,6 +4996,16 @@
       "methods": [
         "POST"
       ],
+      "path": "/v1/images/generations",
+      "responses": {
+        "POST": "unknown"
+      }
+    },
+    {
+      "engines": [],
+      "methods": [
+        "POST"
+      ],
       "path": "/v1/tasks/batch",
       "responses": {
         "POST": "unknown"
@@ -4915,6 +5047,16 @@
         "POST"
       ],
       "path": "/v1/tasks/unload_models",
+      "responses": {
+        "POST": "unknown"
+      }
+    },
+    {
+      "engines": [],
+      "methods": [
+        "POST"
+      ],
+      "path": "/v1/videos/generations",
       "responses": {
         "POST": "unknown"
       }

@@ -6,7 +6,7 @@ behavior migration. Inputs to the parity checklist for
 for machine consumption.
 
 - Engines: 14
-- `/api` routes: 127
+- `/api` routes: 140
 - Scanner kinds dispatched: audio_cpp, llama_help
 - Shadow definitions loaded: 14
 
@@ -152,6 +152,17 @@ Persisted defaults each engine must keep producing after migration
 | `/api/inference/keys/{key_id}` | DELETE → empty, PATCH → unknown | — |
 | `/api/inference/keys/{key_id}/rotate` | POST → unknown | — |
 | `/api/live` | GET → unknown | — |
+| `/api/media/artifacts/{job_id}` | GET → unknown, HEAD → unknown | — |
+| `/api/media/assets` | POST → MediaAssetResponse | — |
+| `/api/media/assets/{asset_id}` | GET → unknown | — |
+| `/api/media/audio-results` | GET → AudioResultListResponse, POST → AudioResultResponse | — |
+| `/api/media/audio-results/{audio_id}` | DELETE → empty, GET → AudioResultResponse | — |
+| `/api/media/audio-results/{audio_id}/audio` | GET → unknown, HEAD → unknown | — |
+| `/api/media/jobs` | GET → MediaJobListResponse, POST → MediaJobResponse | — |
+| `/api/media/jobs/{job_id}` | DELETE → empty, GET → MediaJobResponse | — |
+| `/api/media/jobs/{job_id}/cancel` | POST → MediaJobResponse | — |
+| `/api/media/jobs/{job_id}/events` | GET → unknown | — |
+| `/api/media/presets` | GET → MediaPresetsResponse | — |
 | `/api/metrics` | GET → string | — |
 | `/api/model-catalog/import` | POST → unknown | — |
 | `/api/model-catalog/install` | POST → unknown | — |
@@ -227,8 +238,10 @@ Persisted defaults each engine must keep producing after migration
 | `/v1/audio/transcriptions/details` | POST → unknown | — |
 | `/v1/audio/{rest}` | DELETE → unknown, GET → unknown, HEAD → unknown, OPTIONS → unknown, PATCH → unknown, POST → unknown, PUT → unknown | — |
 | `/v1/batches/transcriptions` | POST → unknown | — |
+| `/v1/images/generations` | POST → unknown | — |
 | `/v1/tasks/batch` | POST → unknown | — |
 | `/v1/tasks/run` | POST → unknown | — |
 | `/v1/tasks/stream` | POST → unknown | — |
 | `/v1/tasks/unload_all_models` | POST → unknown | — |
 | `/v1/tasks/unload_models` | POST → unknown | — |
+| `/v1/videos/generations` | POST → unknown | — |

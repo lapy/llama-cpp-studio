@@ -1,0 +1,31 @@
+Render MiniMax-H3-Image INT8 or NVFP4 prompts as PNG files on V100 GPUs
+
+Usage: onecat image [OPTIONS] --model <MODEL> --out <OUT> --prompt <PROMPT>...
+
+Options:
+      --model <MODEL>
+          Directory containing tokenizer.json and the three H3 checkpoint subdirectories
+      --prompt <PROMPT>...
+          Repeat this flag to run several prompts with one set of resident weights
+      --literal-prompt
+          Preserve short prompts verbatim, disabling local composition hints [default: false]
+      --size <SIZE>
+          Comma-separated output WIDTHxHEIGHT sizes, 256 to 2048 px per side [possible values: 1024x1024, 1344x768, 768x1344, 1280x720, 1920x1080] [default: 1024x1024]
+      --min-generation-area <MIN_GENERATION_AREA>
+          Minimum generation area in pixels before Lanczos resizing. Use 1024 for native speed and the original crop [default: 4194304]
+      --seed <SEED>
+          Deterministic RNG seed [default: 42]
+      --repeat <REPEAT>
+          Repeat each shape with identical noise for latency and determinism checks [default: 1]
+      --compact
+          Use two GPUs, with packed weights on each
+      --low-vram
+          Keep packed weights on four GPUs. Automatic below 25 GiB free per GPU
+      --nvfp4-dit
+          Select the NVFP4 diffusion checkpoint (experimental)
+      --nvfp4-text
+          Select the NVFP4 AWQ text encoder (experimental)
+      --out <OUT>
+          Output directory for numbered PNG files
+  -h, --help
+          Print help

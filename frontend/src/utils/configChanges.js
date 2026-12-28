@@ -16,6 +16,9 @@ const TOP_LEVEL_LABELS = {
   gpu_devices: 'GPU devices',
   load_options: 'Load options',
   session_options: 'Session options',
+  media_task_handler: 'Media task handler',
+  media_task_presets: 'Media task presets',
+  media_task_gpu_profiles: 'Media task GPU profiles',
 }
 
 const ROUTING_KEYS = new Set(['model_alias', 'swap_aliases', 'set_params_by_id'])
@@ -27,6 +30,9 @@ const RUNTIME_KEYS = new Set([
   'gpu_devices',
   'load_options',
   'session_options',
+  'media_task_handler',
+  'media_task_presets',
+  'media_task_gpu_profiles',
 ])
 const INTERNAL_KEYS = new Set(['engines', 'last_reviewed_fingerprint'])
 
@@ -83,6 +89,12 @@ function summarizeAliases(value) {
 
 function summarizeValue(key, value) {
   if (key === 'set_params_by_id') return summarizeAliases(value)
+  if (key === 'media_task_presets' || key === 'media_task_gpu_profiles') {
+    if (!value || typeof value !== 'object' || Array.isArray(value)) return inlineValue(value)
+    const entries = Object.entries(value)
+    if (!entries.length) return 'Default'
+    return entries.map(([kind, choice]) => `${kind}=${inlineValue(choice)}`).join(', ')
+  }
   if (key === 'runtime_env' && value && typeof value === 'object' && !Array.isArray(value)) {
     const entries = Object.entries(value)
     if (!entries.length) return 'None'

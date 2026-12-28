@@ -9,9 +9,13 @@ from typing import Any, Dict, List, Optional
 
 from backend.models.config import (
     DEFAULT_ENGINE,
+    MEDIA_TASK_CONFIG_KEYS,
+    MEDIA_TASK_HANDLER_KEY,
     MODEL_NAME_KEYS,
     VALID_ENGINE_IDS,
+    media_task_config_fields,
     normalize_model_config,
+    validate_media_task_fields,
 )
 
 # Per-model routing; omitted from templates unless explicitly included.
@@ -38,6 +42,7 @@ def extract_template_config(
     for primary/ordinary names; request presets always travel with the snapshot.
     """
     norm = normalize_model_config(normalized)
+    validate_media_task_fields(norm)
     engine = norm.get("engine") or DEFAULT_ENGINE
     if engine not in VALID_ENGINE_IDS:
         engine = DEFAULT_ENGINE
@@ -59,6 +64,9 @@ def extract_template_config(
         if key in ROUTING_ONLY_KEYS and not include_routing:
             continue
         payload[key] = copy.deepcopy(norm[key])
+    for key in MEDIA_TASK_CONFIG_KEYS:
+        if key in norm:
+            payload[key] = copy.deepcopy(norm[key])
     return payload
 
 
@@ -83,6 +91,8 @@ def apply_template_to_config(
     template = normalize_model_config(template_config)
     merged_engines = {k: dict(v) for k, v in (existing.get("engines") or {}).items()}
     merged_names = {key: copy.deepcopy(existing[key]) for key in MODEL_NAME_KEYS if key in existing}
+    existing_media = media_task_config_fields(existing)
+    merged_media = copy.deepcopy(existing_media)
 
     target_engine = existing.get("engine") or DEFAULT_ENGINE
     if target_engine not in VALID_ENGINE_IDS:
@@ -117,7 +127,12 @@ def apply_template_to_config(
     elif apply_engines == "routing":
         result_engine = target_engine
         _copy_names(ROUTING_APPLY_KEYS)
-        return {"engine": result_engine, **merged_names, "engines": merged_engines}
+        return {
+            "engine": result_engine,
+            **merged_names,
+            **merged_media,
+            "engines": merged_engines,
+        }
     else:
         section = template_engines.get(template_engine)
         if isinstance(section, dict):
@@ -129,7 +144,15 @@ def apply_template_to_config(
     _copy_names(["set_params_by_id"])
     if include_routing:
         _copy_names(ROUTING_ONLY_KEYS)
-    return {"engine": result_engine, **merged_names, "engines": merged_engines}
+    template_media = media_task_config_fields(template)
+    if template_media.get(MEDIA_TASK_HANDLER_KEY):
+        merged_media = template_media
+    return {
+        "engine": result_engine,
+        **merged_names,
+        **merged_media,
+        "engines": merged_engines,
+    }
 
 
 def new_template_record(

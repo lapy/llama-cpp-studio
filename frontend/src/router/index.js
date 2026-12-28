@@ -22,8 +22,16 @@ const routes = [
   {
     path: '/audio',
     name: 'audio',
-    meta: { title: 'Audio' },
-    component: () => import('@/views/AudioWorkspace.vue'),
+    redirect: (to) => ({
+      name: 'media',
+      query: { ...to.query, view: 'audio' },
+    }),
+  },
+  {
+    path: '/media',
+    name: 'media',
+    meta: { title: 'Media' },
+    component: () => import('@/views/MediaHubView.vue'),
   },
   {
     path: '/search',

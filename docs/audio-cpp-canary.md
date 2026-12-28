@@ -131,10 +131,10 @@ Exit status is `0` when every check passed (warnings allowed) and `1` otherwise.
 
 `backend/tests/fixtures/audio_cpp_v093_list_loaders.json` is a trimmed real capture from `v0.9.3` (8 of 133 families, all three advertised endpoints, and the newer `wake`/`cls`/`midi`/`turn` task vocabulary). The real payload uses a family-keyed `loaders` object, not a list; keep that shape when refreshing it.
 
-Capture a new payload on a host whose glibc can run the release (the dev box at `10.0.1.9:2223` runs glibc 2.39, which runs `v0.9.3`'s CPU prebuilt):
+Capture a new payload on a host whose glibc can run the release (for example, a dev host running glibc 2.39, which runs `v0.9.3`'s CPU prebuilt):
 
 ```bash
-ssh -p 2223 10.0.1.9
+ssh -p <ssh-port> <dev-host>
 mkdir -p /tmp/audio-cpp-fixture && cd /tmp/audio-cpp-fixture
 tag=v0.9.3
 curl -fL -o "$tag.tar.gz" \

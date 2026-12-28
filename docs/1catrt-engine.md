@@ -153,6 +153,51 @@ The probe is declared in YAML (`serve --help`), and discovery reuses the same
 `server_binary_path` resolver as launch. The parser fixture is a captured
 v2.0.0 `onecat serve --help` output.
 
+## One-shot media jobs
+
+The definition also declares `one_shot_jobs` for MiniMax H3 on V100 GPUs: `onecat video`
+(Ref2VA, 3–15 s, 24 fps MP4 with 32 kHz stereo audio) and `onecat image` (PNG). They run
+through the **Media → Generate** tab and `/api/media/*` job runner, or can be selected as a
+model's `media_task_handler` so `POST /v1/images/generations` and
+`POST /v1/videos/generations` enqueue the matching preset (`minimax_h3_image`,
+`minimax_h3_ref2va_turbo8`). The serving `onecat serve` process is not used for these jobs;
+with no handler selected those endpoints plain-forward to the model's serving engine.
+These 1CatRT names and values are manifest data; the generic Media runner, OpenAI task path,
+gallery and workspace code contain no 1CatRT-specific branch, preset or flag.
+
+The manifest requires 1CatRT 2.1.0 (`onecat --version` matches `2.1.x`) and
+`onecat doctor --json` reporting C ABI `20401` and `healthy: true`. Probes run with
+`CUDA_VISIBLE_DEVICES` set to the union of the declared GPU-profile devices (0–3), then scan
+`video --help` and `image --help` for every bound flag. GPU profiles are `4× V100 TP4`
+(devices 0–3) and `2× V100 TP2` with `--compact` (devices 0–1); both use a 1024 MiB
+free-VRAM floor. The video preset (`minimax_h3_ref2va_turbo8`) reads
+`/models/MiniMax-H3-Ref2VA`; its Turbo 8-step LoRA
+auto-loads from the model directory's `loras/` (no `--lora` is passed). The image preset
+(`minimax_h3_image`) reads `/models/MiniMax-H3-Image`. These are the manifest's declared
+default paths, editable in the definition. The manifest exposes all seven upstream video
+aspect ratios (`21:9`, `16:9`, `4:3`, `1:1`, `3:4`, `9:16`, `9:21`), reference images only and
+one prompt per job. See
+[Generic one-shot media job runner](media-job-runner.md) and its
+[validation boundary](media-job-runner-validation.md).
+
+**Real-hardware check (2026-12-28).** On an isolated Unraid dev container with a 1CatRT 2.1.0
+source build, 4× V100-SXM2-32GB and an additional SM86 RTX 3090 Ti: `onecat --version` was
+`onecat 2.1.0`, and doctor reported ABI 20401 with an sm70 backend. All five GPUs visible
+made doctor unhealthy; `CUDA_VISIBLE_DEVICES=0,1,2,3` reported `healthy: true`, matching the
+manifest probe's device union. Real jobs completed: image 1024×1024 through the Media UI
+(34.156 s; a later run took 32.436 s) and management-origin OpenAI `url` (34.75 s), with native-origin image `url` in
+33.79 s; video through the Media UI (67.974 s) and management-origin OpenAI `b64_json`
+(67.66 s; 864×480, 3.042 s, 24 fps, H.264 + AAC 32 kHz stereo). The final unified Gallery
+held 8 completed outputs (1 audio + 7 visual). The real video CLI emitted
+only `load` and final JSON, so UI progress went loading → muxing → completed; do not claim
+real per-step video progress. TP2 and an exhaustive parameter matrix were not run; see the
+[validation record](media-job-runner-validation.md#real-hardware-validation-2026-12-28).
+
+Running a media job evicts overlapping resident models and waits for VRAM to drain; while its
+lease is held, a resident `onecat` server start on overlapping GPUs is refused with HTTP 503
+and `Retry-After: 30`. Earlier 1CatRT installs (for example 2.0.x with ABI 20302) remain
+usable for `serve` but fail the media readiness checks.
+
 ## Managed caches
 
 The profile declares `XDG_CACHE_HOME`, `CUDA_CACHE_PATH` and

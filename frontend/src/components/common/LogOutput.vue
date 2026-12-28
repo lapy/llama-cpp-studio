@@ -62,7 +62,7 @@
         type="button"
         class="log-action"
         :aria-pressed="following ? 'true' : 'false'"
-        :aria-label="following ? 'Follow log output' : 'Resume following log output'"
+        :aria-label="following ? 'Following log output' : 'Resume following log output'"
         :title="following ? 'Following new output' : 'Follow new output'"
         @click="resumeFollow"
       >
