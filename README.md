@@ -241,6 +241,14 @@ Studio management origin. Optional per-kind preset and GPU-profile selectors cho
 handler preset/profile, and both origins expose the endpoints. Progress remains available
 in the Media workspace.
 
+**OpenAI-style asynchronous video jobs.** Task-generation video models also expose
+`POST /v1/videos`: it enqueues the job and immediately returns an OpenAI `Video` object;
+`GET /v1/videos/{id}` polls it, `GET /v1/videos/{id}/content` streams the MP4 (Range
+supported), `GET /v1/videos` lists accessible jobs, `POST /v1/videos/{id}/cancel` cancels,
+and `DELETE /v1/videos/{id}` removes a terminal job. Normal serving routes cannot start a
+task-generation model: they return `400 task_generation_model_requires_media_endpoint`
+instead of trying to load the media bundle as an LLM.
+
 ```bash
 curl http://localhost:2000/v1/images/generations \
   -H 'Content-Type: application/json' \

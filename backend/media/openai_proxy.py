@@ -16,6 +16,7 @@ No task resolution or job execution happens here.  A native engine without a
 from __future__ import annotations
 
 from typing import AsyncIterator, Iterable
+from urllib.parse import quote
 
 import anyio
 import httpx
@@ -79,7 +80,7 @@ async def _close_upstream(client: httpx.AsyncClient, upstream: httpx.Response) -
 
 
 async def _open_upstream(
-    request: Request, upstream_path: str
+    request: Request, upstream_path: str, *, method: str = "POST"
 ) -> tuple[httpx.AsyncClient, httpx.Response]:
     from backend.inference_auth import internal_service_key
 
@@ -88,12 +89,12 @@ async def _open_upstream(
     query = request.url.query
     if query:
         url = f"{url}?{query}"
-    body = await request.body()
+    body = await request.body() if method in ("POST", "PUT", "PATCH") else b""
     headers = _filter_headers(request.headers.items())
     headers["X-Studio-Service-Key"] = internal_service_key()
     client = httpx.AsyncClient(timeout=PASSTHROUGH_TIMEOUT, trust_env=False)
     try:
-        outgoing = client.build_request("POST", url, headers=headers, content=body)
+        outgoing = client.build_request(method, url, headers=headers, content=body)
         upstream = await client.send(outgoing, stream=True)
     except BaseException as exc:
         with anyio.CancelScope(shield=True):
@@ -128,6 +129,11 @@ async def _forward_media_task(request: Request, upstream_path: str) -> Streaming
     return _stream_response(client, upstream)
 
 
+async def _forward_read(request: Request, upstream_path: str, method: str) -> StreamingResponse:
+    client, upstream = await _open_upstream(request, upstream_path, method=method)
+    return _stream_response(client, upstream)
+
+
 @router.post("/images/generations")
 async def proxy_image_generations(request: Request):
     """Forward ``POST /v1/images/generations`` to the native proxy."""
@@ -138,6 +144,42 @@ async def proxy_image_generations(request: Request):
 async def proxy_video_generations(request: Request):
     """Forward ``POST /v1/videos/generations`` to the native proxy."""
     return await _forward_media_task(request, "/v1/videos/generations")
+
+
+@router.post("/videos")
+async def proxy_video_create(request: Request):
+    """Forward ``POST /v1/videos`` (OpenAI-style video job creation)."""
+    return await _forward_media_task(request, "/v1/videos")
+
+
+@router.get("/videos")
+async def proxy_video_list(request: Request):
+    return await _forward_read(request, "/v1/videos", "GET")
+
+
+@router.get("/videos/{video_id}")
+async def proxy_video_retrieve(video_id: str, request: Request):
+    return await _forward_read(request, f"/v1/videos/{quote(video_id, safe='')}", "GET")
+
+
+@router.get("/videos/{video_id}/content")
+async def proxy_video_content(video_id: str, request: Request):
+    return await _forward_read(request, f"/v1/videos/{quote(video_id, safe='')}/content", "GET")
+
+
+@router.head("/videos/{video_id}/content")
+async def proxy_video_content_head(video_id: str, request: Request):
+    return await _forward_read(request, f"/v1/videos/{quote(video_id, safe='')}/content", "HEAD")
+
+
+@router.post("/videos/{video_id}/cancel")
+async def proxy_video_cancel(video_id: str, request: Request):
+    return await _forward_read(request, f"/v1/videos/{quote(video_id, safe='')}/cancel", "POST")
+
+
+@router.delete("/videos/{video_id}")
+async def proxy_video_delete(video_id: str, request: Request):
+    return await _forward_read(request, f"/v1/videos/{quote(video_id, safe='')}", "DELETE")
 
 
 __all__ = ["HOP_BY_HOP", "PASSTHROUGH_TIMEOUT", "_filter_headers", "router"]

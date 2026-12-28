@@ -29,6 +29,22 @@ from backend.proxy.studio.ring import EventRing
 logger = get_logger(__name__)
 
 
+def process_start_ticks(pid: int) -> str:
+    """Return the Linux `/proc/<pid>/stat` start-time field, or ``""``."""
+    try:
+        with open(f"/proc/{pid}/stat", "r", encoding="utf-8") as handle:
+            stat = handle.read()
+    except OSError:
+        return ""
+    end = stat.rfind(")")
+    if end < 0:
+        return ""
+    fields = stat[end + 2 :].split()
+    if len(fields) < 20:
+        return ""
+    return fields[19]
+
+
 class RegistryError(RuntimeError):
     """Engine start/lifecycle failure.
 

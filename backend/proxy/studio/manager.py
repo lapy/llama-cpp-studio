@@ -32,7 +32,7 @@ from backend.proxy.studio.runtime_defaults import (
     positive_int,
 )
 from backend.proxy.studio.dataplane import DEFAULT_MAX_BODY_BYTES, ResolvedModel, StudioDataPlane
-from backend.proxy.studio.registry import ProcessRegistry
+from backend.proxy.studio.registry import ProcessRegistry, process_start_ticks
 from backend.proxy.studio.routing import RoutingSnapshot
 from backend.proxy.studio.vram import VramAdmission
 
@@ -317,6 +317,7 @@ class StudioProxyManager:
                     filters=compiled.proxy.filters,
                     routing_revision=routing.revision,
                     engine_id=compiled.proxy.engine_id,
+                    task_generation=getattr(compiled, "task_generation", False),
                 )
             candidates.append(compiled.proxy)
         if not requested and len(candidates) == 1:
@@ -327,6 +328,7 @@ class StudioProxyManager:
                 filters=proxy.filters,
                 routing_revision=routing.revision,
                 engine_id=proxy.engine_id,
+                task_generation=getattr(proxy, "task_generation", False),
             )
         # An unqualified request against several registered models keeps the
         # single running model, matching Studio proxy's default dispatch.
@@ -342,6 +344,7 @@ class StudioProxyManager:
                         filters=proxy.filters,
                         routing_revision=routing.revision,
                         engine_id=proxy.engine_id,
+                        task_generation=getattr(proxy, "task_generation", False),
                     )
         return None
 
@@ -412,7 +415,7 @@ class StudioProxyManager:
             revision=revision,
             launch_id=launch_id,
             pid=pid,
-            start_ticks=_start_ticks(pid),
+            start_ticks=process_start_ticks(pid),
         )
 
     def _model(self, model_id: str) -> Optional[dict[str, Any]]:
@@ -430,18 +433,3 @@ class StudioProxyManager:
         from backend.concurrency import run_blocking
 
         return await run_blocking(self._model, model_id)
-
-
-def _start_ticks(pid: int) -> str:
-    try:
-        with open(f"/proc/{pid}/stat", "r", encoding="utf-8") as handle:
-            stat = handle.read()
-    except OSError:
-        return ""
-    end = stat.rfind(")")
-    if end < 0:
-        return ""
-    fields = stat[end + 2 :].split()
-    if len(fields) < 20:
-        return ""
-    return fields[19]

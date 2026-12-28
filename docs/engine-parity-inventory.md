@@ -6,7 +6,7 @@ behavior migration. Inputs to the parity checklist for
 for machine consumption.
 
 - Engines: 14
-- `/api` routes: 140
+- `/api` routes: 144
 - Scanner kinds dispatched: audio_cpp, llama_help
 - Shadow definitions loaded: 14
 
@@ -244,4 +244,8 @@ Persisted defaults each engine must keep producing after migration
 | `/v1/tasks/stream` | POST → unknown | — |
 | `/v1/tasks/unload_all_models` | POST → unknown | — |
 | `/v1/tasks/unload_models` | POST → unknown | — |
+| `/v1/videos` | GET → unknown, POST → unknown | — |
 | `/v1/videos/generations` | POST → unknown | — |
+| `/v1/videos/{video_id}` | DELETE → unknown, GET → unknown | — |
+| `/v1/videos/{video_id}/cancel` | POST → unknown | — |
+| `/v1/videos/{video_id}/content` | GET → unknown, HEAD → unknown | — |

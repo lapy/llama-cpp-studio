@@ -829,6 +829,32 @@ async def run_openai_media_task(
         return _outcome(exc)
 
 
+async def handle_sync_media_route(
+    *,
+    method: str,
+    path: str,
+    model_id: str,
+    requested_model: str,
+    body: Any,
+    service: Any = None,
+    manifests: Optional[JobManifestRegistry] = None,
+    models: Optional[Iterable[Mapping[str, Any]]] = None,
+) -> Optional[MediaTaskOutcome]:
+    """Run the synchronous image/video-generation route if this is one."""
+    kind = TASK_ENDPOINT_KINDS.get(path) if method == "POST" else None
+    if kind is None:
+        return None
+    return await run_openai_media_task(
+        kind=kind,
+        model_id=model_id,
+        requested_model=requested_model,
+        body=body,
+        service=service,
+        manifests=manifests,
+        models=models,
+    )
+
+
 __all__ = [
     "ENDPOINT_KINDS",
     "KIND_ENDPOINTS",
@@ -839,6 +865,7 @@ __all__ = [
     "MediaTaskPlan",
     "MediaTaskRequest",
     "aspect_ratio_for_size",
+    "handle_sync_media_route",
     "map_media_task_request",
     "media_task_descriptor",
     "media_task_kinds_descriptor",

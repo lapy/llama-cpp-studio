@@ -18,10 +18,7 @@ from urllib.parse import unquote
 import httpx
 
 from backend.audio.shim import AudioShimError
-from backend.media.openai_tasks import (
-    TASK_ENDPOINT_KINDS as _TASK_ENDPOINT_KINDS,
-    run_openai_media_task as _run_openai_media_task,
-)
+from backend.media import openai_videos
 from backend.proxy.studio import audio_transport
 from backend.proxy.studio.accounting import Accounting, AdmissionError
 from backend.proxy.studio.compat import (
@@ -64,6 +61,7 @@ from backend.proxy.studio.responses import (
     send_response_start as _send_response_start,
 )
 from backend.proxy.studio.registry import ProcessRegistry, RegistryError
+from backend.proxy.studio.routing import ResolvedModel
 from backend.proxy.studio.request_query import (
     recorded_request_path,
     strip_credential_pairs as _strip_credential_pairs,
@@ -110,16 +108,6 @@ class NoUpstreamCookieStorage(DefaultCookiePolicy):
 
     def set_ok(self, cookie, request):
         return False
-
-
-@dataclass
-class ResolvedModel:
-    model_id: str
-    use_model_name: Optional[str] = None
-    filters: Optional[dict] = None
-    routing_revision: Optional[str] = None
-    engine_id: Optional[str] = None
-    request_name: Optional[str] = None
 
 
 class StudioDataPlane:
@@ -651,6 +639,17 @@ class StudioDataPlane:
         scope["studio.identity"] = identity
         if await self._admin_route(send, receive, scope, method, path, origin, admin=admin):
             return
+        video = await openai_videos.handle_video_resource_route(
+            method=method,
+            path=path,
+            query=scope.get("query_string", b""),
+            identity=identity,
+        )
+        if video is not None:
+            await openai_videos.send_video_response(
+                video, scope=scope, receive=receive, send=send, origin=origin, trace=trace
+            )
+            return
 
         if scope.get("studio.overloaded"):
             trace["error"] = "queue_full"
@@ -736,20 +735,18 @@ class StudioDataPlane:
                 origin=origin,
             )
             return
-        media_task_kind = _TASK_ENDPOINT_KINDS.get(path) if method == "POST" else None
-        if media_task_kind is not None:
-            outcome = await _run_openai_media_task(
-                kind=media_task_kind,
-                model_id=resolved.model_id,
-                requested_model=requested,
-                body=body,
+        outcome = await openai_videos.handle_task_route(
+            method=method,
+            path=path,
+            resolved=resolved,
+            requested=requested,
+            body=body,
+        )
+        if outcome is not None:
+            await openai_videos.send_video_response(
+                outcome, scope=scope, receive=receive, send=send, origin=origin, trace=trace
             )
-            if outcome is not None:
-                trace["status"] = outcome.status_code
-                if outcome.code:
-                    trace["error"] = outcome.code
-                await _json_response(send, outcome.status_code, outcome.payload, origin=origin)
-                return
+            return
         if method == "GET" and browser_key and path.startswith("/ui/"):
             # Only mint the cookie after canonical model/scope authorization.
             await _redirect_with_ui_cookie(send, scope, browser_key, origin)

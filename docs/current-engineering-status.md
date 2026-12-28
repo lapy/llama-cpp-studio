@@ -27,7 +27,7 @@ Studio runs a modular Python management service, Vue workspace, native inference
 | Operations, admission, progress, reconciliation          | `backend/operations/`                                                     |
 | Audio integration contract and inspection                | `backend/engines/audio_cpp/integration/`, `backend/audio/`                |
 | Generic one-shot media jobs                               | `backend/media/` (`manifest`, `capabilities`, `command`, `progress`, `ffprobe`, `store`, `assets`, `events`, `runner`, `service`, `routes`, `contracts`); `backend/engines/definitions/schema_jobs.py`; `backend/engines/scan/clap_help.py`; `backend/engines/definitions/1catrt.yaml` |
-| OpenAI-style media task routing                           | `backend/media/openai_tasks.py`, `backend/media/openai_proxy.py`, native-proxy dispatch in `backend/proxy/studio/dataplane.py`; engine descriptor metadata in `backend/routes/engines.py`; model-level fields/validation in `backend/models/config.py` and `backend/model_config_templates.py`, accepted through proxy command validation in `backend/proxy/commands.py` |
+| OpenAI-style media task routing                           | `backend/media/openai_tasks.py`, `backend/media/openai_videos.py`, `backend/media/openai_proxy.py`, native-proxy dispatch in `backend/proxy/studio/dataplane.py`; engine descriptor metadata in `backend/routes/engines.py`; model-level fields/validation in `backend/models/config.py` and `backend/model_config_templates.py`, accepted through proxy command validation in `backend/proxy/commands.py` |
 | Persisted audio results                                   | `backend/media/audio_results.py` (SQLite `media_audio_results` + `audio/` files), `backend/media/audio_routes.py` (upload/list/metadata/audio/delete under `/api/media/audio-results`) |
 | Workspace views and feature components                   | `frontend/src/views/`, `frontend/src/components/`                         |
 | Media workspace                                           | `frontend/src/views/MediaHubView.vue` (Audio / Generate / Gallery subtabs), `MediaGalleryView.vue`, `MediaWorkspace.vue`, `AudioWorkspace.vue`, `frontend/src/components/media/` (`MediaGalleryCard`, `MediaJobCard`, ...), `frontend/src/api/media.ts`, `frontend/src/stores/media.js`, `frontend/src/stores/audioGallery.js` |
@@ -137,9 +137,11 @@ loop, so blocking calls must not run on it.
   headers supply duration/sample-rate/channels, and playback/download is an inline
   `FileResponse` with Range/`206` and HEAD. The unified Gallery reads visual jobs
   and audio results from their own APIs.
-- `POST /v1/images/generations` and `POST /v1/videos/generations` are handled by the
-  native proxy; the management origin passes through so model routing and task logic
-  live once. With a model-level `media_task_handler` selected (an
+- `POST /v1/images/generations`, `POST /v1/videos/generations` and the asynchronous
+  OpenAI-style video job routes (`POST /v1/videos`, `GET /v1/videos`, `GET
+  /v1/videos/{id}`, `GET|HEAD /v1/videos/{id}/content`, `POST /v1/videos/{id}/cancel`,
+  `DELETE /v1/videos/{id}`) are handled by the native proxy; the management origin passes
+  through so model routing and task logic live once. With a model-level `media_task_handler` selected (an
   engine declaring `one_shot_jobs`, currently `1catrt`), the proxy maps prompt and
   manifest parameters to a normal media job, waits for its terminal state, and
   returns the OpenAI-style result. With no handler the request takes the existing
@@ -159,8 +161,12 @@ The native proxy also owns the OpenAI-style media generation routes. Engine desc
 expose `media_task_handler` and `media_task_kinds`; model-level `media_task_handler`,
 `media_task_presets` and `media_task_gpu_profiles` decide whether
 `/v1/images/generations` and `/v1/videos/generations` enqueue a one-shot job or plain-forward
-to the serving engine. The management-origin routes are passthroughs to the same native
-handler.
+to the serving engine. Task-generation video models additionally expose the asynchronous
+`/v1/videos` job lifecycle (create, retrieve, list, content, cancel, delete) via
+`backend/media/openai_videos.py`; jobs remain scoped to keys allowed for the producing task
+model. Task-generation models are rejected on serving routes (`400
+task_generation_model_requires_media_endpoint`) instead of launching their media bundle as a
+serving engine. The management-origin routes are passthroughs to the same native handler.
 
 Navigation exposes one **Media** workspace with **Audio**, **Generate** (image and video) and
 **Gallery** subtabs, selected by `?view=` (`generate` is the default). `/audio` redirects to

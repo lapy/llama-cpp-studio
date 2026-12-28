@@ -59,6 +59,16 @@ The change adds automated coverage for:
   configured (fake upstream; no media job created). Regression coverage also checks that
   model-level `media_task_handler` keys survive proxy command validation instead of being
   treated as structured engine arguments.
+- **OpenAI asynchronous video jobs** — `POST /v1/videos` job creation, `Video` object
+  mapping (queued/in-progress/completed/failed, progress, seconds, media-meta size, errors),
+  retrieve, list with `limit`/`order`/`after`, completed-MP4 content with Range/HEAD,
+  cancel, terminal delete, task-model/kind scoping, model-scoped key isolation (list
+  filtering and 404 for other models), management-origin forwarding of all six routes, and
+  rejection of `input_reference`/unsupported operations. Task-generation records carry
+  `task_generation` into the compiled proxy model and are rejected on serving routes with
+  `400 task_generation_model_requires_media_endpoint` before engine acquisition; plain
+  `/v1/videos` calls without a handler still forward unchanged. Parsing/logic lives in
+  `backend/media/openai_videos.py`; no engine launch is required for these tests.
 - **Persisted audio results and the gallery** — audio upload validation (magic bytes and
   content-type/extension fallback, 256 MiB limit, WAV header duration/sample-rate/channels),
   metadata and `input_json` validation, newest-first pagination, audio Range/`HEAD` serving,
