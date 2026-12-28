@@ -57,6 +57,21 @@ class GpuProfileNotFoundError(ManifestError):
     pass
 
 
+MEDIA_DATA_DIR_TOKEN = "{data_dir}"
+
+
+def resolve_media_manifest_path(value: Any) -> str:
+    """Resolve a preset path; ``{data_dir}`` binds the deployment's writable data root."""
+    raw = str(value or "")
+    if raw == MEDIA_DATA_DIR_TOKEN or raw.startswith(MEDIA_DATA_DIR_TOKEN + "/"):
+        from backend.paths import studio_data_dir
+
+        suffix = raw[len(MEDIA_DATA_DIR_TOKEN) :].lstrip("/")
+        root = os.path.normpath(studio_data_dir())
+        return os.path.normpath(os.path.join(root, suffix)) if suffix else root
+    return raw
+
+
 def _as_mapping(value: Any) -> dict[str, Any]:
     if isinstance(value, Mapping):
         return dict(value)
@@ -159,11 +174,11 @@ class PresetSelection:
 
     @property
     def model_path(self) -> str:
-        return str(self.preset.get("model_path") or "")
+        return resolve_media_manifest_path(self.preset.get("model_path"))
 
     @property
     def lora_path(self) -> str:
-        return str(self.preset.get("lora_path") or "")
+        return resolve_media_manifest_path(self.preset.get("lora_path"))
 
     @property
     def allowed_gpu_profiles(self) -> tuple[str, ...]:
@@ -482,4 +497,5 @@ __all__ = [
     "parameter_descriptors",
     "preset_descriptor",
     "reset_manifest_registry",
+    "resolve_media_manifest_path",
 ]

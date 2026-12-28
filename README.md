@@ -116,7 +116,9 @@ model metadata rather than assuming one runtime's options apply to another.
 **Media task models via Search.** Search includes a `Media weights` provider for tasks such as
 MiniMax H3 video and image generation. Download fetches only the pinned components a recipe
 needs (verifying size/SHA-256 and reusing shared components), then registers one managed
-task-generation model per task. Configure opens the normal Model Config page: task kind/preset,
+task-generation model per task. Targets default to `{data_dir}/models/...` under the writable
+Studio data root (not a `/models` mount); absolute overrides remain supported. Configure
+opens the normal Model Config page: task kind/preset,
 GPU profile, reference limit, OpenAI endpoint routing, and default generation parameters are
 editable there, and the model appears in the ordinary Model Library. Recipes and reusable
 components live in a data-only media model catalog separate from the engine definition;
@@ -191,9 +193,11 @@ Requirements:
 - Linux x86_64 with a CUDA 12-compatible NVIDIA driver and **V100 (SM70) GPUs**: `4× V100 TP4`
   (devices 0–3) or `2× V100 TP2` with `--compact` (devices 0–1). V100 32 GB cards are the
   upstream-tested configuration.
-- Model weights at the server-side preset paths (the 1CatRT manifest's declared defaults:
-  `/models/MiniMax-H3-Ref2VA` and `/models/MiniMax-H3-Image`; editable in the definition)
-  and `ffmpeg`/`ffprobe` for video muxing and output verification. The container image
+- Model weights at the server-side preset paths. The 1CatRT manifest defaults resolve
+  `{data_dir}/models/MiniMax-H3-Ref2VA` and `{data_dir}/models/MiniMax-H3-Image` under
+  Studio's writable data root (`/app/data/models/...` in the container), so a `/models`
+  mount is not assumed; absolute overrides remain editable in the definition. Also
+  `ffmpeg`/`ffprobe` for video muxing and output verification. The container image
   includes ffmpeg. Media weights are acquired from the **Media weights** entries in Model
   Search: pinned components are downloaded into the preset paths, SHA-256 verified, and
   registered as a task-generation model. The Media workspace itself does not download

@@ -641,7 +641,7 @@ one_shot_jobs:
         minimax_h3_ref2va_turbo8:
           label: MiniMax H3 Ref2VA · Turbo 8
           description: Ref2VA video with the Turbo 8-step LoRA, on 4-GPU TP4 or 2-GPU compact TP2.
-          model_path: /models/MiniMax-H3-Ref2VA
+          model_path: '{data_dir}/models/MiniMax-H3-Ref2VA'
           allowed_gpu_profiles: [v100_tp4, v100_tp2]
     image:
       label: Image
@@ -709,5 +709,5 @@ one_shot_jobs:
         minimax_h3_image:
           label: MiniMax H3 Image
           description: Six-step H3 text-to-image PNG, on 4-GPU TP4 or 2-GPU compact TP2.
-          model_path: /models/MiniMax-H3-Image
+          model_path: '{data_dir}/models/MiniMax-H3-Image'
           allowed_gpu_profiles: [v100_tp4, v100_tp2]

@@ -133,8 +133,10 @@ audio.cpp 0.9.9. New H3 checkpoints (~80 GB) were staged in the dev container al
 existing installs/models. This was a one-off live run: scripts and the dev container are not
 committed.
 
-**Weights.** The 1CatRT manifest's declared default paths were used; they are editable in
-the definition, not universal paths. At `/models/MiniMax-H3-Ref2VA`:
+**Weights.** At the time of the run the 1CatRT manifest's defaults were `/models/...` and
+this dev container mounted those paths; they remain editable absolute overrides. Today the
+defaults use `{data_dir}/models/...` (production `/app/data/models/...`), because production
+containers do not provide a writable `/models`. At `/models/MiniMax-H3-Ref2VA`:
 `tokenizer.json`,
 `diffusion_models/minimax_h3_ref2va_pruned_int8_convrot.safetensors`,
 `loras/minimax_h3_ref2v_turbo_8step_v1.1_768p_comfyui_bf16.safetensors`,
@@ -280,6 +282,14 @@ Covered by software/browser tests, not by a new real download or GPU run:
   both recipes install, the shared blob downloads once, model records are created and the
   install route dispatches. The real ~81.6 GB transfer was not performed; disk-space
   preflight/retry tuning and throughput were not measured.
+- **Data-root targets (production permission fix).** Production containers mount only the
+  Studio data root (`/app/data`) and do not provide `/models`; the first production H3
+  attempt failed with `PermissionError: [Errno 13] Permission denied: '/models'`. Presets now
+  default to `{data_dir}/models/...`, resolved at runtime to the writable data root
+  (`/app/data/models/...` in the container), while absolute overrides such as `/models/...`
+  remain supported. Tests cover token resolution and that an unwritable target fails before
+  any download starts. The pre-fix failure and the corrected production retry are deployment
+  observations, not a new GPU generation run.
 - **Task model configuration and defaults.** Model Config renders a Task generation section
   for `task_generation.managed` records: task kind/preset (limited to presets sharing the
   installed model directory), GPU profile, reference limit, OpenAI routing toggle and every
@@ -329,8 +339,10 @@ run with an installed 1CatRT 2.1.0 on Unraid:
 
 The `1catrt` manifest exposes this subset and these overrides of the upstream CLI. All of it
 is manifest data, not engine-ID code: changing it requires no code change. Model paths are
-the manifest's declared defaults (`/models/MiniMax-H3-Ref2VA`, `/models/MiniMax-H3-Image`)
-and can be changed in the definition.
+the manifest's declared defaults (`{data_dir}/models/MiniMax-H3-Ref2VA`,
+`{data_dir}/models/MiniMax-H3-Image`; `/app/data/models/...` in the container, with
+`/models/...` above as an explicit override used by the historical hardware run) and can be
+changed in the definition.
 
 - All seven upstream video aspect ratios are offered: `21:9`, `16:9`, `4:3`, `1:1`, `3:4`,
   `9:16`, `9:21` (default `16:9`).

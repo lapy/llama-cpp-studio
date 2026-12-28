@@ -60,6 +60,7 @@ _FLAG_RE = re.compile(r"^--[A-Za-z0-9][A-Za-z0-9_.-]*$")
 _ARTIFACT_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
 _JSON_PATH_RE = re.compile(r"^[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)*$")
 _WINDOWS_ABS_RE = re.compile(r"^[A-Za-z]:[\\/]")
+MEDIA_DATA_DIR_TOKEN = "{data_dir}"
 
 
 # ---------------------------------------------------------------------------
@@ -116,8 +117,18 @@ def _check_regex(pattern: str, name: str, where: str) -> None:
 def _check_absolute_path(name: str, value: Any, where: str) -> str:
     path = _check_str(name, value, where)
     _require("\x00" not in path, f"{name} must not contain NUL bytes", where)
-    absolute = path.startswith("/") or bool(_WINDOWS_ABS_RE.match(path)) or path.startswith("\\\\")
-    _require(absolute, f"{name} must be an absolute path, got {path!r}", where)
+    token_prefix = path == MEDIA_DATA_DIR_TOKEN or path.startswith(MEDIA_DATA_DIR_TOKEN + "/")
+    absolute = (
+        token_prefix
+        or path.startswith("/")
+        or bool(_WINDOWS_ABS_RE.match(path))
+        or path.startswith("\\\\")
+    )
+    _require(
+        absolute,
+        f"{name} must be an absolute path or start with {MEDIA_DATA_DIR_TOKEN}/, got {path!r}",
+        where,
+    )
     parts = [part for part in re.split(r"[\\/]+", path) if part]
     _require(".." not in parts, f"{name} must not contain '..' path segments", where)
     _require("." not in parts, f"{name} must not contain '.' path segments", where)

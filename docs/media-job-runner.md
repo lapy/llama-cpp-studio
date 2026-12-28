@@ -73,6 +73,16 @@ manual staging is accepted, a mismatch is refused rather than overwritten. Share
 are never downloaded twice. Allow roughly weight size plus 2 GiB for the engine `.1cw` pack
 cache; ~160–200 GB free is prudent for both H3 tasks.
 
+**Preset targets are deployment-relative by default.** `model_path` accepts an absolute
+server-side path or a `{data_dir}/...` token resolved at runtime to Studio's writable data
+root (`/app/data` in the container). The 1CatRT presets use
+`{data_dir}/models/MiniMax-H3-Ref2VA` and `{data_dir}/models/MiniMax-H3-Image`, so a
+production container that mounts only its data root (no `/models`) receives
+`/app/data/models/...` without extra mounts. Deployments that already mount weights at
+`/models/...` can keep an explicit absolute override in the definition. Before starting any
+transfer the installer creates and checks the target directory, and reports an actionable
+error if this process cannot write there.
+
 A completed download registers one managed **task-generation model** per recipe
 (`taskgen-<engine-id>-<recipe-id>`) in the ordinary model library. Its model record carries
 `task_generation` identity (catalog id, preset, kind, model path, components/files) and its
@@ -174,14 +184,17 @@ one_shot_jobs:
       progress: {rules: [...]}
       presets:
         minimax_h3_ref2va_turbo8:
-          model_path: /models/MiniMax-H3-Ref2VA
+          model_path: '{data_dir}/models/MiniMax-H3-Ref2VA'
           allowed_gpu_profiles: [v100_tp4, v100_tp2]
 ```
 
 The optional `lora` binding in the excerpt is not used by the current 1CatRT presets: no
 `lora_path` is set, so `--lora` is not passed. The Turbo 8-step LoRA auto-loads from the
 model directory's `loras/`; the preset's `model_path` is the 1CatRT manifest's declared
-default and can be changed in the definition.
+default and can be changed in the definition. `{data_dir}` resolves to Studio's writable
+data root (`/app/data` in the container), so defaults land under `<data>/models/...` instead
+of assuming a writable `/models` mount. An absolute path such as `/models/...` remains valid
+for deployments that mount weights there.
 
 The validator accepts these shapes:
 
@@ -200,9 +213,9 @@ The validator accepts these shapes:
   required. Enums declare `choices`; integers/numbers declare `min` and `max` and may declare
   `step`; all may declare `label`, `description` and an explicit `flag`. Without a `flag`, the
   long flag is derived from the key (`sol_vae` → `--sol-vae`).
-- **Preset:** `label`, optional `description`, absolute server-side `model_path` and optional
-  `lora_path`, `allowed_gpu_profiles`, and optional `defaults` overriding kind parameter
-  defaults.
+- **Preset:** `label`, optional `description`, server-side `model_path` (absolute or
+  `{data_dir}/...`), optional `lora_path` (same forms), `allowed_gpu_profiles`, and optional
+  `defaults` overriding kind parameter defaults.
 
 ### Capability checks
 
@@ -277,8 +290,8 @@ unavailable engine with `503` and `code: "MEDIA_ENGINE_UNAVAILABLE"`.
 
 | Kind | Preset id and label | Model path (manifest default) | GPU profiles |
 | --- | --- | --- | --- |
-| Video | `minimax_h3_ref2va_turbo8` — MiniMax H3 Ref2VA · Turbo 8 | `/models/MiniMax-H3-Ref2VA` | `v100_tp4`, `v100_tp2` |
-| Image | `minimax_h3_image` — MiniMax H3 Image | `/models/MiniMax-H3-Image` | `v100_tp4`, `v100_tp2` |
+| Video | `minimax_h3_ref2va_turbo8` — MiniMax H3 Ref2VA · Turbo 8 | `{data_dir}/models/MiniMax-H3-Ref2VA` | `v100_tp4`, `v100_tp2` |
+| Image | `minimax_h3_image` — MiniMax H3 Image | `{data_dir}/models/MiniMax-H3-Image` | `v100_tp4`, `v100_tp2` |
 
 - GPU profiles: `v100_tp4` = 4 GPUs `[0,1,2,3]`, no extra flag, TP4; `v100_tp2` = 2 GPUs
   `[0,1]` with `--compact`, TP2. Both use a 1024 MiB safety floor.

@@ -96,7 +96,7 @@ function taskModelGroup() {
             preset_id: PRESET_ID,
             kind: 'video',
             task: 'text-to-video',
-            model_path: '/models/MiniMax-H3-Ref2VA',
+            model_path: '/app/data/models/MiniMax-H3-Ref2VA',
             components: ['h3-tokenizer', 'h3-video-ref2va-int8'],
             files: Array.from({ length: 7 }, (_, index) => ({
               destination: `file-${index + 1}.safetensors`,
@@ -144,7 +144,7 @@ function mediaPresetPayload() {
         engine_label: 'Media task engine',
         kind: 'video',
         kind_label: 'Video',
-        model_path: '/models/MiniMax-H3-Ref2VA',
+        model_path: '/app/data/models/MiniMax-H3-Ref2VA',
         params: [
           {
             key: 'aspect_ratio',

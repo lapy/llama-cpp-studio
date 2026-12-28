@@ -247,7 +247,7 @@ def test_1catrt_video_kind_exposes_exact_bindings_bounds_and_preset(jobs):
     assert list(video["presets"]) == [VIDEO_PRESET]
     preset = video["presets"][VIDEO_PRESET]
     assert preset["label"] == "MiniMax H3 Ref2VA · Turbo 8"
-    assert preset["model_path"] == "/models/MiniMax-H3-Ref2VA"
+    assert preset["model_path"] == "{data_dir}/models/MiniMax-H3-Ref2VA"
     # The Turbo 8-step LoRA is auto-loaded from the model directory's loras/.
     assert "lora_path" not in preset
     assert preset["allowed_gpu_profiles"] == ["v100_tp4", "v100_tp2"]
@@ -305,7 +305,7 @@ def test_1catrt_image_kind_exposes_exact_bindings_bounds_and_preset(jobs):
     assert list(image["presets"]) == [IMAGE_PRESET]
     preset = image["presets"][IMAGE_PRESET]
     assert preset["label"] == "MiniMax H3 Image"
-    assert preset["model_path"] == "/models/MiniMax-H3-Image"
+    assert preset["model_path"] == "{data_dir}/models/MiniMax-H3-Image"
     assert preset["allowed_gpu_profiles"] == ["v100_tp4", "v100_tp2"]
     assert preset["defaults"] == {}
     assert "lora_path" not in preset
