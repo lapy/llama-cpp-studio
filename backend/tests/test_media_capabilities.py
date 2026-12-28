@@ -124,6 +124,23 @@ async def test_capability_probe_verifies_version_abi_and_all_manifest_flags(tmp_
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("doctor_abi", [20400, 20401])
+async def test_capability_probe_accepts_official_and_post_release_main_abis(tmp_path, doctor_abi):
+    probe = CapabilityProbe(
+        default_manifest_registry(),
+        command_runner=_fake_runner(doctor_abi=doctor_abi),
+        active_row_getter=lambda _engine: {
+            "version": "2.1.0",
+            "server_binary_path": _binary(tmp_path),
+        },
+    )
+    report = await probe.get("1catrt")
+    assert report.ready is True
+    doctor = next(item for item in report.checks if item["id"] == "doctor")
+    assert doctor["status"] == "ok"
+
+
+@pytest.mark.asyncio
 async def test_abi_mismatch_disables_handler_with_concrete_reason(tmp_path):
     probe = CapabilityProbe(
         default_manifest_registry(),

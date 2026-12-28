@@ -37,7 +37,7 @@ The change adds automated coverage for:
 - **Manifest and CLI scanning** — `one_shot_jobs` schema acceptance/rejection, catalog
   `task_kinds`/`preset_profile` merge and validation (including adding a profile from a user
   catalog without editing engine YAML), required binding/parameter flags matched against the
-  checked-in annotated `onecat video --help` / `onecat image --help` fixtures, readiness checks for version, ABI 20401 and
+  checked-in annotated `onecat video --help` / `onecat image --help` fixtures, readiness checks for version, accepted ABIs (20400 official 2.1.0 release / 20401 post-release main; scalar-or-list expectations) and
   `healthy: true` (with `CUDA_VISIBLE_DEVICES` set to the union of declared GPU-profile
   devices), parameter bounds/types, preset defaults, and output rules.
 - **Command construction** — explicit argv, no shell, manifest model/LoRA paths, asset-path
@@ -164,7 +164,7 @@ pinned files; manual staging under the two manifest paths remains possible but i
 required.
 
 **Readiness.** `onecat --version` reported `onecat 2.1.0`; `onecat doctor --json` reported
-ABI 20401 and an sm70 backend. With all five GPUs visible, doctor was unhealthy because the
+ABI 20401 (source build) and an sm70 backend. With all five GPUs visible, doctor was unhealthy because the
 RTX 3090 Ti is SM86, not SM70; with `CUDA_VISIBLE_DEVICES=0,1,2,3` it reported
 `healthy: true` (4× V100). Studio probes use the union of declared GPU-profile devices, so
 real `GET /api/media/presets` reported ready with `version`, `doctor`, `help:video` and
@@ -223,7 +223,7 @@ with the inline Result image and Download result below it.
 
 **Fixes found and made during the run.**
 
-- Readiness now matches the observed ABI 20401 and requires `healthy: true`; probes see
+- Readiness accepts the official `v2.1.0` release ABI 20400 and post-release main ABI 20401, and requires `healthy: true`; probes see
   only the union of declared GPU-profile devices (mixed-GPU host fix).
 - Top-level `media_task_handler` keys were leaking into structured engine arguments
   (`Unknown structured config keys for 1catrt: media_task_handler`) and the model vanished
@@ -303,10 +303,10 @@ Covered by software/browser tests, not by a new real download or GPU run:
   any download starts. After deploying the fix, the production retry downloaded the 7-file
   Ref2VA Turbo 8 video recipe, materialized all files under
   `/app/data/models/MiniMax-H3-Ref2VA`, and registered
-  `taskgen-1catrt-minimax_h3_ref2va_turbo8`; no generation was run because the installed
-  engine reports ABI 20400 while Media readiness expects 20401. This is a deployment
-  observation, not a new GPU generation run. The NVFP4 image recipe has not been downloaded
-  or run in production yet.
+  `taskgen-1catrt-minimax_h3_ref2va_turbo8`. At that time readiness accepted only ABI 20401,
+  so the installed official 2.1.0 release (ABI 20400) stayed unready; readiness now accepts
+  both 20400 and 20401; the subsequent production smoke job is recorded below. The NVFP4
+  image recipe has not been downloaded or run in production yet.
 - **Task model configuration and defaults.** Model Config renders a Task generation section
   for `task_generation.managed` records: task kind/preset (limited to presets sharing the
   installed model directory), GPU profile, reference limit, OpenAI routing toggle and every
@@ -318,6 +318,28 @@ Covered by software/browser tests, not by a new real download or GPU run:
 - **Engine scan/activation.** Scanner and activation invalidate the catalog Search cache;
   scanning refreshes existing task-model records against the current manifest. Engine
   compatibility remains derived from the live manifest rather than a model allowlist.
+
+## Production official-release smoke (2026-12-28, after ABI acceptance)
+
+After readiness was fixed to accept the official release ABI, the production container
+(Unraid, official `v2.1.0` prebuilt: `onecat 2.1.0`, C ABI `20400`, sm70, 4× V100-SXM2-32GB)
+was refreshed and a real video job was run:
+
+- Before the fix, capabilities failed at `doctor — abi_version=20400 (expected 20401)` because
+  readiness accepted only the post-release main ABI 20401. The manifest still requires
+  `healthy: true`; `[20400, 20401]` are accepted, other ABIs still fail closed.
+- `GET /api/media/presets?refresh=true` returned `ready: true`; `1catrt` checks were `version`
+  ok, `doctor` ok, `help:video` ok and `help:image` ok.
+- `POST /api/media/jobs` used preset `minimax_h3_ref2va_turbo8`, GPU profile `v100_tp4`,
+  prompt *"A calm alpine lake at sunrise with gentle ripples."*, duration 3 s, aspect ratio
+  `16:9`, megapixels 0.5, steps 8, `sol_vae: true`.
+- Job `002cc2bef516457e9ae6f5a902196b60` completed: created `19:21:54Z`, finished
+  `19:23:08Z`, elapsed **74.015 s**, status `completed`, artifact `output.mp4`.
+  `ffprobe` metadata: **960×544, 3.042 s, 24 fps, H.264 + AAC 32 kHz stereo, 1,078,574 bytes**.
+  Progress went `loading` → `muxing` → `completed` (this CLI emits no per-step lines).
+- Scope: this is one TP4 video job on the official release (ABI 20400) confirming the
+  readiness fix and official-release compatibility for the validated Ref2VA recipe. It is
+  not a TP2/parameter matrix run, and NVFP4 image has not been downloaded or run on GPU.
 
 ## Remaining coverage and limits
 
@@ -349,7 +371,7 @@ run with an installed 1CatRT 2.1.0 on Unraid:
 | Fact used by Studio | Upstream source |
 | --- | --- |
 | 1CatRT 2.1.0 adds MiniMax H3 image and audio-video generation on V100; `onecat image` and `onecat video` run on two or four GPUs; clips are 3–15 s with 32 kHz stereo audio. | [README](https://github.com/1CatAI/1CatRT/blob/v2.1.0/README.md), [release v2.1.0](https://github.com/1CatAI/1CatRT/releases/tag/v2.1.0) |
-| Upstream documents the 2.1.0 C ABI as `20400`, but the installed 2.1.0 binary's `onecat doctor --json` reported `abi_version: 20401`, `backend.caps_mask: 25157`, `healthy: true`, `gpu_count: 4` and 4× Tesla V100-SXM2-32GB (31 GiB free each). Studio matches the observed binary: the doctor probe expects `abi_version: 20401` and `healthy: true`. `doctor --json` emits `schema_version`, `engine_version`, `abi_version`, `backend`, `healthy`, `warnings`, `hints`, `gpu_count` and `gpus[]` (SM, clocks, VRAM, ECC, NVLink). | [types.h](https://github.com/1CatAI/1CatRT/blob/v2.1.0/csrc/core/include/onecat/types.h), [doctor.rs](https://github.com/1CatAI/1CatRT/blob/v2.1.0/crates/onecat-cli/src/doctor.rs), [README](https://github.com/1CatAI/1CatRT/blob/v2.1.0/README.md); Unraid hardware run 2026-12-28 and checked-in `onecat_doctor.json` fixture |
+| Official `v2.1.0` declares C ABI `20400`; the validated post-release `main` source build (`f026ae75`) reports `abi_version: 20401`, `backend.caps_mask: 25157`, `healthy: true`, `gpu_count: 4` and 4× Tesla V100-SXM2-32GB (31 GiB free each). Studio's doctor probe accepts **both** `20400` and `20401` (`json_expect` allows a scalar or a non-empty list of accepted scalars) and requires `healthy: true`; other ABIs still disable Media. `doctor --json` emits `schema_version`, `engine_version`, `abi_version`, `backend`, `healthy`, `warnings`, `hints`, `gpu_count` and `gpus[]` (SM, clocks, VRAM, ECC, NVLink). | [types.h](https://github.com/1CatAI/1CatRT/blob/v2.1.0/csrc/core/include/onecat/types.h), [doctor.rs](https://github.com/1CatAI/1CatRT/blob/v2.1.0/crates/onecat-cli/src/doctor.rs), [README](https://github.com/1CatAI/1CatRT/blob/v2.1.0/README.md); Unraid hardware run 2026-12-28 and checked-in `onecat_doctor.json` fixture |
 | `onecat video` accepts `--model`, `--prompt`, optional `--size`, `--aspect-ratio` (seven values upstream), `--megapixels` (default 0.5), `--duration` (default 5.0; canonical 3/5/8/10/15, snapped to 17k+5 frames at 24 fps), `--steps` (default 8), `--shift-video`/`--shift-audio`, `--seed`, repeatable `--ref-image` (up to 9), `--ref-video` (up to 3), `--ref-audio` (up to 3), `--ref-image-size`, `--compact`, `--low-vram`, `--dit`, `--lora`, `--no-lora`, `--sol-vae`, and `--out`. | [video.rs](https://github.com/1CatAI/1CatRT/blob/v2.1.0/crates/onecat-cli/src/video.rs) |
 | `onecat video` writes the MP4 at `--out` and a companion `.wav` beside it; muxing is 24 fps H.264 with 32 kHz 16-bit stereo PCM, and the CLI reports `duration_s = frames / 24`. | [video.rs](https://github.com/1CatAI/1CatRT/blob/v2.1.0/crates/onecat-cli/src/video.rs), [media.rs](https://github.com/1CatAI/1CatRT/blob/v2.1.0/crates/onecat-vision/src/h3_video/media.rs) |
 | `onecat image` accepts repeatable `--prompt`, `--literal-prompt`, comma-separated `--size` (256–2048 px per side, default `1024x1024`), `--min-generation-area`, `--seed`, `--repeat`, `--compact`, `--low-vram`, `--nvfp4-dit`, `--nvfp4-text`, and `--out`; `--out` is a directory of fresh numbered `p{p}-{shape}-{w}x{h}-s{seed}-{i}.png` files. | [image.rs](https://github.com/1CatAI/1CatRT/blob/v2.1.0/crates/onecat-cli/src/image.rs), [h3-image.md](https://github.com/1CatAI/1CatRT/blob/v2.1.0/docs/h3-image.md) |

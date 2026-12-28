@@ -211,7 +211,7 @@ CI configuration in `.github/workflows/` defines unit/static/schema checks, audi
 | Browser checks                        | Navigation, responsive layout, role/name/focus behavior, accessibility assertions, configuration save/reload, proxy controls, and request examples. |
 | Production build and asset checks     | Bundle generation, configured contracts, and the declared asset budget.                                                                             |
 | Container checks                      | Image startup, mounted data/user handling, navigation, shutdown, and image-specific behavior.                                                       |
-| Media runner software tests           | Exclusive GPU leases, overlap waiting, resident eviction, fake-probe VRAM drain and `503` + lease-aware `Retry-After`; `one_shot_jobs` schema, ABI 20401/`healthy: true` doctor and declared-device `CUDA_VISIBLE_DEVICES` probe, help scans; command argv/path safety; store transitions/restart sweep; process-group cancellation escalation with fakes; asset validation/dedupe; SSE replay/live; artifact Range; OpenAI-style endpoint mapping/response/error handling, `MEDIA_TASK_CONFIG_KEYS` through proxy command validation and no-handler plain forwarding; persisted audio results (magic/type detection, 256 MiB limit, WAV metadata, newest-first list, audio Range/HEAD/delete, containment); unified Media hub with Audio-tab auto-save, preset-owned audio request keys, collapsed **Advanced options**, one mixed newest-first Gallery grid (shared total/Refresh/loading/empty, per-type cards, per-source retry and conditional load-more), inline completed **Result** below the collapsed-by-default run log, Open audio, Reuse Params and `/audio?model&tab` redirect; task-handler selector and ModelConfig 390 px layout interactions with mocks; eight Chromium Playwright Media journeys (Generate, inline Result, Reuse, Gallery, Audio-tab, mobile, image mode, GPU profile; axe scans on Generate/inline Result/Reuse/Gallery/Audio-tab) and a separate model-config Media task-handler Chromium journey (fixture API/EventSource). |
+| Media runner software tests           | Exclusive GPU leases, overlap waiting, resident eviction, fake-probe VRAM drain and `503` + lease-aware `Retry-After`; `one_shot_jobs` schema, ABI 20400/20401 (`healthy: true`) doctor and declared-device `CUDA_VISIBLE_DEVICES` probe, help scans; command argv/path safety; store transitions/restart sweep; process-group cancellation escalation with fakes; asset validation/dedupe; SSE replay/live; artifact Range; OpenAI-style endpoint mapping/response/error handling, `MEDIA_TASK_CONFIG_KEYS` through proxy command validation and no-handler plain forwarding; persisted audio results (magic/type detection, 256 MiB limit, WAV metadata, newest-first list, audio Range/HEAD/delete, containment); unified Media hub with Audio-tab auto-save, preset-owned audio request keys, collapsed **Advanced options**, one mixed newest-first Gallery grid (shared total/Refresh/loading/empty, per-type cards, per-source retry and conditional load-more), inline completed **Result** below the collapsed-by-default run log, Open audio, Reuse Params and `/audio?model&tab` redirect; task-handler selector and ModelConfig 390 px layout interactions with mocks; eight Chromium Playwright Media journeys (Generate, inline Result, Reuse, Gallery, Audio-tab, mobile, image mode, GPU profile; axe scans on Generate/inline Result/Reuse/Gallery/Audio-tab) and a separate model-config Media task-handler Chromium journey (fixture API/EventSource). |
 | Media hardware validation             | **Completed 2026-12-28** in an isolated Unraid dev container (4× V100-SXM2-32GB + non-SM70 RTX 3090 Ti; 1CatRT 2.1.0 source build; audio.cpp 0.9.9; production untouched): real readiness, management-origin OpenAI-style image/video and native-origin image, Media UI image/video, real audio TTS persisted to Gallery, and the hardware-found fixes. **Not established:** TP2 / `--compact`, exhaustive parameter matrix, real eviction / `503` / cancel / recovery / timeout, plain-forward hardware, VRAM drain or throughput benchmarks, and real per-step video progress. See [media validation](media-job-runner-validation.md#real-hardware-validation-2026-12-28). |
 | Device/model smoke and workload tests | Compatibility and resource/performance behavior of the actual engine, model, driver, toolkit, and hardware.                                         |
 
@@ -219,18 +219,22 @@ CPU fixtures do not measure GPU throughput. Browser assertions do not replace a 
 
 For Media, automated validation is software/fixture plus a completed real-hardware smoke run
 on an isolated Unraid dev container on 2026-12-28. Recorded results: ABI 20401/sm70
-`healthy: true` with device visibility 0–3 (all five host GPUs visible is unhealthy because
+`healthy: true` on the source build (the official 2.1.0 release reports 20400; readiness now
+accepts both) with device visibility 0–3 (all five host GPUs visible is unhealthy because
 the RTX 3090 Ti is SM86); management-origin OpenAI image (`url`) 34.75 s and video
 (`b64_json`) 67.66 s; Media UI image 34.156 s and video 67.974 s; audio.cpp 0.9.9 PocketTTS
 4.56 s / 24 kHz mono WAV persisted to Gallery; a later UI image run took 32.436 s and the
 final Gallery held 8 completed outputs (1 audio + 7 visual) in one newest-first grid.
-Production was untouched. Remaining gaps
+The original hardware run did not touch production; a later production smoke on the
+official v2.1.0 release (ABI 20400) completed a 3 s TP4 video job in 74.015 s after readiness
+accepted both ABIs (960×544, 3.042 s, H.264 + AAC 32 kHz). Remaining gaps
 (TP2, exhaustive parameter matrix, real eviction/`503`/cancel/recovery/timeout,
 plain-forward hardware, VRAM/throughput benchmarks, real per-step video progress) and the
 upstream v2.1.0 sources are in
 [media job runner validation boundary](media-job-runner-validation.md#real-hardware-validation-2026-12-28).
-Hardware-run fixes: readiness now matches ABI 20401/`healthy: true` with probe visibility
-restricted to declared GPU-profile devices; `MEDIA_TASK_CONFIG_KEYS` are accepted through
+Hardware-run fixes: readiness now accepts official-release ABI 20400 and post-release main
+ABI 20401 with `healthy: true`, with probe visibility restricted to declared GPU-profile
+devices; `MEDIA_TASK_CONFIG_KEYS` are accepted through
 proxy command validation instead of leaking into structured engine arguments;
 preset-owned audio request keys (such as `voice_id`) are forwarded when the engine schema
 omits them; Audio collapses optional nested fields under **Advanced options**; and

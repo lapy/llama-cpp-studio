@@ -130,7 +130,7 @@ Handler-path errors:
 | `422` | `media_task_invalid_request` | Manifest parameter or reference validation failed during job creation (for example an out-of-enum `size`, a bounds violation, an unknown reference asset, or references a preset does not accept). |
 | `502` | `media_task_failed` | The job failed or was cancelled, the artifact could not be read, or job creation failed; includes `job_id` whenever a job exists and the error text. |
 | `503` | `media_task_misconfigured` | The handler, kind, preset or GPU profile is stale/invalid for the model; `detail` carries `model_id`, `handler`, `kind` and `reason`. |
-| `503` | `media_task_unavailable` | The handler engine capability is not ready (for example 1CatRT 2.1.0 / ABI 20401 / healthy-doctor checks failed); `detail` carries the capability report. |
+| `503` | `media_task_unavailable` | The handler engine capability is not ready (for example 1CatRT 2.1.0 / unsupported ABI / healthy-doctor checks failed); `detail` carries the capability report. |
 | `504` | `media_task_timeout` | The job did not finish within the manifest timeout + 60 s; includes `job_id` and `detail: {status, timeout_seconds}`. |
 
 Handler errors keep the proxy's existing envelope, not OpenAI's nested `error` object:
