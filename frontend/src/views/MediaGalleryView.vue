@@ -27,21 +27,7 @@
         />
       </template>
 
-      <SectionTabs
-        :model-value="filter"
-        :items="filterItems"
-        id-prefix="gallery-filter"
-        single-panel
-        variant="pills"
-        aria-label="Gallery media types"
-        @update:model-value="filter = $event"
-      />
-
-      <StateBanner
-        v-if="showVisualSection && mediaStore.jobsError"
-        severity="error"
-        data-testid="gallery-visual-error"
-      >
+      <StateBanner v-if="mediaStore.jobsError" severity="error" data-testid="gallery-visual-error">
         {{ mediaStore.jobsError }}
         <template #actions>
           <Button
@@ -54,11 +40,7 @@
           />
         </template>
       </StateBanner>
-      <StateBanner
-        v-if="showAudioSection && audioGallery.error"
-        severity="error"
-        data-testid="gallery-audio-error"
-      >
+      <StateBanner v-if="audioGallery.error" severity="error" data-testid="gallery-audio-error">
         {{ audioGallery.error }}
         <template #actions>
           <Button
@@ -72,7 +54,7 @@
         </template>
       </StateBanner>
       <StateBanner
-        v-if="showVisualSection && mediaStore.deleteError"
+        v-if="mediaStore.deleteError"
         severity="error"
         data-testid="gallery-visual-action-error"
       >
@@ -88,7 +70,7 @@
         </template>
       </StateBanner>
       <StateBanner
-        v-if="showAudioSection && audioGallery.deleteError"
+        v-if="audioGallery.deleteError"
         severity="error"
         data-testid="gallery-audio-action-error"
       >
@@ -104,13 +86,7 @@
         </template>
       </StateBanner>
 
-      <div
-        :id="`gallery-filter-panel-${filter}`"
-        role="tabpanel"
-        :aria-labelledby="`gallery-filter-tab-${filter}`"
-        tabindex="0"
-        class="gallery-results"
-      >
+      <div class="gallery-results" data-testid="gallery-results">
         <LoadingState
           v-if="globalLoading"
           message="Loading completed media…"
@@ -124,115 +100,83 @@
           description="Run an audio task or start a visual job; completed outputs will appear here in Gallery."
           data-testid="gallery-empty"
         />
-
         <template v-else>
-          <section
-            v-if="showAudioSection && (audioItems.length || !audioGallery.error)"
-            class="gallery-section"
-            aria-labelledby="gallery-audio-heading"
-            data-testid="gallery-audio-section"
+          <ul
+            v-if="unifiedEntries.length"
+            class="gallery-unified__grid"
+            aria-label="Completed media"
+            data-testid="gallery-unified-grid"
           >
-            <header class="gallery-section__header">
-              <div class="gallery-section__heading">
-                <h3 id="gallery-audio-heading" class="gallery-section__title">Audio</h3>
-                <p class="gallery-section__description">
-                  Saved audio results with playback, download, and removal controls.
-                </p>
-              </div>
-              <Tag
-                v-if="audioGallery.total"
-                :value="countLabel(audioGallery.total, 'audio result')"
-                severity="secondary"
+            <li
+              v-for="entry in unifiedEntries"
+              :key="entry.key"
+              class="gallery-unified__item"
+              :data-gallery-kind="entry.type"
+              :data-entry-key="entry.key"
+            >
+              <AudioGalleryCard
+                v-if="entry.type === 'audio'"
+                heading-tag="h3"
+                :item="entry.item"
+                :deleting="audioGallery.deletingId === entry.item.id"
+                @delete="confirmDeleteAudio"
+                @open="$emit('open-audio', $event)"
               />
-            </header>
-
-            <LoadingState
-              v-if="audioGallery.loading && !audioItems.length"
-              inline
-              small
-              message="Loading audio results…"
-              data-testid="gallery-audio-loading"
-            />
-            <EmptyState
-              v-else-if="!audioItems.length && !audioGallery.error"
-              icon="pi pi-volume-up"
-              heading-tag="h4"
-              title="No audio results yet"
-              description="Run a task in Audio; completed clips are saved here automatically."
-            />
-            <template v-else-if="audioItems.length">
-              <ul class="gallery-audio__grid" aria-label="Completed audio results">
-                <li v-for="item in audioItems" :key="item.id" class="gallery-audio__item">
-                  <AudioGalleryCard
-                    :item="item"
-                    :deleting="audioGallery.deletingId === item.id"
-                    @delete="confirmDeleteAudio"
-                    @open="$emit('open-audio', $event)"
-                  />
-                </li>
-              </ul>
-              <div v-if="audioHasMore" class="gallery-more">
-                <Button
-                  label="Load more audio"
-                  icon="pi pi-angle-down"
-                  size="small"
-                  severity="secondary"
-                  outlined
-                  type="button"
-                  :loading="audioGallery.loadingMore"
-                  :disabled="audioGallery.loadingMore"
-                  data-testid="gallery-audio-load-more"
-                  @click="audioGallery.loadMore()"
-                />
-                <span class="page-form__hint"
-                  >Showing {{ audioItems.length }} of {{ audioGallery.total }} audio results.</span
-                >
-              </div>
-            </template>
-          </section>
-
-          <section
-            v-if="showVisualSection && (visualJobs.length || !mediaStore.jobsError)"
-            class="gallery-section"
-            aria-labelledby="gallery-visual-heading"
-            data-testid="gallery-visual-section"
-          >
-            <header class="gallery-section__header">
-              <div class="gallery-section__heading">
-                <h3 id="gallery-visual-heading" class="gallery-section__title">
-                  Images &amp; video
-                </h3>
-                <p class="gallery-section__description">
-                  Completed visual jobs with downloads, settings reuse, and removal controls.
-                </p>
-              </div>
-              <Tag
-                v-if="mediaStore.jobsTotal"
-                :value="countLabel(mediaStore.jobsTotal, 'visual job')"
-                severity="secondary"
+              <MediaGalleryCard
+                v-else
+                heading-tag="h3"
+                :job="entry.item"
+                :preset="entry.preset"
+                :gpu-profiles="mediaStore.gpuProfiles"
+                :deleting="mediaStore.deletingJobId === entry.item.id"
+                @reuse="$emit('reuse', $event)"
+                @delete="confirmDeleteVisual"
               />
-            </header>
+            </li>
+          </ul>
 
-            <MediaGallery
-              bare
-              heading-tag="h4"
-              empty-title="No images or video yet"
-              empty-description="Completed image and video jobs appear here with downloads and Reuse Params."
-              :jobs="visualJobs"
-              :presets="mediaStore.presets"
-              :gpu-profiles="mediaStore.gpuProfiles"
-              :total="mediaStore.jobsTotal"
-              :loading="visualLoading"
-              :loading-more="mediaStore.jobsLoadingMore"
-              :error="mediaStore.jobsError"
-              :deleting-job-id="mediaStore.deletingJobId"
-              :action-error="mediaStore.deleteError"
-              @load-more="mediaStore.loadMoreJobs()"
-              @reuse="$emit('reuse', $event)"
-              @delete="confirmDeleteVisual"
-              @dismiss-error="mediaStore.clearDeleteError()"
+          <LoadingState
+            v-if="
+              (visualInitialLoading && !visualJobs.length) ||
+              (audioInitialLoading && !audioItems.length)
+            "
+            inline
+            small
+            message="Loading more media…"
+            data-testid="gallery-more-loading"
+          />
+
+          <div v-if="visualHasMore || audioHasMore" class="gallery-more">
+            <Button
+              v-if="visualHasMore"
+              label="Load more images & video"
+              icon="pi pi-angle-down"
+              size="small"
+              severity="secondary"
+              outlined
+              type="button"
+              :loading="mediaStore.jobsLoadingMore"
+              :disabled="mediaStore.jobsLoadingMore"
+              data-testid="gallery-load-more"
+              @click="mediaStore.loadMoreJobs()"
             />
-          </section>
+            <Button
+              v-if="audioHasMore"
+              label="Load more audio"
+              icon="pi pi-angle-down"
+              size="small"
+              severity="secondary"
+              outlined
+              type="button"
+              :loading="audioGallery.loadingMore"
+              :disabled="audioGallery.loadingMore"
+              data-testid="gallery-audio-load-more"
+              @click="audioGallery.loadMore()"
+            />
+            <span class="page-form__hint">
+              Showing {{ unifiedEntries.length }} of {{ totalCount }} completed outputs.
+            </span>
+          </div>
         </template>
       </div>
     </PageSection>
@@ -240,7 +184,7 @@
 </template>
 
 <script setup>
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted } from 'vue'
 import { useConfirm } from 'primevue/useconfirm'
 import { useToast } from 'primevue/usetoast'
 import Button from 'primevue/button'
@@ -248,14 +192,14 @@ import Tag from 'primevue/tag'
 import EmptyState from '@/components/common/EmptyState.vue'
 import LoadingState from '@/components/common/LoadingState.vue'
 import PageSection from '@/components/common/PageSection.vue'
-import SectionTabs from '@/components/common/SectionTabs.vue'
 import StateBanner from '@/components/common/StateBanner.vue'
 import AudioGalleryCard from '@/components/media/AudioGalleryCard.vue'
-import MediaGallery from '@/components/media/MediaGallery.vue'
+import MediaGalleryCard from '@/components/media/MediaGalleryCard.vue'
 import {
   confirmDeleteAudioResult,
   confirmDeleteMediaJob,
 } from '@/components/media/mediaGalleryActions'
+import { findPresetForJob } from '@/components/media/mediaFormat'
 import { useAudioGalleryStore } from '@/stores/audioGallery'
 import { useMediaStore } from '@/stores/media'
 
@@ -265,8 +209,6 @@ const mediaStore = useMediaStore()
 const audioGallery = useAudioGalleryStore()
 const toast = useToast()
 const confirm = useConfirm()
-
-const filter = ref('all')
 
 const visualJobs = computed(() => mediaStore.jobs || [])
 const audioItems = computed(() => audioGallery.items || [])
@@ -288,23 +230,36 @@ const globalLoading = computed(
 )
 const globalEmpty = computed(() => bothEmpty.value && !globalLoading.value && !hasLoadErrors.value)
 const refreshing = computed(() => mediaStore.jobsLoading || audioGallery.loading)
-const visualLoading = computed(
-  () => mediaStore.jobsLoading || (!mediaStore.jobsLoaded && !mediaStore.jobsError),
-)
-const audioHasMore = computed(() => audioItems.value.length < audioGallery.total)
+const visualHasMore = computed(() => visualJobs.value.length < (mediaStore.jobsTotal || 0))
+const audioHasMore = computed(() => audioItems.value.length < (audioGallery.total || 0))
 
-const showAudioSection = computed(() => filter.value !== 'visual')
-const showVisualSection = computed(() => filter.value !== 'audio')
-
-const filterItems = computed(() => [
-  { id: 'all', label: 'All', count: totalCount.value || 0 },
-  { id: 'audio', label: 'Audio', count: audioGallery.total || 0 },
-  { id: 'visual', label: 'Images & video', count: mediaStore.jobsTotal || 0 },
-])
-
-function countLabel(count, noun) {
-  return `${count} ${noun}${count === 1 ? '' : 's'}`
+function createdTime(value) {
+  const stamp = Date.parse(String(value || ''))
+  return Number.isFinite(stamp) ? stamp : 0
 }
+
+/** One mixed, newest-first stream: audio clips and visual jobs share one grid. */
+const unifiedEntries = computed(() => {
+  const entries = []
+  for (const item of audioItems.value) {
+    entries.push({
+      key: `audio:${item.id}`,
+      type: 'audio',
+      item,
+      created_at: item.created_at,
+    })
+  }
+  for (const job of visualJobs.value) {
+    entries.push({
+      key: `visual:${job.id}`,
+      type: 'visual',
+      item: job,
+      preset: findPresetForJob(mediaStore.presets, job),
+      created_at: job.created_at,
+    })
+  }
+  return entries.sort((left, right) => createdTime(right.created_at) - createdTime(left.created_at))
+})
 
 async function refresh() {
   if (!mediaStore.presetsLoaded && !mediaStore.presetsLoading) mediaStore.loadPresets()
@@ -334,65 +289,16 @@ onMounted(refresh)
   min-width: 0;
 }
 
-.gallery-results:focus-visible {
-  border-radius: var(--radius-md);
-  outline: 2px solid var(--accent-primary);
-  outline-offset: 2px;
-}
-
-.gallery-section {
-  display: flex;
-  flex-direction: column;
-  gap: var(--section-gap, 0.75rem);
-  min-width: 0;
-  padding-top: 0.25rem;
-}
-
-.gallery-section + .gallery-section {
-  padding-top: 1rem;
-  border-top: 1px solid var(--border-primary);
-}
-
-.gallery-section__header {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 0.5rem 1rem;
-}
-
-.gallery-section__heading {
-  display: flex;
-  flex-direction: column;
-  gap: 0.2rem;
-  min-width: 0;
-}
-
-.gallery-section__title {
-  margin: 0;
-  color: var(--text-primary);
-  font-size: var(--text-lg);
-  font-weight: 650;
-  line-height: 1.3;
-}
-
-.gallery-section__description {
-  margin: 0;
-  color: var(--text-secondary);
-  font-size: var(--text-sm);
-  line-height: 1.5;
-}
-
-.gallery-audio__grid {
+.gallery-unified__grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 17rem), 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 16rem), 1fr));
   gap: 0.75rem;
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
-.gallery-audio__item {
+.gallery-unified__item {
   display: flex;
   min-width: 0;
 }

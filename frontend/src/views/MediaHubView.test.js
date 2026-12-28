@@ -731,7 +731,9 @@ describe('MediaHubView', () => {
     const wrapper = await mountReady()
 
     expect(wrapper.get('[data-testid="hub-visual-count"]').text()).toBe('1 visual job')
-    expect(wrapper.find('[data-testid="gallery-visual-section"]').exists()).toBe(true)
+    expect(wrapper.find('[data-testid="gallery-unified-grid"]').exists()).toBe(true)
+    expect(wrapper.find('[data-job-id="job-video-0001"]').exists()).toBe(true)
+    expect(wrapper.find('[data-gallery-kind="visual"]').exists()).toBe(true)
     expect(wrapper.find('.media-workspace').exists()).toBe(false)
 
     await wrapper.get('[data-testid="gallery-reuse"]').trigger('click')

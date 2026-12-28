@@ -74,9 +74,8 @@
       </template>
     </StateBanner>
 
-    <div v-if="showCancel || completed" class="media-run__actions">
+    <div v-if="showCancel" class="media-run__actions">
       <Button
-        v-if="showCancel"
         label="Cancel run"
         icon="pi pi-stop"
         size="small"
@@ -88,16 +87,6 @@
         data-testid="cancel-run"
         @click="$emit('cancel')"
       />
-      <a
-        v-if="completed && artifactUrl"
-        class="p-button p-button-sm p-button-outlined p-button-secondary media-run__download"
-        :href="artifactUrl"
-        :download="downloadName"
-        :aria-label="`Download ${downloadName}`"
-      >
-        <i class="pi pi-download" aria-hidden="true" />
-        <span>Download result</span>
-      </a>
     </div>
 
     <details class="media-run__logs" :open="logOpen" data-testid="run-logs" @toggle="onLogToggle">
@@ -115,6 +104,57 @@
         aria-label="Run log output"
       />
     </details>
+
+    <section
+      v-if="completed && artifactUrl"
+      class="media-run__result"
+      :aria-labelledby="resultHeadingId"
+      data-testid="run-result"
+    >
+      <div class="media-run__result-head">
+        <h4 :id="resultHeadingId" class="media-run__result-title">Result</h4>
+        <a
+          class="p-button p-button-sm p-button-outlined p-button-secondary media-run__download"
+          :href="artifactUrl"
+          :download="downloadName"
+          :aria-label="`Download result (${downloadName})`"
+          data-testid="run-result-download"
+        >
+          <i class="pi pi-download" aria-hidden="true" />
+          <span>Download result</span>
+        </a>
+      </div>
+      <div class="media-run__result-stage" data-testid="run-result-stage">
+        <video
+          v-if="resultKind === 'video'"
+          class="media-run__result-media"
+          :src="artifactUrl"
+          controls
+          playsinline
+          preload="metadata"
+          :aria-label="`${title} result video`"
+          data-testid="run-result-video"
+        ></video>
+        <audio
+          v-else-if="resultKind === 'audio'"
+          class="media-run__result-media"
+          :src="artifactUrl"
+          controls
+          preload="metadata"
+          :aria-label="`${title} result audio`"
+          data-testid="run-result-audio"
+        ></audio>
+        <img
+          v-else
+          class="media-run__result-media"
+          :src="artifactUrl"
+          :alt="`${title} result`"
+          loading="eager"
+          decoding="async"
+          data-testid="run-result-image"
+        />
+      </div>
+    </section>
   </article>
 </template>
 
@@ -130,6 +170,7 @@ import {
   elapsedSecondsForJob,
   formatElapsedSeconds,
   gpuProfileLabelForJob,
+  mediaKindForJob,
   mediaKindLabel,
   mediaStageLabel,
   mediaStatusLabel,
@@ -167,6 +208,8 @@ const completed = computed(() => !props.isActive && props.job?.status === 'compl
 const showCancel = computed(() => props.isActive)
 const artifactUrl = computed(() => artifactUrlForJob(props.job))
 const downloadName = computed(() => downloadFilenameForJob(props.job, props.preset))
+const resultKind = computed(() => mediaKindForJob(props.job, props.preset))
+const resultHeadingId = computed(() => `media-run-result-${props.job?.id || 'active'}-title`)
 
 const step = computed(() => {
   const value = Number(props.progress?.step)
@@ -246,11 +289,14 @@ const elapsedLabel = computed(() =>
   elapsedSeconds.value === null ? '' : `Elapsed ${formatElapsedSeconds(elapsedSeconds.value)}`,
 )
 
-const logOpen = ref(true)
+// Progress, status, and (once finished) the inline result are the primary
+// reading order. The full run log stays one click away instead of expanding
+// the card by default.
+const logOpen = ref(false)
 watch(
   () => props.job?.id,
   () => {
-    logOpen.value = true
+    logOpen.value = false
   },
 )
 function onLogToggle(event) {
@@ -390,6 +436,51 @@ onUnmounted(stopElapsedTimer)
   align-items: center;
   gap: 0.35rem;
   text-decoration: none;
+}
+
+.media-run__result {
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+  min-width: 0;
+}
+
+.media-run__result-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.media-run__result-title {
+  margin: 0;
+  color: var(--text-primary);
+  font-size: var(--text-sm);
+  font-weight: 650;
+}
+
+.media-run__result-stage {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+  overflow: hidden;
+  border: 1px solid var(--border-primary);
+  border-radius: var(--radius-md);
+  background: var(--bg-primary);
+}
+
+.media-run__result-media {
+  display: block;
+  width: 100%;
+  max-height: 22rem;
+  object-fit: contain;
+  background: var(--bg-primary);
+}
+
+audio.media-run__result-media {
+  padding: 0.65rem;
 }
 
 .media-run__logs {

@@ -117,9 +117,12 @@ test('Generate subtab shows the live run and composer, with Gallery moved to its
   await expect(page.locator('[data-testid="connection-state"]')).toContainText(
     'Live updates connected',
   )
-  await expect(activeCard.getByText('denoise step 6/8 · 1.74s')).toBeVisible()
   await expect(activeCard.locator('[data-testid="cancel-run"]')).toBeVisible()
-  await expect(activeCard.locator('[data-testid="run-logs"]')).toHaveAttribute('open', '')
+  // Run logs are collapsed by default; the live status/progress stays primary.
+  const runLogs = activeCard.locator('[data-testid="run-logs"]')
+  await expect(runLogs).not.toHaveAttribute('open', '')
+  await runLogs.locator('summary').click()
+  await expect(runLogs).toHaveAttribute('open', '')
 
   // The inline gallery is gone from Generate: completed outputs live in the
   // Gallery subtab only.
@@ -127,7 +130,7 @@ test('Generate subtab shows the live run and composer, with Gallery moved to its
   await expect(page.locator('.media-card')).toHaveCount(0)
   await hubTab(page, 'Gallery').click()
   await expect(page).toHaveURL(/view=gallery/)
-  await expect(page.getByTestId('media-gallery')).toBeVisible()
+  await expect(page.getByTestId('gallery-unified-grid')).toBeVisible()
   await expect(page.locator('.media-card:not(.media-card--audio)')).toHaveCount(4)
   await expect(page.locator('.media-card--audio')).toHaveCount(2)
   await hubTab(page, 'Generate').click()
@@ -141,6 +144,77 @@ test('Generate subtab shows the live run and composer, with Gallery moved to its
   await primeFullPage(page)
   await capture(page, 'media-generate-active-dark-1440.png')
   await auditMedia(page, 'media-generate-active-dark-1440')
+})
+
+test('a finished generation shows its result inline below the run log', async ({ page }) => {
+  test.setTimeout(120_000)
+  await page.setViewportSize({ width: 1440, height: 1050 })
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.addInitScript(() => localStorage.setItem('theme', 'dark'))
+  await installWorkspaceApi(page)
+  const active = mediaActiveJob()
+  await installMediaApi(page, { active, completed: mediaCompletedJobs() })
+  await installMediaEventSource(page, {
+    job: active,
+    progress: active.progress,
+    logs: mediaActiveLogs(),
+  })
+
+  await page.goto('/media')
+  await hideDevLicenseBanner(page)
+  await expect(page.locator('[data-testid="active-job-card"]')).toBeVisible()
+  await expect(page.locator('[data-testid="run-result"]')).toHaveCount(0)
+
+  const finished = {
+    ...active,
+    status: 'completed',
+    progress: { stage: 'completed', step: null, total_steps: null, elapsed_s: 17.4, message: null },
+    progress_json: '{"stage":"completed"}',
+    finished_at: new Date().toISOString(),
+    artifact_path: `jobs/${active.id}/output.mp4`,
+    artifact_url: `/api/media/artifacts/${active.id}`,
+    media_meta: {
+      duration: 3.04,
+      fps: 24,
+      has_audio: true,
+      audio_sample_rate: 32000,
+      width: 864,
+      height: 480,
+      video_codec: 'h264',
+      audio_codec: 'aac',
+      mime_type: 'video/mp4',
+    },
+    media_meta_json: '{}',
+  }
+  await page.evaluate((job) => {
+    window.__mediaEventSources.at(-1)?.emit('done', job)
+  }, finished)
+
+  const result = page.locator('[data-testid="run-result"]')
+  await expect(result).toBeVisible()
+  await expect(page.locator('[data-testid="stage-pill"]')).toContainText('Completed')
+  await expect(result.locator('[data-testid="run-result-video"]')).toBeVisible()
+  await expect(result.locator('[data-testid="run-result-video"]')).toHaveAttribute('controls', '')
+  await expect(result.locator('[data-testid="run-result-video"]')).toHaveAttribute(
+    'src',
+    `/api/media/artifacts/${active.id}`,
+  )
+  await expect(result.getByTestId('run-result-download')).toHaveAttribute(
+    'href',
+    `/api/media/artifacts/${active.id}`,
+  )
+  const order = await page.evaluate(() => {
+    const logs = document.querySelector('[data-testid="run-logs"]')
+    const inline = document.querySelector('[data-testid="run-result"]')
+    // 4 === Node.DOCUMENT_POSITION_FOLLOWING (numeric keeps the page script lint-clean).
+    return Boolean(logs && inline && logs.compareDocumentPosition(inline) & 4)
+  })
+  expect(order).toBe(true)
+  await expect(page.locator('.media-card')).toHaveCount(0)
+
+  await primeFullPage(page)
+  await capture(page, 'media-generate-inline-result-dark-1440.png')
+  await auditMedia(page, 'media-generate-inline-result-dark-1440')
 })
 
 test('Gallery Reuse Params lands on Generate, hydrates references and advanced settings, then submits the exact job', async ({
@@ -215,7 +289,7 @@ test('Gallery Reuse Params lands on Generate, hydrates references and advanced s
   await auditMedia(page, 'media-generate-reuse-light-1440')
 })
 
-test('Gallery subtab combines audio results and visual jobs with filters and playback', async ({
+test('Gallery subtab shows one mixed audio and visual grid with playback and deletion', async ({
   page,
 }) => {
   test.setTimeout(120_000)
@@ -238,10 +312,20 @@ test('Gallery subtab combines audio results and visual jobs with filters and pla
   await expect(page.getByTestId('gallery-total')).toContainText('6 completed')
   await expect(page.locator('.media-card--audio')).toHaveCount(2)
   await expect(page.locator('.media-card:not(.media-card--audio)')).toHaveCount(4)
-  await expect(page.getByRole('heading', { name: 'Audio', exact: true, level: 3 })).toBeVisible()
+  await expect(page.getByTestId('gallery-unified-grid')).toBeVisible()
+  await expect(page.locator('[data-testid="gallery-unified-grid"] > li')).toHaveCount(6)
+  await expect(page.locator('[data-gallery-kind="audio"]')).toHaveCount(2)
+  await expect(page.locator('[data-gallery-kind="visual"]')).toHaveCount(4)
+  // Audio and visual outputs share one container, newest first; no type split tabs.
+  await expect(page.locator('[data-gallery-kind]').first()).toHaveAttribute(
+    'data-gallery-kind',
+    'audio',
+  )
+  await expect(page.locator('[aria-label="Gallery media types"]')).toHaveCount(0)
+  await expect(page.getByRole('heading', { name: 'Audio', exact: true, level: 3 })).toHaveCount(0)
   await expect(
     page.getByRole('heading', { name: 'Images & video', exact: true, level: 3 }),
-  ).toBeVisible()
+  ).toHaveCount(0)
 
   const audioCards = page.locator('.media-card--audio')
   const player = audioCards.nth(0).getByTestId('audio-gallery-player')
@@ -277,20 +361,6 @@ test('Gallery subtab combines audio results and visual jobs with filters and pla
   await expect(visualCards.nth(0).getByTestId('gallery-reuse')).toBeVisible()
   await expect(visualCards.nth(0).getByTestId('gallery-delete')).toBeVisible()
   await expect(page.locator('[data-testid="gallery-load-more"]')).toHaveCount(0)
-
-  // Filters narrow each media family without losing the other.
-  const filters = page.locator('[aria-label="Gallery media types"]')
-  await filters.getByRole('tab', { name: /^Audio/ }).click()
-  await expect(page.getByTestId('gallery-audio-section')).toBeVisible()
-  await expect(page.getByTestId('gallery-visual-section')).toHaveCount(0)
-  await expect(page.locator('.media-card--audio')).toHaveCount(2)
-  await filters.getByRole('tab', { name: /^Images & video/ }).click()
-  await expect(page.getByTestId('gallery-visual-section')).toBeVisible()
-  await expect(page.getByTestId('gallery-audio-section')).toHaveCount(0)
-  await expect(page.locator('.media-card:not(.media-card--audio)')).toHaveCount(4)
-  await filters.getByRole('tab', { name: /^All/ }).click()
-  await expect(page.locator('.media-card--audio')).toHaveCount(2)
-  await expect(page.locator('.media-card:not(.media-card--audio)')).toHaveCount(4)
 
   const overflow = await page.evaluate(
     () => document.documentElement.scrollWidth > window.innerWidth + 1,

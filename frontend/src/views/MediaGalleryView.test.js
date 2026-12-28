@@ -234,9 +234,15 @@ describe('MediaGalleryView', () => {
 
     expect(wrapper.find('h1').exists()).toBe(false)
     expect(wrapper.get('.page-section__title').text()).toBe('Gallery')
-    expect(wrapper.get('#gallery-audio-heading').text()).toBe('Audio')
-    expect(wrapper.get('#gallery-visual-heading').text()).toBe('Images & video')
     expect(wrapper.get('[data-testid="gallery-total"]').text()).toBe('4 completed')
+    expect(wrapper.get('[data-testid="gallery-unified-grid"]').exists()).toBe(true)
+    expect(wrapper.findAll('[data-testid="gallery-unified-grid"] > li')).toHaveLength(4)
+    expect(
+      wrapper.findAll('[data-gallery-kind]').map((node) => node.attributes('data-gallery-kind')),
+    ).toEqual(['audio', 'audio', 'visual', 'visual'])
+    expect(wrapper.findAll('[role="tab"]')).toHaveLength(0)
+    expect(wrapper.find('#gallery-audio-heading').exists()).toBe(false)
+    expect(wrapper.find('#gallery-visual-heading').exists()).toBe(false)
 
     expect(fetchMediaPresets).toHaveBeenCalledTimes(1)
     expect(fetchMediaJobs).toHaveBeenCalledWith({ status: 'completed', limit: 50, offset: 0 })
@@ -248,7 +254,7 @@ describe('MediaGalleryView', () => {
     expect(player.attributes('controls')).toBeDefined()
     expect(player.attributes('preload')).toBe('metadata')
     expect(player.attributes('src')).toBe('/api/media/audio-results/audio-0001/audio')
-    expect(audioCard.get('h4').text()).toBe('Narration take')
+    expect(audioCard.get('h3').text()).toBe('Narration take')
     expect(audioCard.text()).toContain('A calm narrator')
     expect(audioCard.get('.media-card__badges').text()).toBe(
       'Speech · Model A · 2.5s · 24kHz · mono · Jan 2, 2026 · 2.0 KB',
@@ -267,7 +273,7 @@ describe('MediaGalleryView', () => {
     expect(video.attributes('playsinline')).toBeDefined()
     expect(video.attributes('preload')).toBe('metadata')
     expect(video.attributes('src')).toBe('/api/media/artifacts/job-video-0001')
-    expect(videoCard.get('h4').text()).toBe('Video Preset')
+    expect(videoCard.get('h3').text()).toBe('Video Preset')
     expect(videoCard.text()).toContain('Ocean waves at dusk')
     expect(videoCard.get('[data-testid="gallery-download"]').attributes('href')).toBe(
       '/api/media/artifacts/job-video-0001',
@@ -310,15 +316,15 @@ describe('MediaGalleryView', () => {
     resolveVisual({ items: [visualJob()], total: 1, limit: 50, offset: 0 })
     await flushPromises()
     expect(wrapper.find('[data-testid="gallery-loading"]').exists()).toBe(false)
-    expect(wrapper.find('[data-testid="gallery-audio-loading"]').exists()).toBe(true)
-    expect(wrapper.get('[data-testid="gallery-visual-section"]').text()).toContain('Video Preset')
+    expect(wrapper.find('[data-testid="gallery-more-loading"]').exists()).toBe(true)
+    expect(wrapper.get('[data-testid="gallery-unified-grid"]').text()).toContain('Video Preset')
+    expect(wrapper.findAll('[data-gallery-kind]')).toHaveLength(1)
 
     resolveAudio({ items: [], total: 0, limit: 50, offset: 0 })
     await flushPromises()
-    expect(wrapper.find('[data-testid="gallery-audio-loading"]').exists()).toBe(false)
-    expect(wrapper.get('[data-testid="gallery-audio-section"]').text()).toContain(
-      'No audio results yet',
-    )
+    expect(wrapper.find('[data-testid="gallery-more-loading"]').exists()).toBe(false)
+    expect(wrapper.findAll('[data-gallery-kind]')).toHaveLength(1)
+    expect(wrapper.text()).not.toContain('No audio results yet')
   })
 
   it('shows a unified empty state when neither library has completed media', async () => {
@@ -330,33 +336,33 @@ describe('MediaGalleryView', () => {
     expect(wrapper.find('[data-testid="gallery-empty"]').exists()).toBe(true)
     expect(wrapper.text()).toContain('No completed media yet')
     expect(wrapper.find('[data-testid="gallery-total"]').exists()).toBe(false)
-    expect(wrapper.find('[data-testid="gallery-audio-section"]').exists()).toBe(false)
-    expect(wrapper.find('[data-testid="gallery-visual-section"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="gallery-unified-grid"]').exists()).toBe(false)
   })
 
-  it('keeps an audio-only library intentional and labels the empty visual section', async () => {
+  it('renders an audio-only library in the same unified grid', async () => {
     completedPage = { items: [], total: 0, limit: 50, offset: 0 }
     audioPage = { items: [audioResult()], total: 1, limit: 50, offset: 0 }
 
     const wrapper = await mountReady()
 
-    expect(wrapper.find('[data-testid="gallery-audio-section"]').exists()).toBe(true)
+    expect(wrapper.find('[data-testid="gallery-unified-grid"]').exists()).toBe(true)
     expect(wrapper.find('[data-audio-id="audio-0001"]').exists()).toBe(true)
-    const visual = wrapper.get('[data-testid="gallery-visual-section"]')
-    expect(visual.text()).toContain('No images or video yet')
+    expect(wrapper.findAll('[data-gallery-kind]')).toHaveLength(1)
+    expect(wrapper.find('[data-job-id]').exists()).toBe(false)
     expect(wrapper.text()).not.toContain('No completed media yet')
   })
 
-  it('keeps a visual-only library intentional and labels the empty audio section', async () => {
+  it('renders a visual-only library in the same unified grid', async () => {
     completedPage = { items: [visualJob()], total: 1, limit: 50, offset: 0 }
     audioPage = { items: [], total: 0, limit: 50, offset: 0 }
 
     const wrapper = await mountReady()
 
-    expect(wrapper.find('[data-testid="gallery-visual-section"]').exists()).toBe(true)
+    expect(wrapper.find('[data-testid="gallery-unified-grid"]').exists()).toBe(true)
     expect(wrapper.find('[data-job-id="job-video-0001"]').exists()).toBe(true)
-    const audio = wrapper.get('[data-testid="gallery-audio-section"]')
-    expect(audio.text()).toContain('No audio results yet')
+    expect(wrapper.findAll('[data-gallery-kind]')).toHaveLength(1)
+    expect(wrapper.find('[data-audio-id]').exists()).toBe(false)
+    expect(wrapper.text()).not.toContain('No audio results yet')
     expect(wrapper.text()).not.toContain('No completed media yet')
   })
 
@@ -388,8 +394,7 @@ describe('MediaGalleryView', () => {
       'Audio store offline',
     )
     expect(wrapper.text()).not.toContain('No completed media yet')
-    expect(wrapper.find('[data-testid="gallery-visual-section"]').exists()).toBe(false)
-    expect(wrapper.find('[data-testid="gallery-audio-section"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="gallery-unified-grid"]').exists()).toBe(false)
 
     await wrapper.get('[data-testid="gallery-visual-error"] button').trigger('click')
     await flushPromises()
@@ -461,15 +466,14 @@ describe('MediaGalleryView', () => {
     })
 
     const wrapper = await mountReady()
-    expect(wrapper.get('[data-testid="gallery-audio-section"]').text()).toContain(
-      'Showing 1 of 2 audio results.',
-    )
+    expect(wrapper.get('.gallery-more').text()).toContain('Showing 2 of 4 completed outputs.')
     expect(wrapper.get('[data-testid="gallery-load-more"]').exists()).toBe(true)
 
     await wrapper.get('[data-testid="gallery-audio-load-more"]').trigger('click')
     await flushPromises()
     expect(fetchAudioResults).toHaveBeenLastCalledWith({ limit: 50, offset: 1 })
     expect(wrapper.findAll('[data-audio-id]')).toHaveLength(2)
+    expect(wrapper.get('.gallery-more').text()).toContain('Showing 3 of 4 completed outputs.')
     expect(wrapper.find('[data-testid="gallery-audio-load-more"]').exists()).toBe(false)
 
     await wrapper.get('[data-testid="gallery-load-more"]').trigger('click')
@@ -481,6 +485,7 @@ describe('MediaGalleryView', () => {
     })
     expect(wrapper.findAll('[data-job-id]')).toHaveLength(2)
     expect(wrapper.find('[data-testid="gallery-load-more"]').exists()).toBe(false)
+    expect(wrapper.find('.gallery-more').exists()).toBe(false)
   })
 
   it('confirms and deletes an audio result, then removes its card', async () => {
@@ -510,7 +515,7 @@ describe('MediaGalleryView', () => {
     expect(deleteAudioResult).toHaveBeenCalledWith('audio-0001')
     expect(wrapper.find('[data-audio-id="audio-0001"]').exists()).toBe(false)
     expect(wrapper.find('[data-audio-id="audio-0002"]').exists()).toBe(true)
-    expect(wrapper.get('[data-testid="gallery-audio-section"]').text()).toContain('1 audio result')
+    expect(wrapper.get('[data-testid="gallery-total"]').text()).toBe('2 completed')
     expect(toastSummaries()).toContain('Audio result deleted')
   })
 
@@ -602,31 +607,26 @@ describe('MediaGalleryView', () => {
 
     expect(wrapper.find('[data-testid="audio-gallery-open"]').exists()).toBe(false)
     expect(wrapper.find('[data-testid="audio-gallery-download"]').exists()).toBe(true)
-    expect(wrapper.find('[data-audio-id="audio-0001"] h4').text()).toBe('Untitled clip')
+    expect(wrapper.find('[data-audio-id="audio-0001"] h3').text()).toBe('Untitled clip')
   })
 
-  it('filters the gallery between audio and images & video with accessible tabs', async () => {
+  it('mixes audio and visual cards newest-first in one grid without type split tabs', async () => {
     completedPage = { items: [visualJob()], total: 1, limit: 50, offset: 0 }
     audioPage = { items: [audioResult()], total: 1, limit: 50, offset: 0 }
     const wrapper = await mountReady()
 
-    const tabs = wrapper.findAll('[role="tab"]')
-    expect(tabs.map((tab) => tab.text())).toEqual(['All2', 'Audio1', 'Images & video1'])
-    expect(tabs[0].attributes('aria-selected')).toBe('true')
-    expect(tabs[0].attributes('aria-controls')).toBe('gallery-filter-panel-all')
-    expect(wrapper.find('#gallery-filter-panel-all').exists()).toBe(true)
-
-    await tabs[2].trigger('click')
-    await nextTick()
-    expect(wrapper.find('#gallery-filter-panel-visual').exists()).toBe(true)
-    expect(wrapper.find('[data-testid="gallery-visual-section"]').exists()).toBe(true)
-    expect(wrapper.find('[data-testid="gallery-audio-section"]').exists()).toBe(false)
-    expect(wrapper.findAll('[role="tab"]')[2].attributes('aria-selected')).toBe('true')
-
-    await wrapper.findAll('[role="tab"]')[1].trigger('click')
-    await nextTick()
-    expect(wrapper.find('#gallery-filter-panel-audio').exists()).toBe(true)
-    expect(wrapper.find('[data-testid="gallery-audio-section"]').exists()).toBe(true)
-    expect(wrapper.find('[data-testid="gallery-visual-section"]').exists()).toBe(false)
+    expect(wrapper.findAll('[role="tab"]')).toHaveLength(0)
+    expect(wrapper.find('[aria-label="Gallery media types"]').exists()).toBe(false)
+    const grid = wrapper.get('[data-testid="gallery-unified-grid"]')
+    expect(grid.findAll(':scope > li')).toHaveLength(2)
+    expect(
+      grid.findAll('[data-gallery-kind]').map((node) => node.attributes('data-gallery-kind')),
+    ).toEqual(['audio', 'visual'])
+    expect(
+      grid.findAll('[data-gallery-kind]')[0].get('[data-audio-id="audio-0001"]').exists(),
+    ).toBe(true)
+    expect(
+      grid.findAll('[data-gallery-kind]')[1].get('[data-job-id="job-video-0001"]').exists(),
+    ).toBe(true)
   })
 })

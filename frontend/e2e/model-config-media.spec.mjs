@@ -42,8 +42,9 @@ test.beforeEach(async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 1000 })
   await installWorkspaceApi(page, { audio: true })
   const descriptors = engineDescriptors()
-  const engines = descriptors.engines.map((engine) =>
-    engine.id === 'llama_cpp'
+  const baseEngineId = descriptors.engines[0]?.id
+  const engines = descriptors.engines.map((engine, index) =>
+    index === 0
       ? {
           ...engine,
           runnable: true,
@@ -68,8 +69,8 @@ test.beforeEach(async ({ page }) => {
       status: 200,
       contentType: 'application/json',
       body: JSON.stringify({
-        engine: 'llama_cpp',
-        engines: { llama_cpp: {} },
+        engine: baseEngineId,
+        engines: { [baseEngineId]: {} },
         media_task_handler: 'demo_handler',
         media_task_presets: { image: 'demo-image-alt' },
         media_task_gpu_profiles: { video: 'demo-gpu-2' },

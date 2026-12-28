@@ -1315,7 +1315,19 @@ describe('MediaWorkspace', () => {
     )
     expect(galleryCalls.length).toBe(galleryCallsBefore + 1)
     expect(galleryCalls.at(-1)[0]).toEqual({ status: 'completed', limit: 50, offset: 0 })
-    expect(wrapper.findAll('video')).toHaveLength(1)
+    // The completed run shows an inline result below the log, and the inline
+    // gallery keeps its own card: two video elements, one in each place.
+    expect(wrapper.findAll('video')).toHaveLength(2)
+    expect(wrapper.findAll('.media-card video')).toHaveLength(1)
+    const result = wrapper.get('[data-testid="run-result"]')
+    expect(result.element.previousElementSibling.dataset.testid).toBe('run-logs')
+    expect(result.get('[data-testid="run-result-video"]').attributes('controls')).toBeDefined()
+    expect(result.get('[data-testid="run-result-video"]').attributes('src')).toBe(
+      '/api/media/artifacts/c3d4e5f6a1b2',
+    )
+    expect(result.get('[data-testid="run-result-download"]').attributes('href')).toBe(
+      '/api/media/artifacts/c3d4e5f6a1b2',
+    )
     expect(wrapper.get('.media-card__badges').text()).toBe('4.5s · 32kHz · 4× Test GPU TP4 · 10s')
   })
 
@@ -1505,7 +1517,10 @@ describe('MediaWorkspace', () => {
     expect(wrapper.get('[data-testid="stage-pill"]').text()).toBe('Completed')
     expect(wrapper.text()).toContain('final replayed line')
     expect(toastSummaries()).toContain('Media job completed')
-    expect(wrapper.findAll('video')).toHaveLength(1)
+    expect(wrapper.findAll('video')).toHaveLength(2)
+    expect(wrapper.get('[data-testid="run-result-video"]').attributes('src')).toBe(
+      '/api/media/artifacts/a1b2c3d4e5f6',
+    )
   })
 
   it('cancels through the API, handles a requested cancel, and finishes on final cancel', async () => {
