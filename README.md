@@ -116,7 +116,8 @@ model metadata rather than assuming one runtime's options apply to another.
 **Media task models via Search.** Search includes a `Media weights` provider for tasks such as
 MiniMax H3 video and image generation. Download fetches only the pinned components a recipe
 needs (verifying size/SHA-256 and reusing shared components), then registers one managed
-task-generation model per task. Targets default to `{data_dir}/models/...` under the writable
+task-generation model per recipe — currently H3 video Ref2VA Turbo 8, H3 image INT8 and H3
+image NVFP4. Targets default to `{data_dir}/models/...` under the writable
 Studio data root (not a `/models` mount); absolute overrides remain supported. Configure
 opens the normal Model Config page: task kind/preset,
 GPU profile, reference limit, OpenAI endpoint routing, and default generation parameters are
@@ -124,7 +125,9 @@ editable there, and the model appears in the ordinary Model Library. Task profil
 reusable components and recipes live in a data-only media model catalog separate from the
 engine definition; the engine YAML keeps only generic runner mechanics (binary, readiness,
 GPU profiles). Catalog profiles merge into the engine manifest at load; engine install/scan
-reloads them and discovers engine-provided `media-models.json` manifests. See [Media job runner](docs/media-job-runner.md) and
+reloads them and discovers engine-provided `media-models.json` manifests. The curated
+catalog's provenance, supported/excluded model matrix and upstream sync procedure are in
+[1Cat media catalog sync](docs/1cat-media-catalog-sync.md). See [Media job runner](docs/media-job-runner.md) and
 [1CatRT engine](docs/1catrt-engine.md).
 
 ![Media weights in Model Search](docs/screenshots/search-media-weights.png)
@@ -195,10 +198,11 @@ Requirements:
   (devices 0–3) or `2× V100 TP2` with `--compact` (devices 0–1). V100 32 GB cards are the
   upstream-tested configuration.
 - Model weights at the server-side preset paths. The 1CatRT manifest defaults resolve
-  `{data_dir}/models/MiniMax-H3-Ref2VA` and `{data_dir}/models/MiniMax-H3-Image` under
-  Studio's writable data root (`/app/data/models/...` in the container), so a `/models`
-  mount is not assumed; absolute overrides remain editable in the catalog `preset_profile`. Also
-  `ffmpeg`/`ffprobe` for video muxing and output verification. The container image
+  `{data_dir}/models/MiniMax-H3-Ref2VA`, `{data_dir}/models/MiniMax-H3-Image` and
+  `{data_dir}/models/MiniMax-H3-Image-NVFP4` under Studio's writable data root
+  (`/app/data/models/...` in the container), so a `/models` mount is not assumed; absolute
+  overrides remain editable in the catalog `preset_profile`. Also `ffmpeg`/`ffprobe` for
+  video muxing and output verification. The container image
   includes ffmpeg. Media weights are acquired from the **Media weights** entries in Model
   Search: pinned components are downloaded into the preset paths, SHA-256 verified, and
   registered as a task-generation model. The Media workspace itself does not download

@@ -135,7 +135,10 @@ def test_one_shot_jobs_is_schema_v2_definition_data(definition, jobs):
     assert base_jobs["kinds"] == {}
     assert set(jobs["kinds"]) == {"video", "image"}
     assert set(jobs["kinds"]["video"]["presets"]) == {VIDEO_PRESET}
-    assert set(jobs["kinds"]["image"]["presets"]) == {IMAGE_PRESET}
+    assert set(jobs["kinds"]["image"]["presets"]) == {
+        IMAGE_PRESET,
+        "minimax_h3_image_nvfp4",
+    }
     assert "one_shot_jobs" not in definition.to_api_dict()
     # The validator is idempotent: normalized output validates as-is.
     assert validate_one_shot_jobs(copy.deepcopy(jobs), "test.yaml") == tuple(jobs.items())
@@ -311,19 +314,47 @@ def test_1catrt_image_kind_exposes_exact_bindings_bounds_and_preset(jobs):
             "flag": "--literal-prompt",
             "default": False,
         },
+        "nvfp4_dit": {
+            "type": "boolean",
+            "label": "NVFP4 diffusion checkpoint",
+            "description": (
+                "Select the NVFP4 diffusion checkpoint (experimental). "
+                "Leave off for the INT8 model directory."
+            ),
+            "flag": "--nvfp4-dit",
+            "default": False,
+        },
+        "nvfp4_text": {
+            "type": "boolean",
+            "label": "NVFP4 AWQ text encoder",
+            "description": (
+                "Select the NVFP4 AWQ text encoder (experimental). "
+                "Leave off for the INT8 model directory."
+            ),
+            "flag": "--nvfp4-text",
+            "default": False,
+        },
     }
     assert merge_parameter_defaults(image["parameters"]) == {
         "size": "1024x1024",
         "seed": 42,
         "literal_prompt": False,
+        "nvfp4_dit": False,
+        "nvfp4_text": False,
     }
-    assert list(image["presets"]) == [IMAGE_PRESET]
+    assert list(image["presets"]) == [IMAGE_PRESET, "minimax_h3_image_nvfp4"]
     preset = image["presets"][IMAGE_PRESET]
     assert preset["label"] == "MiniMax H3 Image"
     assert preset["model_path"] == "{data_dir}/models/MiniMax-H3-Image"
     assert preset["allowed_gpu_profiles"] == ["v100_tp4", "v100_tp2"]
     assert preset["defaults"] == {}
     assert "lora_path" not in preset
+    nvfp4 = image["presets"]["minimax_h3_image_nvfp4"]
+    assert nvfp4["label"] == "MiniMax H3 Image · NVFP4"
+    assert nvfp4["model_path"] == "{data_dir}/models/MiniMax-H3-Image-NVFP4"
+    assert nvfp4["allowed_gpu_profiles"] == ["v100_tp4", "v100_tp2"]
+    assert nvfp4["defaults"] == {"nvfp4_dit": True, "nvfp4_text": True}
+    assert "lora_path" not in nvfp4
 
 
 def test_1catrt_stages_and_progress_rules(jobs):
@@ -425,6 +456,8 @@ def test_manifest_flag_helpers_cover_parameter_io_and_profile_flags(jobs):
         "--size",
         "--seed",
         "--literal-prompt",
+        "--nvfp4-dit",
+        "--nvfp4-text",
     }
     assert set(required_manifest_flags(jobs, "video")) == set(
         required_kind_flags(jobs["kinds"]["video"])

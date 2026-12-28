@@ -64,11 +64,15 @@ beside the unchanged serving `engine`/`engines` selection:
 | `media_task_handler` | Handler engine id, or `""`/absent to plain-forward both endpoints untouched to the serving engine (the default). |
 | `media_task_presets` | Optional `{kind: preset_id}` override, for example `{"video": "minimax_h3_ref2va_turbo8", "image": "minimax_h3_image"}`. Defaults to the first declared preset for that kind on the selected handler. |
 | `media_task_gpu_profiles` | Optional `{kind: gpu_profile_id}` override, for example `{"video": "v100_tp4"}`. Defaults to the first allowed profile of the resolved preset. |
-| `media_task_defaults` | Optional parameter-name/value map of default generation parameters for the resolved preset (for example `{"duration": 8, "steps": 6}`). Validated against the selected preset at save time. |
+| `media_task_defaults` | Optional parameter-name/value map of default generation parameters for the resolved preset (for example `{"duration": 8, "steps": 6}`, or for image `{"nvfp4_dit": true, "nvfp4_text": true}`). Validated against the selected preset at save time. |
 | `media_task_reference_limit` | Optional non-negative integer, no greater than the resolved preset's maximum; caps `ref_asset_ids` for this model. |
 
 `GET /api/engines` marks handler candidates with `media_task_handler: true` and lists
 `media_task_kinds: [{id, label, endpoint, presets: [{id, label}], gpu_profiles: [{id, label}]}]`.
+The current 1CatRT handler has one video preset (`minimax_h3_ref2va_turbo8`) and two image
+presets: `minimax_h3_image` (INT8, the first/default image preset) and
+`minimax_h3_image_nvfp4` (NVFP4 diffusion + AWQ text encoder; preset defaults
+`nvfp4_dit: true`, `nvfp4_text: true`).
 The model configuration's **Overview → Media tasks** area uses this metadata for the **Media
 task handler** selector (None = forward) and the per-kind preset and GPU-profile selectors.
 Selecting the same engine for serving and as handler is allowed (for example 1CatRT for
@@ -215,6 +219,10 @@ example:
 Task-generation models installed from Model Search's **Media weights** entries are ordinary
 library records with `task_generation: {managed: true, engine_id, catalog_id, preset_id,
 kind, task, model_path, components, files}` and a pre-populated config of the fields above.
+The curated catalog currently exposes three recipes: H3 Ref2VA Turbo 8 video, H3 Image
+INT8 and H3 Image NVFP4. `model_path`, pinned files and profile defaults are catalog data;
+see [1Cat media catalog sync](1cat-media-catalog-sync.md) for provenance and the upstream
+sync procedure.
 Their Model Config page exposes a **Task generation** section instead of serving Runtime/
 Launch tabs. Example additions for a downloaded video task model:
 

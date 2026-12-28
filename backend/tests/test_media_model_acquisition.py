@@ -7,6 +7,7 @@ import copy
 import hashlib
 import json
 import os
+from pathlib import Path
 
 import pytest
 
@@ -59,11 +60,17 @@ def _entries() -> dict[str, dict]:
 
 def test_media_catalog_components_are_shared_and_recipes_reference_them():
     entries = _entries()
-    assert set(entries) == {"minimax_h3_image", "minimax_h3_ref2va_turbo8"}
+    assert set(entries) == {
+        "minimax_h3_image",
+        "minimax_h3_image_nvfp4",
+        "minimax_h3_ref2va_turbo8",
+    }
     video = entries["minimax_h3_ref2va_turbo8"]
     image = entries["minimax_h3_image"]
+    nvfp4 = entries["minimax_h3_image_nvfp4"]
     assert video["kind"] == "video" and video["task"] == "text-to-video"
     assert image["kind"] == "image" and image["task"] == "text-to-image"
+    assert nvfp4["kind"] == "image" and nvfp4["task"] == "text-to-image"
     assert "h3-qwen3vl-int8" in video["components"]
     assert "h3-qwen3vl-int8" in image["components"]
     assert "h3-tokenizer" in video["components"] and "h3-tokenizer" in image["components"]
@@ -84,12 +91,23 @@ def test_media_catalog_components_are_shared_and_recipes_reference_them():
     assert shared_shas <= video_files and shared_shas <= image_files
     assert video["size_bytes"] == sum(file["size"] for file in video["files"])
     assert image["size_bytes"] == sum(file["size"] for file in image["files"])
+    assert nvfp4["size_bytes"] == 29_400_275_516
+    assert set(nvfp4["components"]) == {"h3-tokenizer", "h3-image-vae", "h3-image-nvfp4"}
+    assert len(nvfp4["files"]) == 4
+    # The shared tokenizer/VAE files are the same bytes as the INT8 image recipe.
+    nvfp4_shas = {file["sha256"] for file in nvfp4["files"]}
+    image_shas = {file["sha256"] for file in image["files"]}
+    assert len(nvfp4_shas & image_shas) == 2
+    assert {file["sha256"] for file in image["files"]} <= (video_files | image_files)
     from backend.paths import studio_data_dir
 
     assert image["model_path"] == os.path.join(studio_data_dir(), "models", "MiniMax-H3-Image")
+    assert nvfp4["model_path"] == os.path.join(
+        studio_data_dir(), "models", "MiniMax-H3-Image-NVFP4"
+    )
     assert video["model_path"] == os.path.join(studio_data_dir(), "models", "MiniMax-H3-Ref2VA")
     # Every file is pinned and addressable by SHA-256.
-    for entry in (video, image):
+    for entry in (video, image, nvfp4):
         assert entry["components"] == list(entry["component_files"])
         for file in entry["files"]:
             assert len(file["sha256"]) == 64
@@ -167,7 +185,11 @@ def test_user_and_engine_catalog_sources_are_discovered_and_filtered(tmp_path, m
     sources = catalog_source_paths(_engine_id())
     assert [source for source, _ in sources] == ["bundled", "user", "engine"]
     entries = _entries()
-    assert set(entries) == {"minimax_h3_image", "minimax_h3_ref2va_turbo8"}
+    assert set(entries) == {
+        "minimax_h3_image",
+        "minimax_h3_image_nvfp4",
+        "minimax_h3_ref2va_turbo8",
+    }
     assert entries["minimax_h3_image"]["label"] == "Engine-provided H3 Image"
     assert entries["minimax_h3_image"]["source"] == "engine"
     assert image["label"] == "MiniMax H3 Image"
@@ -203,6 +225,7 @@ def test_task_profiles_live_in_catalog_not_engine_yaml():
     for model_id, kind_id in (
         ("minimax_h3_ref2va_turbo8", "video"),
         ("minimax_h3_image", "image"),
+        ("minimax_h3_image_nvfp4", "image"),
     ):
         entry = raw["models"][model_id]
         assert entry["kind"] == kind_id
@@ -216,7 +239,31 @@ def test_task_profiles_live_in_catalog_not_engine_yaml():
     assert set(kinds) == {"video", "image"}
     assert kinds["video"]["subcommand"] == ["video"]
     assert set(kinds["video"]["presets"]) == {"minimax_h3_ref2va_turbo8"}
+    assert set(kinds["image"]["presets"]) == {
+        "minimax_h3_image",
+        "minimax_h3_image_nvfp4",
+    }
     assert kinds["image"]["bindings"]["output"]["mode"] == "directory"
+    assert kinds["image"]["presets"]["minimax_h3_image_nvfp4"]["defaults"] == {
+        "nvfp4_dit": True,
+        "nvfp4_text": True,
+    }
+
+
+def test_catalog_sync_document_records_provenance_and_every_model():
+    raw = json.loads(open("backend/media/model_catalogs/1catrt.json", encoding="utf-8").read())
+    sync_doc = Path("docs/1cat-media-catalog-sync.md").read_text(encoding="utf-8")
+    assert "a7dc7211940fabe1526715bd345c4ad419a72f98" in sync_doc
+    assert "52387981e00a6bc56c6c2be0b5b3ed14a910f4b5" in sync_doc
+    assert "f026ae75" in sync_doc
+    assert "docs/1cat-media-catalog-sync.md" in Path("README.md").read_text(encoding="utf-8")
+    for model_id, entry in raw["models"].items():
+        assert model_id in sync_doc
+        assert entry["preset"] in sync_doc
+    for upstream in ("h3-video-int8", "h3-image-int8", "h3-image-nvfp4"):
+        assert upstream in sync_doc
+    for excluded in ("FL2VA", "FastH3", "Z-Image"):
+        assert excluded in sync_doc
 
 
 def test_user_catalog_can_add_task_profile_without_editing_engine_yaml(tmp_path, monkeypatch):
@@ -270,6 +317,7 @@ def test_user_catalog_can_add_task_profile_without_editing_engine_yaml(tmp_path,
         assert set(entries) == {
             "minimax_h3_ref2va_turbo8",
             "minimax_h3_image",
+            "minimax_h3_image_nvfp4",
             "minimax_h3_image_hd",
         }
     finally:
@@ -281,9 +329,12 @@ def test_user_catalog_can_add_task_profile_without_editing_engine_yaml(tmp_path,
 async def test_search_provider_surfaces_media_recipes_with_filterable_metadata():
     provider = MediaWeightsCatalogProvider()
     items = await provider.search("minimax h3", 20, {})
-    assert len(items) == 2
+    assert len(items) == 3
     video = next(item for item in items if item["metadata"]["kind"] == "video")
-    image = next(item for item in items if item["metadata"]["kind"] == "image")
+    images = [item for item in items if item["metadata"]["kind"] == "image"]
+    assert len(images) == 2
+    image = next(item for item in images if "NVFP4" not in item["display_name"])
+    nvfp4 = next(item for item in images if "NVFP4" in item["display_name"])
     assert video["display_name"].startswith("MiniMax H3 Ref2VA")
     assert video["provider"] == "media_weights"
     assert video["tasks"] == ["text-to-video"]
@@ -299,12 +350,16 @@ async def test_search_provider_surfaces_media_recipes_with_filterable_metadata()
     assert {file["role"] for file in variant["files"]} == {"media_weight"}
     assert image["tasks"] == ["text-to-image"]
     assert image["output_modalities"] == ["image"]
+    assert nvfp4["tasks"] == ["text-to-image"]
+    assert nvfp4["output_modalities"] == ["image"]
+    assert len(nvfp4["install_variants"][0]["files"]) == 4
+    assert nvfp4["install_variants"][0]["size_bytes"] == 29_400_275_516
 
     assert [item["metadata"]["kind"] for item in await provider.search("video", 20, {})] == [
         "video"
     ]
     image_results = await provider.search("text-to-image", 20, {})
-    assert [item["metadata"]["kind"] for item in image_results] == ["image"]
+    assert [item["metadata"]["kind"] for item in image_results] == ["image", "image"]
     assert await provider.search("not-a-real-model", 20, {}) == []
 
 
@@ -341,7 +396,7 @@ def test_catalog_search_service_exposes_media_facets_and_items():
             page_size=20,
         )
     )
-    assert result["total"] == 2
+    assert result["total"] == 3
     assert {item["provider"] for item in result["items"]} == {"media_weights"}
     facets = result["facets"]
     assert set(facets["tasks"]) == {"text-to-image", "text-to-video"}

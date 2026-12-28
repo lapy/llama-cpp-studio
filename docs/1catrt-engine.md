@@ -174,8 +174,11 @@ The manifest requires 1CatRT 2.1.0 (`onecat --version` matches `2.1.x`) and
 (devices 0–3) and `2× V100 TP2` with `--compact` (devices 0–1); both use a 1024 MiB
 free-VRAM floor. The video preset (`minimax_h3_ref2va_turbo8`) reads
 `{data_dir}/models/MiniMax-H3-Ref2VA`; its Turbo 8-step LoRA auto-loads from the model
-directory's `loras/` (no `--lora` is passed). The image preset (`minimax_h3_image`) reads
-`{data_dir}/models/MiniMax-H3-Image`. `{data_dir}` is resolved at runtime to Studio's
+directory's `loras/` (no `--lora` is passed). The image presets read
+`{data_dir}/models/MiniMax-H3-Image` (INT8, `minimax_h3_image`) and
+`{data_dir}/models/MiniMax-H3-Image-NVFP4` (NVFP4, `minimax_h3_image_nvfp4`; the preset
+defaults `nvfp4_dit` and `nvfp4_text` to true, emitting `--nvfp4-dit --nvfp4-text`).
+`{data_dir}` is resolved at runtime to Studio's
 writable data root (`/app/data` in the container); the manifest keeps the token, and an
 explicit absolute path such as `/models/...` remains valid. These defaults are editable in
 the catalog `preset_profile`. The manifest exposes all seven upstream video
@@ -192,20 +195,27 @@ activate a source snapshot that reports ABI `20401`, or change the manifest and 
 only if you have confirmed the binary is compatible.
 
 **Weights and task models.** Do not hand-stage H3 files. In Model Search, the `Media weights`
-provider lists **MiniMax H3 Ref2VA · Turbo 8** (video) and **MiniMax H3 Image**; Download
-fetches only the pinned components for the recipe (sharing the tokenizer and Qwen3-VL text
-encoder), verifies SHA-256 and installs them into the preset `model_path` directories above
-(by default `/app/data/models/MiniMax-H3-*` in the container).
-The completion registers one task-generation model per recipe in the Model Library. Configure
+provider lists all curated recipes supported by our 1CatRT one-shot adapter:
+**MiniMax H3 Ref2VA · Turbo 8** (video), **MiniMax H3 Image** (INT8) and **MiniMax H3
+Image · NVFP4**. Download fetches only the pinned components for the recipe (sharing the
+tokenizer, Qwen3-VL text encoder and image VAE where applicable), verifies SHA-256 and
+installs them into the preset `model_path` directories above (by default
+`/app/data/models/MiniMax-H3-*` in the container). The completion registers one
+task-generation model per recipe in the Model Library. Configure
 opens the normal Model Config page, where the Task generation section edits task kind/preset,
 GPU profile, reference limit, OpenAI endpoint routing and default generation parameters; the
 OpenAI image/video endpoints and **Open in Media** use those saved defaults.
 
-Task profiles and recipes are data in the media model catalog, not entries in
+Task profiles and recipes are data in the curated media model catalog, not entries in
 `1catrt.yaml`: the definition only declares generic runner mechanics and that the engine
 supports the `media_weights` catalog provider. Task kinds, CLI bindings, parameters,
 stage/progress grammar, presets and weights are catalog data; engine install/scan reloads
-the manifest registry and discovers engine-provided `media-models.json` manifests.
+the manifest registry and discovers engine-provided `media-models.json` manifests. Upstream
+stores creative recipes in 1Cat Studio Python modules, so Studio's catalog is a reviewed,
+pinned compatibility layer: the [catalog sync runbook](1cat-media-catalog-sync.md) records
+provenance, the supported model matrix, excluded upstream variants (FL2VA/keyframes,
+FastH3, Z-Image) and the exact steps to add a newly supported 1CatRT model. NVFP4 image was
+added after the recorded hardware run and is software/recipe verified only.
 See [Media model catalog and task-generation models](media-job-runner.md#media-model-catalog-and-task-generation-models).
 
 **Real-hardware check (2026-12-28).** On an isolated Unraid dev container with a 1CatRT 2.1.0
