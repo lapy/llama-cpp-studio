@@ -1,6 +1,6 @@
 # Studio feature guide
 
-Studio manages local inference engines, model files, model configuration, audio workflows, and client access through a browser interface. The application serves a Vue frontend and FastAPI management API, and runs a native inference proxy that owns engine subprocesses. Persistent state lives in the configured Studio data directory.
+Studio manages local inference engines, model files, model configuration, audio and media workflows, and client access through a browser interface. The application serves a Vue frontend and FastAPI management API, and runs a native inference proxy that owns engine subprocesses. Persistent state lives in the configured Studio data directory.
 
 This guide describes the implementation in the working tree. Engine-specific model formats, request fields, device support, and output formats depend on the selected engine build and model. Studio exposes discovered capabilities and validation messages in the relevant screen.
 
@@ -11,6 +11,7 @@ This guide describes the implementation in the working tree. Engine-specific mod
 | Models              | `/models`             | Browse installed models, filter and sort, inspect status and files, configure, connect, start, stop, warm, and delete.                      |
 | Search              | `/search`             | Search model providers and the normalized package catalog, inspect artifacts, choose quantizations and companions, and download or install. |
 | Audio               | `/audio`              | Select an audio model, edit request inputs, manage voice/reference choices, run supported tasks, and inspect outputs.                       |
+| Media               | `/media`              | Run one-shot `onecat video` / `onecat image` presets on exclusive V100 leases, watch stage/step/log progress, and inspect or reuse outputs. |
 | Engines             | `/engines`            | Install, build, activate, scan, update, and remove inference engine versions; edit build and install settings.                              |
 | Proxy               | `/proxy`              | Observe traffic and processes, manage inference keys and policies, configure live routing, and control serving limits and lifecycle.        |
 | System              | `/system`             | Inspect diagnostics, hardware, CUDA installations, configuration backup, and configuration history.                                         |
@@ -61,7 +62,7 @@ ReVolta is a release-first V100/SM70 vLLM fork distributed as the `revolta` whee
 
 NInfer-All is a native CUDA engine for NVIDIA GPUs with its own `.ninfer` artifact format. Its definition declares a GitHub release-archive install (Linux x64 dual-CUDA 12.9/13.4 package, split zstd archive with SHA-256 verification) and a bundled manifest catalog provider. Catalog installs fetch the pinned `.ninfer` file plus any required n-gram/Engram table, base model, loop adapter and recommended launch config, verify size and digest, and record the model with `ninfer_all` configuration. Required companion files are passed through the profile's declared `companion_args`. When a model's `vision` setting is enabled, its compatibility capability metadata includes image input (Ollama `vision`, LM Studio `vlm`); otherwise it stays text-only. The upstream model/config snapshot is pinned in the repository; refreshing upstream additions is a deliberate catalog snapshot update. See [NInfer-All engine](ninfer-all-engine.md) for the contract and validation limits.
 
-1CatRT is the Rust 2024 / AOT CUDA SM70 rewrite of 1Cat-vLLM. The `1catrt` definition installs upstream's prebuilt `onecat` release archive (full bundle with bundled CUDA 12 runtime libraries, verified against the release `.sha256`) or builds it from source through the declared CMake SM70 + Cargo recipe under the shared native host and managed CUDA 12.8/Rust toolchain. It launches `onecat serve` with a local model path and the stable Studio proxy model id as `--served-name`, owns the loopback host and GPU-selected `--devices` arguments, and scans the clap-generated `serve --help` catalog. The v1 Python engine remains available as `1cat_vllm`; its source default is the archived `release/v1.6` branch and its release lookups are filtered to `v1.` tags, so the v2 Rust release is never selected by the Python installer. See [1CatRT engine](1catrt-engine.md) for the install/launch/usage contract and validation limits.
+1CatRT is the Rust 2024 / AOT CUDA SM70 rewrite of 1Cat-vLLM. The `1catrt` definition installs upstream's prebuilt `onecat` release archive (full bundle with bundled CUDA 12 runtime libraries, verified against the release `.sha256`) or builds it from source through the declared CMake SM70 + Cargo recipe under the shared native host and managed CUDA 12.8/Rust toolchain. It launches `onecat serve` with a local model path and the stable Studio proxy model id as `--served-name`, owns the loopback host and GPU-selected `--devices` arguments, and scans the clap-generated `serve --help` catalog. The definition also declares `one_shot_jobs` for `onecat video` and `onecat image` (MiniMax H3); those run through the Media workspace and GPU lease runner described in [Media generation](#media-generation). The v1 Python engine remains available as `1cat_vllm`; its source default is the archived `release/v1.6` branch and its release lookups are filtered to `v1.` tags, so the v2 Rust release is never selected by the Python installer. See [1CatRT engine](1catrt-engine.md) for the install/launch/usage contract and validation limits.
 Project Maya is a source-built suite of native engines behind its own Python HTTP
 server. Studio creates a managed Python environment, runs Maya's noninteractive
 `maya.py --setup --yes --plain --no-start` with the operator's
@@ -426,6 +427,89 @@ retain explicit parameter-preset restrictions.
 
 See [audio contract and discovery](audio-cpp-discovery.md) for the metadata and routing rules.
 
+## Media generation
+
+**Media** (`/media`) runs one-shot MiniMax H3 generation through `onecat` on V100 GPUs:
+`onecat video` (Ref2VA, 3–15 s, 24 fps MP4 with 32 kHz stereo audio) and `onecat image`
+(PNG). Jobs are separate from Audio and from the inference proxy: each is durable, takes
+exclusive GPU leases, runs one CLI subcommand to completion, verifies its artifact, and
+releases the GPUs. Presets, GPU profiles, parameters, readiness probes, progress stages and
+output rules come from the `1catrt` definition's `one_shot_jobs` section, so the workspace is
+engine-neutral. See [Media job runner](media-job-runner.md).
+
+### Requirements and readiness
+
+Media requires an active **1CatRT 2.1.0** install whose `onecat --version` matches 2.1.x and
+whose `onecat doctor --json` reports C ABI **20400**, plus **V100 (SM70) GPUs**: 4× V100 TP4
+(`v100_tp4`) or 2× V100 TP2 with `--compact` (`v100_tp2`). V100 32 GB cards are the
+upstream-tested configuration. Preset weights are expected at `/models/MiniMax-H3-Ref2VA`,
+`/models/Minimax-h3-Turbo` and `/models/MiniMax-H3-Image`; video muxing and verification also
+need `ffmpeg`/`ffprobe` (included in the container image). Studio does not download weights
+for Media.
+
+Before offering a preset, Studio probes the active executable, the declared version/ABI
+checks, and `<kind> --help`. Every manifest-bound flag, including the GPU profile's
+`--compact`, must be advertised or the capability is not ready. Failed checks and their
+details appear in the workspace and disable submission. Capability results are cached;
+refresh them after changing the active install.
+
+Studio's manifest narrows the upstream CLI: video offers `16:9`, `9:16`, `1:1` and `21:9`
+(upstream also has `4:3`, `3:4`, `9:21`), reference **images** only (up to 9) and one prompt
+per job. Adding another upstream option is a manifest change, not a code change. See the
+[validation boundary](media-job-runner-validation.md).
+
+### Composing, running, and outputs
+
+- **Video:** preset **MiniMax H3 Ref2VA · Turbo 8**; parameters are aspect ratio, megapixels
+  (0.2–1.5), duration (3–15 s, default 5), steps (1–50, default 8) and the Sol VAE decoder
+  (default on). Up to 9 reference images can be attached and referenced as `<Picture N>`.
+  The job writes `output.mp4` (24 fps, 32 kHz stereo audio) plus the engine's `output.wav`
+  sidecar; `ffprobe` metadata supplies the gallery's duration, audio-rate, dimension and
+  wall-time badges.
+- **Image:** preset **MiniMax H3 Image**; parameters are size (one of five presets), seed and
+  literal-prompt mode. The engine writes numbered PNGs to its output directory; the first
+  match becomes the promoted `output.png`, and its dimensions are read from the file header.
+  There are no reference inputs for image.
+- **Parameters:** values are typed and bounded by the manifest, defaulted per kind/preset,
+  and resolved before enqueue. Advanced fields are rendered from the preset's `params`
+  descriptor. Invalid values, an unknown preset/GPU profile, or an unresolvable reference
+  image return `422`; creating a job returns `202`.
+- **Serialization:** one job runs at a time. Later submissions wait in `queued`, oldest
+  first. The workspace can cancel a queued job immediately or an active job through the
+  worker's SIGTERM → 5 s → SIGKILL process-group path. A job has a 3600 s engine timeout and
+  always releases its GPUs when done.
+
+The active run panel shows the manifest stage label, step progress when the engine output
+reports it, elapsed time, cancel, and the collapsible merged log. Terminal jobs remain in the
+gallery. Actions: Download, Delete with confirmation (terminal jobs only; `409` while queued
+or active) and **Reuse Params** (preset, GPU profile, prompt, parameter values and reference
+asset ids). Deleting a job removes its row and folder, not uploaded assets.
+
+### GPU sharing with resident models
+
+Media and resident models share one GPU lease coordinator. Before a run, Studio evicts
+resident models on the overlapping GPUs, waits for their process groups to exit, and polls
+available VRAM every 250 ms for up to 10 s; every target GPU must reach the profile's
+1024 MiB safety floor. A missing probe or insufficient free VRAM fails the job instead of
+launching. The composer's GPU-profile options show which models the choice would evict and
+whether an overlapping lease is currently held.
+
+While a Media job holds its lease, an inference request that would start an overlapping
+resident model returns **HTTP 503** with **`Retry-After: 30`** and no engine process is
+spawned. Non-overlapping resident GPUs are unaffected. A graceful shutdown fails the active
+job (`Studio shut down during execution`) and terminates its process group; after a crash,
+startup marks active jobs failed (`Gateway restarted during execution`) and reaps recorded
+process groups. Queued jobs survive a restart. See the
+[API reference](api-reference.md#run-a-media-job) for status codes and SSE events.
+
+### Storage
+
+Media state is separate from configuration and portable backup: `<STUDIO_DATA_DIR>/media/`
+holds `media_jobs.sqlite3`, content-addressed reference assets (PNG/JPEG/WebP, ≤ 20 MiB
+each), and one folder per job with `request.json`, `run.log` and artifacts. There is no
+automatic retention or asset GC in this change. See
+[media job runner](media-job-runner.md#storage-and-state) for the layout and state machine.
+
 ## System workspace
 
 ### Hardware
@@ -484,6 +568,6 @@ SSE supplies task updates, stages, logs, and notifications. Connection errors su
 
 Local mode restricts management to trusted local/container-bridge peers. Remote mode requires the management token/session policy. `STUDIO_BIND_HOST` controls management binding, `STUDIO_PROXY_LISTEN` controls inference binding, and `proxy_port` controls the inference port. The client-facing public URL is a separate preference. TLS termination belongs at a configured reverse proxy.
 
-Software checks cover frontend logic, runtime compilation, persistence, operation recovery, native process supervision, real CPU fixture HTTP/SSE behavior, and browser navigation/layout/accessibility assertions. A specific model/engine/device combination requires the matching installed runtime, model artifacts, driver/toolkit environment, and a successful readiness/inference check. Build and test success alone does not measure GPU throughput or establish every engine route's compatibility.
+Software checks cover frontend logic, runtime compilation, persistence, operation recovery, native process supervision, real CPU fixture HTTP/SSE behavior, and browser navigation/layout/accessibility assertions. A specific model/engine/device combination requires the matching installed runtime, model artifacts, driver/toolkit environment, and a successful readiness/inference check. Build and test success alone does not measure GPU throughput or establish every engine route's compatibility. The Media runner's lease, queue, API and UI tests use fakes; real `onecat 2.1.0` (ABI 20400) runs on V100 remain a deployment check (see [media validation](media-job-runner-validation.md)).
 
 Use the [API reference](api-reference.md), [proxy operations guide](proxy-operations.md), and [engineering reference](current-engineering-status.md) for endpoint and implementation details.

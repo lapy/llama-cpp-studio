@@ -28,6 +28,9 @@ accounting stay on your machine.
   readings, configuration history, and backups from the same UI.
 - **Audio as a first-class workload.** Discover audio packages and run speech,
   transcription, and generic audio tasks with typed request contracts and voice presets.
+- **One-shot media generation.** Run MiniMax H3 video (with 32 kHz stereo audio) and image
+  jobs on V100 GPUs through manifest-defined presets, exclusive GPU leases, live progress,
+  and a gallery.
 
 ## Screenshots
 
@@ -81,6 +84,7 @@ The npm backend scripts invoke `python`, so activate the environment first. Use
 | **Models**  | Model library, cards/table views, runtime actions, Connect, warm-up, file inspection, configuration, and deletion.          |
 | **Search**  | Hugging Face discovery, artifact/quantization selection, companion files, downloads, and audio package installation.        |
 | **Audio**   | Speech, transcription, and discovered generic audio tasks with typed options, voices, reference audio, and outputs.         |
+| **Media**   | One-shot `onecat video` / `onecat image` jobs: presets, reference images, live progress, and an output gallery.            |
 | **Engines** | Runtime installs, source builds, versions, activation, build settings, updates, and CLI parameter scans.                    |
 | **Proxy**   | Traffic, engine health, GPU admission, logs, request traces, access keys, budgets, routing aliases, serving limits, and gateway lifecycle. |
 | **System**  | Hardware readings, storage cleanup, CUDA/toolkit controls, diagnostics, backup and restore, and configuration change history.                |
@@ -119,6 +123,52 @@ unsupported and does not claim their loader/inspect surface works; their Linux
 prebuilts may require a newer glibc than the host provides. See
 [audio.cpp engine compatibility](docs/audio-cpp-compatibility.md) for the matrix
 and the source-build path.
+
+## Media generation
+
+The **Media** workspace (`/media`) runs one-shot MiniMax H3 generation through `onecat` on
+V100 GPUs. Jobs share the engine definition, GPU coordinator, and data directory with
+resident models, but they are not served over an OpenAI-style endpoint: each request is a
+durable job that acquires exclusive GPU leases, runs one CLI subcommand to completion,
+verifies its artifact, and releases the GPUs.
+
+| Preset | Kind | CLI | Output |
+| --- | --- | --- | --- |
+| MiniMax H3 Ref2VA · Turbo 8 | Video | `onecat video` | MP4 at 24 fps with 32 kHz stereo audio (plus the engine's WAV sidecar); 3–15 s; up to 9 reference images |
+| MiniMax H3 Image | Image | `onecat image` | PNG promoted from the engine's numbered output directory |
+
+Requirements:
+
+- An active **1CatRT 2.1.0** install whose `onecat --version` matches 2.1.x and whose
+  `onecat doctor --json` reports C ABI **20400**. Media stays disabled with the failed checks
+  for older installs or an ABI mismatch.
+- Linux x86_64 with a CUDA 12-compatible NVIDIA driver and **V100 (SM70) GPUs**: `4× V100 TP4`
+  (devices 0–3) or `2× V100 TP2` with `--compact` (devices 0–1). V100 32 GB cards are the
+  upstream-tested configuration.
+- Model weights at the server-side preset paths (`/models/MiniMax-H3-Ref2VA`,
+  `/models/Minimax-h3-Turbo`, `/models/MiniMax-H3-Image`) and `ffmpeg`/`ffprobe` for video
+  muxing and output verification. The container image includes ffmpeg; Media does not
+  download weights.
+- Studio's manifest exposes four video aspect ratios (`16:9`, `9:16`, `1:1`, `21:9`) and
+  reference images only. Other upstream ratios and `--ref-video`/`--ref-audio` need a
+  manifest change, not code.
+
+Jobs are serialized: one runs at a time and later submissions wait as `queued`. Before a
+run, Studio evicts resident models on the target GPUs and waits for VRAM to drain. While the
+job holds its lease, an inference request that would start an overlapping resident model
+returns **HTTP 503** with **`Retry-After: 30`** instead of launching a competing process. The
+lease is released after the process group ends (success, failure, timeout, cancellation, or
+shutdown). Startup fails interrupted jobs and reaps their recorded process group; queued
+jobs resume.
+
+Jobs, logs, artifacts, and uploaded reference images live under `<STUDIO_DATA_DIR>/media/`
+(`/app/data/media` in the container) and are not part of portable configuration export. The
+workspace offers preset/GPU-profile selection with eviction badges, prompt and advanced
+parameters, reference images inserted as `<Picture N>`, live stage/step/log via SSE, cancel,
+and a gallery with download, delete, and Reuse Params. See the
+[Media job runner](docs/media-job-runner.md) for the `one_shot_jobs` manifest, lease, state,
+and API contracts, and its [validation boundary](docs/media-job-runner-validation.md) for
+what remains hardware-only.
 
 ## Configuration and serving model
 
@@ -290,6 +340,10 @@ For audio models, the configuration exposes family/task, assets, request default
 launch controls. **Open Audio** selects the model in the Audio workspace. The model's
 contract supplies supported task panels and request options.
 
+For one-shot media, install 1CatRT 2.1.0 and open **Media** (`/media`). The workspace
+combines the preset, GPU profile, reference images, and parameters into an exclusive GPU job
+and shows the completed video or image in its gallery.
+
 ## Inference examples
 
 When no inference keys exist and anonymous inference is enabled:
@@ -349,6 +403,7 @@ inference origin (`:2000/v1/audio/...`). See the
 | `llama-cpp/`, `unsloth-llama/`, `ninfer-all/`, `lmdeploy/`, `1cat-vllm/`, `1catrt/`, `vllm/`, `sglang/`, `sglang-v100/`, `audio-cpp/` | Engine sources, builds, environments, distributions, and their per-version `caches/` compile/JIT trees. |
 | `model-catalog/`                                                                                            | Content-addressed files installed from definition-declared model catalogs (for example `.ninfer` artifacts). |
 | `cuda/`                                                                                                     | Managed CUDA toolkit installations and active path.                                         |
+| `media/`                                                                                                    | Media job database, per-job `request.json`/`run.log`/artifacts, and content-addressed reference images. Not in portable configuration export. |
 | `logs/`, `temp/`                                                                                            | Background/install logs and temporary work.                                                 |
 
 Portable configuration export contains selected preferences, model settings, and
@@ -431,6 +486,7 @@ ownership, recovery boundaries, and environment-dependent checks.
 | [Audio codec shim](docs/audio-codec-shim.md)                     | Engine-agnostic codec negotiation, live Opus/MP3/AAC/FLAC/WebM transcoding, streaming, and limits.               |
 | [NInfer-All engine](docs/ninfer-all-engine.md)                   | `.ninfer` installation, pinned model catalog, companion artifacts, launch profile, parameter discovery, limits.  |
 | [1CatRT engine](docs/1catrt-engine.md)                           | Rust `onecat` release archive, launch/tokenization contract, clap help scan, managed caches, legacy `1cat_vllm` handling. |
+| [Media job runner](docs/media-job-runner.md)                     | Generic one-shot `onecat` video/image jobs: `one_shot_jobs` manifest, CLI probing, GPU leases, state/API, Media workspace, and [validation boundary](docs/media-job-runner-validation.md). |
 | [Project Maya engine](docs/project-maya-engine.md)              | Source setup, required model/setup settings, JSON config import, HTTP launch profile, and validation scope.        |
 | [Engineering reference](docs/current-engineering-status.md)      | Persistence, authorization boundaries, operations, source modules, and quality checks.                           |
 | [Documentation index](docs/README.md)                            | Navigation across all reference documentation.                                                                   |
@@ -445,6 +501,9 @@ ownership, recovery boundaries, and environment-dependent checks.
 | Request alias does not change behavior               | Verify the exposed name, preset path, target engine's parameter support, and use of a JSON inference route.                                                                     |
 | HTTP 429                                             | Inspect the policy/queue reason, reservations, limits, and Retry-After value in Proxy request details.                                                                          |
 | Audio task is unavailable                            | Inspect the selected task/family contract and model profile; rescan the engine/model metadata when required.                                                                    |
+| Media preset is unavailable                          | Check the active 1CatRT install is 2.1.0, `onecat --version` matches 2.1.x, `onecat doctor --json` reports ABI `20400`, and the installed CLI advertises the manifest flags; refresh or reinstall. |
+| Inference returns 503 with `Retry-After: 30`         | A Media job holds the overlapping GPU lease. Wait for it to finish or cancel it, then retry; a competing resident model is not started while the lease is held.              |
+| Media job fails or produces no artifact              | Inspect the job error and `data/media/jobs/<id>/run.log`; check preset model/LoRA paths, GPU memory and lease drain, `ffprobe` availability, and engine output.               |
 | Hardware readings are unknown                        | Refresh System → Hardware and inspect diagnostic/probe errors. Missing readings do not measure zero usage.                                                                      |
 | Save/restore response is uncertain                   | Retain the draft, refresh/reconcile authoritative state, and follow the returned outcome instead of replaying a mutation automatically.                                         |
 | Data directory is not writable                       | Check mount ownership and access for Studio's runtime user.                                                                                                                     |

@@ -210,22 +210,180 @@ Use the actual exported document as `backup`; its `limits` and item structure de
 
 Submit to `POST /api/benchmarks/run` for a running compatible model. Read results with `GET /api/benchmarks/{model_id}`. The result records configuration identity, output preview, latency, throughput when available, and observed GPU memory.
 
+### Run a media job
+
+Media jobs are management-created, one-shot CLI runs on exclusively leased GPUs. For the
+current `1catrt` manifest they are `onecat video` and `onecat image`; there is no
+inference-style media endpoint. A job is durable: `queued → evicting_gpus → running →
+postprocessing → completed | failed | cancelled`. One job runs at a time; later submissions
+wait in `queued` and are claimed oldest-first.
+
+1. `GET /api/media/presets[?refresh=true]` returns engine capability checks, presets,
+   parameter descriptors and GPU profiles. `?refresh=true` re-probes after installing or
+   activating a build; otherwise the per-process probe cache is used.
+2. `POST /api/media/assets` uploads an optional reference image as multipart field `file`
+   (PNG/JPEG/WebP by magic bytes, ≤ 20 MiB). The response `asset_id` is the first 32 hex
+   digits of the SHA-256; identical uploads are deduplicated. Uploads are never accepted as
+   filesystem paths by a job request.
+3. `POST /api/media/jobs` validates the preset, GPU profile, prompt, reference ids and
+   manifest bounds, then returns `202` with the newly `queued` job. Video example:
+
+```json
+{
+  "preset_id": "minimax_h3_ref2va_turbo8",
+  "gpu_profile": "v100_tp4",
+  "prompt": "<Picture 1> walking down a rainy neon street at night",
+  "ref_asset_ids": ["0123456789abcdef0123456789abcdef"],
+  "params": {
+    "aspect_ratio": "16:9",
+    "megapixels": 0.5,
+    "duration": 5,
+    "steps": 8,
+    "sol_vae": true
+  }
+}
+```
+
+For the image preset use `preset_id: "minimax_h3_image"` and its `size`, `seed` and
+`literal_prompt` parameters. Manifest parameter keys may instead be supplied as top-level
+fields beside `params`; explicit `params` wins on a conflict. Unknown parameter keys are
+rejected, not ignored.
+
+4. Observe with `GET /api/media/jobs/{id}` and `GET /api/media/jobs/{id}/events` (SSE,
+   below). Cancel a queued job immediately with `POST /api/media/jobs/{id}/cancel`; an active
+   job is cancelled through the worker's SIGTERM → 5 s → SIGKILL process-group path.
+5. Fetch with `GET` or `HEAD /api/media/artifacts/{id}` once `status == "completed"` and
+   `artifact_url` is populated. The route returns a `FileResponse`, so standard `Range`
+   requests get `206 Partial Content` for video scrubbing.
+
+**Presets payload.** `GET /api/media/presets` returns `200`:
+
+| Object | Fields |
+| --- | --- |
+| top level | `ready` (true when any engine capability is ready), `capabilities[]`, `presets[]`, `gpu_profiles[]`, `generated_at` |
+| capability | `engine_id`, `engine_label`, `ready`, `probed_at`, `checks[{id, label, status, detail}]`, `binary_path`, `error` |
+| preset | `id`, `label`, `description`, `kind`, `kind_label`, `engine_id`, `engine_label`, `subcommand`, `defaults`, `params[]`, `allowed_gpu_profiles`, `max_reference_images`, `prompt{label, required, max_length, placeholder}`, `output{mode, artifact, mime_type, media_kind, pattern}`, `stages[{id, label}]` |
+| parameter | `key`, `label`, `type` (`enum`, `integer`, `number`, `boolean`, `string`), `default`, `choices`, `min`, `max`, `step`, `description`, `placeholder`, `unit` |
+| GPU profile | `id`, `label`, `engine_id`, `devices`, `flags`, `safety_floor_mib`, `evicts` (resident model ids this profile would stop), `leased` (an overlapping lease is active) |
+
+Capability check ids are `active_install` or `binary` when the install is unusable, the
+manifest probe ids (`version`, `doctor` for 1CatRT), and `help:<kind>` for each kind's CLI
+scan. Check `status` is `ok` or `failed`; failed checks carry the reason in `detail`.
+`leased` does not reject the profile: jobs still queue and wait for the lease.
+
+**Job payload.** The `202` create response, `GET /api/media/jobs/{id}` and the `done` event
+share one job shape:
+
+| Field | Meaning |
+| --- | --- |
+| `id` | 32-char lowercase UUID hex; used in job, event and artifact paths. |
+| `kind`, `preset_id`, `engine_id`, `gpu_profile`, `gpu_profile_label` | Resolved manifest identity. |
+| `status` | `queued`, `evicting_gpus`, `running`, `postprocessing`, `completed`, `failed` or `cancelled`. |
+| `params`, `params_json` | Parsed and raw resolved payload: `prompt`, `ref_asset_ids` and every manifest parameter value. |
+| `progress`, `progress_json` | Latest progress (`stage`, `step`, `total_steps`, `elapsed_s`, `message`; the parser may add `updated_at`) and its raw column. |
+| `pid`, `pgid` | CLI process and process-group ids once spawned; `null` before. |
+| `artifact_path` | Path relative to the media root, for example `jobs/<id>/output.mp4`; `null` until completion. |
+| `artifact_url` | `/api/media/artifacts/<id>` when an artifact is recorded; otherwise `null`. |
+| `media_meta`, `media_meta_json` | Verified artifact metadata (below) and its raw column; `null` until completion. |
+| `error` | Failure/cancel text; `null` on success. Interrupted rows use `Gateway restarted during execution`; graceful shutdown uses `Studio shut down during execution`. |
+| `created_at`, `started_at`, `finished_at` | UTC ISO timestamps; `started_at` is set when the worker claims the job. |
+| `events_url` | `/api/media/jobs/<id>/events`. |
+
+`media_meta` for video contains `width`, `height`, `fps`, `duration`, `audio_sample_rate`,
+`has_audio`, `video_codec`, `audio_codec`, `container` and `size_bytes` from `ffprobe`. For
+image it contains `width`, `height`, `format`, `mime_type` and `size_bytes` (plus null/empty
+audio fields). `progress.stage` is a manifest stage id (`loading`, `encoding`, `denoise`,
+`sol_vae_decode`, `muxing`, `saving`), a lifecycle stage (`evicting_gpus`, `postprocessing`,
+`completed`, `failed`, `cancelled`), or empty before the worker starts.
+
+**SSE stream.** `GET /api/media/jobs/{id}/events` returns `200`
+`text/event-stream` with `Cache-Control: no-cache, no-transform`, `X-Accel-Buffering: no`
+and newline-delimited named events. `404` is returned before the stream starts when the job
+does not exist.
+
+| Event | Data | Notes |
+| --- | --- | --- |
+| `snapshot` | `{job, progress, logs, done}` | First event on every connection. `done` is a boolean; `logs` is an array of `{seq, line, ts}` entries (up to the last 500). |
+| `log` | `{seq, line, ts}` | One merged stdout/stderr line; the sequence number is also sent as the SSE `id`. |
+| `progress` | `{stage, step, total_steps, elapsed_s, message, ...}` | Latest progress snapshot whenever a rule or lifecycle stage advances. |
+| `status` | `{status, ...}` | Status payload defined by the event hub; the current runner reports lifecycle through `progress` and the job row. |
+| `done` | Full job document | Terminal event; the stream closes afterwards. |
+
+A terminal job replays its stored log tail in `snapshot` (`done: true`), then sends `done`
+and closes. A live stream sends `: keepalive` comment lines after 15 s of inactivity. A
+reconnect opens a fresh snapshot; the stream does not resume from `Last-Event-ID`.
+
+**Asset payloads.** `POST /api/media/assets` returns `200`
+`{asset_id, url, sha256, mime_type, size, filename}`: `sha256` is the full digest, `url` is
+`/api/media/assets/<asset_id>`, and `filename` is the stored content-addressed basename
+(the client filename is not persisted). `GET /api/media/assets/{asset_id}` returns an inline
+`FileResponse` with private immutable cache headers; a malformed id is `400` and an unknown
+id is `404`.
+
+**Media statuses.** In addition to the shared error contract below:
+
+| Status | Media case |
+| --- | --- |
+| `200` | Presets, asset upload/lookup, job get/list, cancel result, artifact GET/HEAD. |
+| `202` | `POST /api/media/jobs` accepted and queued. |
+| `204` | Terminal job deleted. |
+| `206` | Range request against a completed artifact. |
+| `400` | Malformed asset id, or an empty/unsupported image upload. |
+| `404` | Unknown or malformed job id, unknown asset, or an artifact that is not ready/available. |
+| `409` | Cancel a `completed`/`failed` job, or delete a `queued`/active job. |
+| `413` | Asset upload exceeds 20 MiB. |
+| `422` | Invalid create body, unknown preset, disallowed GPU profile, prompt/parameter/reference validation failure, or invalid list filter/limit/offset. |
+| `503` | `POST /api/media/jobs` when the engine capability is not ready (`code: "MEDIA_ENGINE_UNAVAILABLE"`), or a resident-model inference start overlapping a held media lease (`code: "GPU_LEASE_BUSY"` with `Retry-After: 30`, below). |
+
+Cancelling an already-cancelled job returns it with `200`; creating a job while another is
+running still returns `202` and queues it. Parameter validation errors are `422` with
+`detail` as a list of `{loc, msg, type}` objects. The capability `503` has
+`detail: {message, code: "MEDIA_ENGINE_UNAVAILABLE", capability: {...}}`.
+
+**Resident-model 503 during a lease.** On the inference proxy, a resident start that
+overlaps an active media GPU lease is refused before any process is spawned. The response is
+HTTP `503` with `Retry-After: 30` and:
+
+```json
+{
+  "error": "GPU lease held by 'media:<job id>' on devices [0, 1]; refusing to start resident model 'MODEL_ID'.",
+  "code": "GPU_LEASE_BUSY",
+  "detail": {
+    "message": "GPU lease held by 'media:<job id>' on devices [0, 1]; refusing to start resident model 'MODEL_ID'.",
+    "model": "MODEL_ID",
+    "lease_id": "<lease id>",
+    "owner": "media:<job id>",
+    "devices": [0, 1],
+    "selection": ["0", "1"],
+    "retry_after": 30
+  }
+}
+```
+
+This is separate from the media job API's own `503`: the job was already accepted and keeps
+running while the inference request is refused. Ordinary registry failures stay `502`, and
+VRAM admission stays `409` (`INSUFFICIENT_VRAM`).
+
 ## HTTP errors and operation outcomes
 
 | Status        | Typical meaning                                                                                                              |
 | ------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| `202`         | Accepted: a media job was created and queued.                                                                                |
 | `400`         | Invalid option, mode, key policy, or operation input.                                                                        |
 | `401` / `403` | Authentication, scope, model-access, or administrative permission failure.                                                   |
 | `404`         | Unknown model, task, installation, key, history entry, or other resource.                                                    |
-| `409`         | Busy resource, stale revision/plan, idempotency conflict, or action requiring state-bound confirmation.                      |
-| `413`         | Request/backup/upload size limit.                                                                                            |
-| `422`         | Schema validation or model/runtime configuration validation failure.                                                         |
+| `409`         | Busy resource, stale revision/plan, idempotency conflict, action requiring state-bound confirmation, or a media job state conflict. |
+| `413`         | Request/backup/upload size limit (including a media asset over 20 MiB).                                                      |
+| `422`         | Schema validation or model/runtime/manifest-parameter validation failure.                                                     |
 | `429`         | Queue, rate, concurrency, or quota rejection.                                                                                |
+| `503`         | Media engine capability unavailable, or a resident-model inference start overlapping a held media GPU lease (`Retry-After: 30`). |
 | `5xx`         | Persistence, proxy/upstream, installation/runtime, or service failure requiring the returned detail/outcome to be inspected. |
 
 Error shapes vary by endpoint: FastAPI validation errors use `detail`; service errors can also carry `code`, `error`, revision/state tokens, operation IDs, or persistence commitment information. A task cancellation acknowledgement and an uncertain persistence response require their corresponding state checks.
 
 A proxy cold start refused by GPU admission returns `409` with `code: "INSUFFICIENT_VRAM"` and a detail object containing the model, decision, estimate source/confidence, per-device free/required/deficit values and remediation. Storage cleanup uses `400` for an unknown category, missing unit, report-only category or missing confirmation, and `409` for a stale plan, an oversized scope or a concurrent cleanup (`STORAGE_PLAN_STALE`, `STORAGE_SCOPE_TOO_LARGE`, `ACTION_IN_FLIGHT`).
+
+Media jobs use `202` for an accepted job, `409` when cancelling a `completed`/`failed` job or deleting a `queued`/active job, and `422` for manifest-derived prompt, parameter, preset, GPU-profile or reference validation. `POST /api/media/jobs` returns `503` with `detail.code: "MEDIA_ENGINE_UNAVAILABLE"` when the engine capability checks are not ready. While a media job holds a GPU lease, a resident-model start that would overlap it returns `503` with `code: "GPU_LEASE_BUSY"`, a structured detail body and `Retry-After: 30`; no engine is spawned. Artifact GET/HEAD uses `FileResponse` and supports Range/`206`; `404` means the job is unknown, not completed, or the artifact file is missing. See [Run a media job](#run-a-media-job).
 
 ## Management endpoint catalog
 
@@ -377,6 +535,29 @@ with that module.
 | DELETE | `/api/inference/keys/{key_id}`        | Remove Inference Key | `key_id` path required | —                         | 204      |
 | PATCH  | `/api/inference/keys/{key_id}`        | Patch Inference Key  | `key_id` path required | object (application/json) | 200: any |
 | POST   | `/api/inference/keys/{key_id}/rotate` | Rotate Inference Key | `key_id` path required | —                         | 200: any |
+
+### media
+
+| Method | Path                               | Operation               | Parameters                                                          | Request body                                               | Success            |
+| ------ | ---------------------------------- | ----------------------- | ------------------------------------------------------------------- | ---------------------------------------------------------- | ------------------ |
+| GET    | `/api/media/presets`               | List Media Presets      | `refresh` query optional                                            | —                                                          | 200: MediaPresetsResponse |
+| POST   | `/api/media/assets`                | Upload Media Asset      | —                                                                   | Body_upload_media_asset_api_media_assets_post (multipart/form-data) | 200: MediaAssetResponse |
+| GET    | `/api/media/assets/{asset_id}`     | Get Media Asset         | `asset_id` path required                                            | —                                                          | 200: any           |
+| POST   | `/api/media/jobs`                  | Create Media Job        | —                                                                   | MediaJobCreate (application/json)                          | 202: MediaJobResponse |
+| GET    | `/api/media/jobs`                  | List Media Jobs         | `kind` query optional; `status` query optional; `limit` query optional; `offset` query optional | —                                        | 200: MediaJobListResponse |
+| GET    | `/api/media/jobs/{job_id}`         | Get Media Job           | `job_id` path required                                              | —                                                          | 200: MediaJobResponse |
+| GET    | `/api/media/jobs/{job_id}/events`  | Stream Media Job Events | `job_id` path required                                              | —                                                          | 200: any           |
+| POST   | `/api/media/jobs/{job_id}/cancel`  | Cancel Media Job        | `job_id` path required                                              | —                                                          | 200: MediaJobResponse |
+| DELETE | `/api/media/jobs/{job_id}`         | Delete Media Job        | `job_id` path required                                              | —                                                          | 204                |
+| GET    | `/api/media/artifacts/{job_id}`    | Get Media Artifact      | `job_id` path required                                              | —                                                          | 200: any           |
+| HEAD   | `/api/media/artifacts/{job_id}`    | Head Media Artifact     | `job_id` path required                                              | —                                                          | 200: any           |
+
+Media routes are management-authorized under `/api/media`. `POST /api/media/jobs` returns
+`202`; `DELETE` requires a terminal job (`409` while queued/active); `POST .../cancel` returns
+`409` for `completed`/`failed` jobs. Artifact GET/HEAD uses `FileResponse` Range/`206`
+serving. The SSE stream emits `snapshot`, `log`, `progress`, `status` (hub-defined) and
+`done`. See [Run a media job](#run-a-media-job) for payloads, the media-specific status table
+and the resident-model `503` + `Retry-After: 30` lease refusal.
 
 ### metrics
 
@@ -542,6 +723,18 @@ Path, query, header, and cookie fields below use the current OpenAPI definitions
 | `DELETE /api/inference/keys/{key_id}`                             | `key_id`                   | path     | string          | yes      | —           | —                               |
 | `PATCH /api/inference/keys/{key_id}`                              | `key_id`                   | path     | string          | yes      | —           | —                               |
 | `POST /api/inference/keys/{key_id}/rotate`                        | `key_id`                   | path     | string          | yes      | —           | —                               |
+| `DELETE /api/media/jobs/{job_id}`                                 | `job_id`                   | path     | string          | yes      | —           | —                               |
+| `GET /api/media/assets/{asset_id}`                                | `asset_id`                 | path     | string          | yes      | —           | —                               |
+| `GET /api/media/artifacts/{job_id}`                               | `job_id`                   | path     | string          | yes      | —           | —                               |
+| `GET /api/media/jobs`                                             | `kind`                     | query    | string or null  | no       | —           | maxLength: 64                   |
+| `GET /api/media/jobs`                                             | `status`                   | query    | string or null  | no       | —           | maxLength: 32                   |
+| `GET /api/media/jobs`                                             | `limit`                    | query    | integer         | no       | 50          | minimum: 1; maximum: 100        |
+| `GET /api/media/jobs`                                             | `offset`                   | query    | integer         | no       | 0           | minimum: 0                      |
+| `GET /api/media/jobs/{job_id}`                                    | `job_id`                   | path     | string          | yes      | —           | —                               |
+| `GET /api/media/jobs/{job_id}/events`                             | `job_id`                   | path     | string          | yes      | —           | —                               |
+| `GET /api/media/presets`                                          | `refresh`                  | query    | boolean         | no       | false       | —                               |
+| `HEAD /api/media/artifacts/{job_id}`                              | `job_id`                   | path     | string          | yes      | —           | —                               |
+| `POST /api/media/jobs/{job_id}/cancel`                            | `job_id`                   | path     | string          | yes      | —           | —                               |
 | `POST /api/model-catalog/tasks/{task_id}/cancel`                  | `task_id`                  | path     | string          | yes      | —           | —                               |
 | `DELETE /api/model-config-templates/{template_id}`                | `template_id`              | path     | string          | yes      | —           | —                               |
 | `PUT /api/model-config-templates/{template_id}`                   | `template_id`              | path     | string          | yes      | —           | —                               |
@@ -694,6 +887,12 @@ Fields use OpenAPI types/constraints plus service-supported values for runtime m
 | `repeats`    | integer | no       | 1                                            | minimum: 1.0; maximum: 5.0    |
 | `warmup`     | integer | no       | 0                                            | minimum: 0.0; maximum: 3.0    |
 
+### Body_upload_media_asset_api_media_assets_post
+
+| Field  | Type   | Required | Default | Constraints |
+| ------ | ------ | -------- | ------- | ----------- |
+| `file` | string | yes      | —       | —           |
+
 ### Body_upload_model_reference_audio_api_models__model_id__reference_audio_post
 
 | Field  | Type   | Required | Default | Constraints |
@@ -783,6 +982,189 @@ Fields use OpenAPI types/constraints plus service-supported values for runtime m
 | `expected_desired_revision`   | string or null | no       | —       | —           |
 | `expected_published_revision` | string or null | no       | —       | —           |
 | `idempotency_key`             | string         | yes      | —       | —           |
+
+### MediaAssetResponse
+
+| Field       | Type   | Required | Default | Constraints |
+| ----------- | ------ | -------- | ------- | ----------- |
+| `asset_id`  | string | yes      | —       | —           |
+| `filename`  | string | yes      | —       | —           |
+| `mime_type` | string | yes      | —       | —           |
+| `sha256`    | string | yes      | —       | —           |
+| `size`      | integer | yes     | —       | —           |
+| `url`       | string | yes      | —       | —           |
+
+### MediaCapabilities
+
+| Field         | Type                           | Required | Default | Constraints |
+| ------------- | ------------------------------ | -------- | ------- | ----------- |
+| `binary_path` | string or null                 | no       | —       | —           |
+| `checks`      | array of MediaCapabilityCheck  | no       | —       | —           |
+| `engine_id`   | string                         | yes      | —       | —           |
+| `engine_label`| string                         | yes      | —       | —           |
+| `probed_at`   | string or number or null       | no       | —       | —           |
+| `ready`       | boolean                        | no       | false   | —           |
+| `timeout`     | number or null                 | no       | —       | —           |
+
+### MediaCapabilityCheck
+
+| Field    | Type                     | Required | Default | Constraints |
+| -------- | ------------------------ | -------- | ------- | ----------- |
+| `detail` | string                   | no       | ""      | —           |
+| `id`     | string                   | yes      | —       | —           |
+| `label`  | string                   | yes      | —       | —           |
+| `status` | `ok` / `failed` / `skipped` | yes   | —       | —           |
+
+### MediaGpuProfile
+
+| Field              | Type          | Required | Default | Constraints |
+| ------------------ | ------------- | -------- | ------- | ----------- |
+| `devices`          | array of integer | no    | —       | —           |
+| `engine_id`        | string        | yes      | —       | —           |
+| `evicts`           | array of string | no     | —       | —           |
+| `flags`            | array of string | no     | —       | —           |
+| `id`               | string        | yes      | —       | —           |
+| `label`            | string        | yes      | —       | —           |
+| `leased`           | boolean       | no       | false   | —           |
+| `safety_floor_mib` | integer       | no       | 0       | —           |
+
+### MediaJobCreate
+
+| Field            | Type            | Required | Default | Constraints                              |
+| ---------------- | --------------- | -------- | ------- | ---------------------------------------- |
+| `gpu_profile`    | string          | yes      | —       | minLength: 1; maxLength: 128             |
+| `params`         | object          | no       | {}      | Resolved parameters; unknown keys rejected |
+| `preset_id`      | string          | yes      | —       | minLength: 1; maxLength: 128             |
+| `prompt`         | string          | yes      | —       | minLength: 1; maxLength: 4000            |
+| `ref_asset_ids`  | array of string | no       | []      | maxItems: 9                              |
+
+Manifest parameter keys may be supplied as top-level extras beside `params`; explicit
+`params` values win. `ref_asset_ids` must resolve to uploaded assets and stay within the
+preset's `max_reference_images`.
+
+### MediaJobListResponse
+
+| Field    | Type                      | Required | Default | Constraints |
+| -------- | ------------------------- | -------- | ------- | ----------- |
+| `items`  | array of MediaJobResponse | no       | —       | —           |
+| `limit`  | integer                   | no       | 50      | —           |
+| `offset` | integer                   | no       | 0       | —           |
+| `total`  | integer                   | no       | 0       | —           |
+
+### MediaJobResponse
+
+| Field               | Type                 | Required | Default | Constraints |
+| ------------------- | -------------------- | -------- | ------- | ----------- |
+| `artifact_path`     | string or null       | no       | —       | —           |
+| `artifact_url`      | string or null       | no       | —       | —           |
+| `created_at`        | string               | yes      | —       | —           |
+| `engine_id`         | string               | yes      | —       | —           |
+| `error`             | string or null       | no       | —       | —           |
+| `events_url`        | string               | yes      | —       | —           |
+| `finished_at`       | string or null       | no       | —       | —           |
+| `gpu_profile`       | string               | yes      | —       | —           |
+| `gpu_profile_label` | string or null       | no       | —       | —           |
+| `id`                | string               | yes      | —       | —           |
+| `kind`              | string               | yes      | —       | —           |
+| `media_meta`        | object or null       | no       | —       | —           |
+| `media_meta_json`   | string or null       | no       | —       | —           |
+| `params`            | object               | no       | {}      | —           |
+| `params_json`       | string               | yes      | —       | —           |
+| `pgid`              | integer or null      | no       | —       | —           |
+| `pid`               | integer or null      | no       | —       | —           |
+| `preset_id`         | string               | yes      | —       | —           |
+| `progress`          | MediaProgress        | no       | stage "" | —          |
+| `progress_json`     | string or null       | no       | —       | —           |
+| `started_at`        | string or null       | no       | —       | —           |
+| `status`            | `queued` / `evicting_gpus` / `running` / `postprocessing` / `completed` / `failed` / `cancelled` | yes | — | — |
+
+The model allows extra fields; `gpu_profile_label` is added by the service. Raw database
+columns are preserved beside parsed `params`, `progress` and `media_meta`.
+
+### MediaOutputSpec
+
+| Field        | Type                    | Required | Default | Constraints |
+| ------------ | ----------------------- | -------- | ------- | ----------- |
+| `artifact`   | string                  | yes      | —       | —           |
+| `media_kind` | `video` / `image`       | yes      | —       | —           |
+| `mime_type`  | string                  | yes      | —       | —           |
+| `mode`       | `file` / `directory`    | yes      | —       | —           |
+| `pattern`    | string or null          | no       | —       | —           |
+
+### MediaParamSpec
+
+| Field         | Type                                              | Required | Default | Constraints |
+| ------------- | ------------------------------------------------- | -------- | ------- | ----------- |
+| `choices`     | array                                             | no       | —       | —           |
+| `default`     | any                                               | no       | —       | —           |
+| `description` | string                                            | no       | ""      | —           |
+| `key`         | string                                            | yes      | —       | —           |
+| `label`       | string                                            | no       | ""      | —           |
+| `max`         | number or null                                    | no       | —       | —           |
+| `min`         | number or null                                    | no       | —       | —           |
+| `placeholder` | string                                            | no       | ""      | —           |
+| `step`        | number or null                                    | no       | —       | —           |
+| `type`        | `enum` / `integer` / `number` / `boolean` / `string` | yes   | —       | —           |
+| `unit`        | string or null                                    | no       | —       | —           |
+
+### MediaPreset
+
+| Field                  | Type                 | Required | Default | Constraints |
+| ---------------------- | -------------------- | -------- | ------- | ----------- |
+| `allowed_gpu_profiles` | array of string      | no       | —       | —           |
+| `defaults`             | object               | no       | —       | —           |
+| `description`          | string               | no       | ""      | —           |
+| `engine_id`            | string               | yes      | —       | —           |
+| `engine_label`         | string               | no       | ""      | —           |
+| `id`                   | string               | yes      | —       | —           |
+| `kind`                 | string               | yes      | —       | —           |
+| `kind_label`           | string               | no       | ""      | —           |
+| `label`                | string               | yes      | —       | —           |
+| `max_reference_images` | integer              | no       | 0       | —           |
+| `output`               | MediaOutputSpec      | yes      | —       | —           |
+| `params`               | array of MediaParamSpec | no    | —       | —           |
+| `prompt`               | MediaPromptSpec      | no       | —       | —           |
+| `stages`               | array of MediaStage  | no       | —       | —           |
+| `subcommand`           | array of string      | no       | —       | —           |
+
+### MediaPresetsResponse
+
+| Field          | Type                     | Required | Default | Constraints |
+| -------------- | ------------------------ | -------- | ------- | ----------- |
+| `capabilities` | array of MediaCapabilities | no     | —       | —           |
+| `gpu_profiles` | array of MediaGpuProfile | no       | —       | —           |
+| `presets`      | array of MediaPreset     | no       | —       | —           |
+| `ready`        | boolean                  | yes      | —       | —           |
+
+The response also carries `generated_at` (UTC ISO timestamp).
+
+### MediaProgress
+
+| Field         | Type           | Required | Default | Constraints |
+| ------------- | -------------- | -------- | ------- | ----------- |
+| `elapsed_s`   | number         | no       | 0       | —           |
+| `message`     | string or null | no       | —       | —           |
+| `stage`       | string         | yes      | —       | —           |
+| `step`        | integer or null| no       | —       | —           |
+| `total_steps` | integer or null| no       | —       | —           |
+
+The progress parser may add `updated_at`; extra fields are preserved.
+
+### MediaPromptSpec
+
+| Field         | Type    | Required | Default   | Constraints |
+| ------------- | ------- | -------- | --------- | ----------- |
+| `label`       | string  | no       | "Prompt"  | —           |
+| `max_length`  | integer | no       | 4000      | minimum: 1  |
+| `placeholder` | string  | no       | ""        | —           |
+| `required`    | boolean | no       | true      | —           |
+
+### MediaStage
+
+| Field   | Type   | Required | Default | Constraints |
+| ------- | ------ | -------- | ------- | ----------- |
+| `id`    | string | yes      | —       | —           |
+| `label` | string | yes      | —       | —           |
 
 ### ProxySettingsBody
 
@@ -904,3 +1286,7 @@ Fields use OpenAPI types/constraints plus service-supported values for runtime m
 - [Portable backup routes](../backend/routes/config_backup.py)
 - [Configuration-history routes](../backend/routes/config_history.py)
 - [Benchmark routes](../backend/routes/benchmarks.py)
+- [Media job routes](../backend/media/routes.py), [service](../backend/media/service.py), [runner](../backend/media/runner.py)
+- [Media manifest projection](../backend/media/manifest.py), [capability probes](../backend/media/capabilities.py), [command builder](../backend/media/command.py)
+- [Media store](../backend/media/store.py), [assets](../backend/media/assets.py), [events](../backend/media/events.py), [artifact verification](../backend/media/ffprobe.py)
+- [Shared GPU lease coordinator](../backend/proxy/studio/leases.py), [1CatRT one-shot declaration](../backend/engines/definitions/1catrt.yaml)

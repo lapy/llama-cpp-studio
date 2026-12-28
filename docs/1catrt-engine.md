@@ -153,6 +153,29 @@ The probe is declared in YAML (`serve --help`), and discovery reuses the same
 `server_binary_path` resolver as launch. The parser fixture is a captured
 v2.0.0 `onecat serve --help` output.
 
+## One-shot media jobs
+
+The definition also declares `one_shot_jobs` for MiniMax H3 on V100 GPUs: `onecat video`
+(Ref2VA, 3–15 s, 24 fps MP4 with 32 kHz stereo audio) and `onecat image` (PNG). These run
+only through the `/media` workspace and `/api/media/*` job runner, not through `onecat serve`
+or the inference proxy.
+
+The manifest requires 1CatRT 2.1.0 (`onecat --version` matches `2.1.x`) and C ABI `20400`
+reported by `onecat doctor --json`, then scans `video --help` and `image --help` for every
+bound flag. GPU profiles are `4× V100 TP4` (devices 0–3) and `2× V100 TP2` with `--compact`
+(devices 0–1); both use a 1024 MiB free-VRAM floor. The video preset
+(`minimax_h3_ref2va_turbo8`) reads `/models/MiniMax-H3-Ref2VA` plus
+`/models/MiniMax-H3-Turbo`; the image preset (`minimax_h3_image`) reads
+`/models/MiniMax-H3-Image`. Studio's manifest narrows the CLI surface to four video aspect
+ratios (`16:9`, `9:16`, `1:1`, `21:9`), reference images only and one prompt per job. See
+[Generic one-shot media job runner](media-job-runner.md) and its
+[validation boundary](media-job-runner-validation.md).
+
+Running a media job evicts overlapping resident models and waits for VRAM to drain; while its
+lease is held, a resident `onecat` server start on overlapping GPUs is refused with HTTP 503
+and `Retry-After: 30`. Earlier 1CatRT installs (for example 2.0.x with ABI 20302) remain
+usable for `serve` but fail the media readiness checks.
+
 ## Managed caches
 
 The profile declares `XDG_CACHE_HOME`, `CUDA_CACHE_PATH` and
