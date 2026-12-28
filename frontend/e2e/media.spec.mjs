@@ -64,9 +64,7 @@ async function auditMedia(page, state) {
     .toEqual([])
 }
 
-test('desktop media workspace shows live run, eviction badge and gallery', async ({
-  page,
-}, testInfo) => {
+test('desktop media workspace shows live run, eviction badge and gallery', async ({ page }) => {
   test.setTimeout(120_000)
   await page.setViewportSize({ width: 1440, height: 1050 })
   await page.emulateMedia({ reducedMotion: 'reduce' })

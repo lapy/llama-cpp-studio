@@ -620,15 +620,16 @@ const mountStubs = {
   LoadingState: LoadingStateStub,
 }
 
-function mountWorkspace() {
+function mountWorkspace({ props = {} } = {}) {
   return mount(MediaWorkspace, {
     attachTo: document.body,
+    props,
     global: { stubs: mountStubs },
   })
 }
 
-async function mountReady() {
-  const wrapper = mountWorkspace()
+async function mountReady({ props = {} } = {}) {
+  const wrapper = mountWorkspace({ props })
   await flushPromises()
   return wrapper
 }
@@ -2116,5 +2117,88 @@ describe('MediaWorkspace', () => {
     )
     expect(wrapper.find('[data-testid="connection-error"] button').exists()).toBe(true)
     expect(wrapper.get('[data-testid="active-job-card"]').exists()).toBe(true)
+  })
+
+  it('renders the embedded Generate section without an h1, page shell, or inline gallery', async () => {
+    const wrapper = await mountReady({ props: { embedded: true, showGallery: false } })
+
+    expect(wrapper.find('h1').exists()).toBe(false)
+    expect(wrapper.get('.page-header h2').text()).toBe('Generate')
+    const root = wrapper.get('.media-workspace')
+    expect(root.classes()).toContain('media-workspace--embedded')
+    expect(root.classes()).not.toContain('page-shell')
+    expect(wrapper.find('[data-testid="presets-refresh"]').exists()).toBe(true)
+    expect(wrapper.find('[data-testid="media-composer"]').exists()).toBe(true)
+    expect(wrapper.find('[data-testid="active-run"]').exists()).toBe(true)
+    expect(wrapper.find('[data-testid="media-gallery"]').exists()).toBe(false)
+  })
+
+  it('keeps the page shell and inline gallery in the default non-embedded mode', async () => {
+    const wrapper = await mountReady()
+
+    expect(wrapper.get('h1').text()).toBe('Media')
+    expect(wrapper.get('.media-workspace').classes()).toContain('page-shell')
+    expect(wrapper.find('[data-testid="media-gallery"]').exists()).toBe(true)
+  })
+
+  it('hydrates a pending gallery reuse handoff through the existing reuse path', async () => {
+    const reuseParams = {
+      prompt: 'Restored harbor at dusk',
+      ref_asset_ids: ['asset-ref-a', 'asset-ref-b'],
+      aspect_ratio: 'tall',
+      megapixels: 0.9,
+      duration: 7,
+      steps: 15,
+      sol_vae: true,
+      seed: 'keep-me',
+    }
+    const pending = completedVideoJob({
+      gpu_profile: 'gpu-dual',
+      params: reuseParams,
+      params_json: JSON.stringify(reuseParams),
+    })
+
+    const wrapper = await mountReady({ props: { embedded: true, showGallery: false } })
+    await wrapper.setProps({ pendingReuse: pending })
+    await flushPromises()
+    await nextTick()
+
+    expect(wrapper.get('#media-preset').element.value).toBe('preset-video')
+    expect(wrapper.get('#media-gpu-profile').element.value).toBe('gpu-dual')
+    expect(wrapper.get('#media-prompt').element.value).toBe('Restored harbor at dusk')
+    expect(wrapper.get('#media-param-aspect_ratio').element.value).toBe('tall')
+    expect(wrapper.get('#media-param-duration').element.value).toBe('7')
+    expect(wrapper.get('#media-param-steps').element.value).toBe('15')
+    expect(wrapper.get('#media-param-sol_vae').element.checked).toBe(true)
+    expect(wrapper.get('#media-param-seed').element.value).toBe('keep-me')
+    expect(wrapper.get('[data-testid="advanced-settings"]').element.open).toBe(true)
+    expect(wrapper.get('[data-testid="composer-notice"]').text()).toContain(
+      'Loaded Video Preset settings from completed job a1b2c3d4.',
+    )
+    expect(
+      wrapper.findAll('[data-asset-id]').map((chip) => chip.attributes('data-asset-id')),
+    ).toEqual(['asset-ref-a', 'asset-ref-b'])
+    expect(wrapper.emitted('reuse-consumed')).toHaveLength(1)
+    expect(wrapper.emitted('reuse-consumed')[0][0]).toEqual(pending)
+
+    // The hub clears the handoff before a later reuse of the same job.
+    await wrapper.setProps({ pendingReuse: null })
+    await nextTick()
+    await wrapper.setProps({ pendingReuse: pending })
+    await flushPromises()
+    expect(wrapper.emitted('reuse-consumed')).toHaveLength(2)
+  })
+
+  it('consumes a handoff for a preset that is no longer offered without changing the composer', async () => {
+    const pending = completedVideoJob({ preset_id: 'preset-removed' })
+    const wrapper = await mountReady({
+      props: { embedded: true, showGallery: false, pendingReuse: pending },
+    })
+    await flushPromises()
+
+    expect(toastAdd.mock.calls.some(([entry]) => entry.summary === 'Preset unavailable')).toBe(true)
+    expect(wrapper.emitted('reuse-consumed')).toHaveLength(1)
+    expect(wrapper.get('#media-preset').element.value).toBe('preset-video')
+    expect(wrapper.get('#media-prompt').element.value).toBe('')
   })
 })

@@ -204,7 +204,7 @@ export function mediaPresets() {
         engine_label: 'Demo Media',
         ready: true,
         probed_at: '2026-12-28T13:15:00.000Z',
-        binary_path: '/opt/demo-media/generate',
+        binary_path: '/opt/demo-media/bin',
         checks: [
           { id: 'version', label: 'Version', status: 'ok', detail: 'matched 2.1.x' },
           {
@@ -554,8 +554,8 @@ export async function installMediaApi(
   { active = null, completed = mediaCompletedJobs() } = {},
 ) {
   const state = {
-    active: active ? structuredClone(active) : null,
-    completed: structuredClone(completed),
+    active: active ? globalThis.structuredClone(active) : null,
+    completed: globalThis.structuredClone(completed),
     submitted: null,
     assets: {
       [MEDIA_REF_ONE]: { filename: 'reference-one.png', bytes: REF_ONE_BYTES, mime: 'image/png' },

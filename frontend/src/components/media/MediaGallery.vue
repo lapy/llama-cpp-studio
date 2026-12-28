@@ -1,14 +1,11 @@
 <template>
-  <PageSection
-    title="Gallery"
-    description="Completed images and videos. Download an artifact, reuse a job's settings, or delete old runs."
-    data-testid="media-gallery"
-  >
+  <component :is="bare ? 'div' : PageSection" v-bind="rootProps">
     <template #meta>
-      <Tag v-if="total" :value="`${total} completed`" severity="secondary" />
+      <Tag v-if="!bare && total" :value="`${total} completed`" severity="secondary" />
     </template>
     <template #actions>
       <Button
+        v-if="!bare"
         icon="pi pi-refresh"
         label="Refresh gallery"
         size="small"
@@ -21,7 +18,7 @@
       />
     </template>
 
-    <StateBanner v-if="error" severity="error" data-testid="gallery-error">
+    <StateBanner v-if="!bare && error" severity="error" data-testid="gallery-error">
       {{ error }}
       <template #actions>
         <Button
@@ -34,7 +31,7 @@
         />
       </template>
     </StateBanner>
-    <StateBanner v-if="actionError" severity="error" data-testid="gallery-action-error">
+    <StateBanner v-if="!bare && actionError" severity="error" data-testid="gallery-action-error">
       {{ actionError }}
       <template #actions>
         <Button label="Dismiss" size="small" text type="button" @click="$emit('dismiss-error')" />
@@ -45,9 +42,9 @@
     <EmptyState
       v-else-if="!jobs.length && !error"
       icon="pi pi-images"
-      heading-tag="h3"
-      title="No finished media yet"
-      description="Completed images and videos appear here with their settings, download links, and reuse controls."
+      :heading-tag="headingTag"
+      :title="emptyTitle"
+      :description="emptyDescription"
     />
     <template v-else-if="jobs.length">
       <ul class="media-gallery__grid" aria-label="Completed media jobs">
@@ -77,9 +74,13 @@
               />
             </div>
             <div class="media-card__body">
-              <h3 :id="`media-card-${job.id}-title`" class="media-card__title">
+              <component
+                :is="headingTag"
+                :id="`media-card-${job.id}-title`"
+                class="media-card__title"
+              >
                 {{ cardTitle(job) }}
-              </h3>
+              </component>
               <p v-if="promptForJob(job)" class="media-card__prompt">{{ promptForJob(job) }}</p>
               <p v-if="badges(job).length" class="media-card__badges" aria-label="Output details">
                 <template v-for="(badge, index) in badges(job)" :key="badge.key">
@@ -153,7 +154,7 @@
         >
       </div>
     </template>
-  </PageSection>
+  </component>
 </template>
 
 <script setup>
@@ -184,11 +185,36 @@ const props = defineProps({
   error: { type: String, default: '' },
   deletingJobId: { type: String, default: '' },
   actionError: { type: String, default: '' },
+  /** Render only the cards, banners and states (no outer PageSection header). */
+  bare: { type: Boolean, default: false },
+  /** Heading level for card titles and the per-gallery empty state. */
+  headingTag: {
+    type: String,
+    default: 'h3',
+    validator: (value) => /^h[1-6]$/.test(value),
+  },
+  emptyTitle: { type: String, default: 'No finished media yet' },
+  emptyDescription: {
+    type: String,
+    default:
+      'Completed images and videos appear here with their settings, download links, and reuse controls.',
+  },
 })
 
 defineEmits(['refresh', 'load-more', 'reuse', 'delete', 'dismiss-error'])
 
 const hasMore = computed(() => props.jobs.length < props.total)
+
+const rootProps = computed(() =>
+  props.bare
+    ? { class: 'media-gallery media-gallery--bare', 'data-testid': 'media-gallery' }
+    : {
+        title: 'Gallery',
+        description:
+          "Completed images and videos. Download an artifact, reuse a job's settings, or delete old runs.",
+        'data-testid': 'media-gallery',
+      },
+)
 
 function presetFor(job) {
   return findPresetForJob(props.presets, job)
@@ -237,6 +263,13 @@ function isDeleting(job) {
 </script>
 
 <style scoped>
+.media-gallery--bare {
+  display: flex;
+  flex-direction: column;
+  gap: var(--section-gap, 0.75rem);
+  min-width: 0;
+}
+
 .media-gallery__grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 16rem), 1fr));

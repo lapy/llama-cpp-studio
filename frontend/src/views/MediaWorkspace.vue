@@ -1,9 +1,11 @@
 <template>
-  <div class="media-workspace page-shell page-shell--relaxed">
-    <PageHeader
-      title="Media"
-      description="Generate images and video with one-shot GPU jobs. Presets, options, and output types come from the installed engines."
-    >
+  <div :class="rootClasses">
+    <PageHeader :title="embedded ? 'Generate' : 'Media'" :description="headerDescription">
+      <template #title>
+        <component :is="embedded ? 'h2' : 'h1'" class="page-title">
+          {{ embedded ? 'Generate' : 'Media' }}
+        </component>
+      </template>
       <template #meta>
         <Tag
           v-if="selectedPreset"
@@ -409,6 +411,7 @@
           </PageSection>
 
           <MediaGallery
+            v-if="showGallery"
             :jobs="mediaStore.jobs"
             :presets="mediaStore.presets"
             :gpu-profiles="mediaStore.gpuProfiles"
@@ -463,13 +466,34 @@ import {
   resolveReferenceLimit,
   resolveReusedParamValues,
 } from '@/components/media/mediaParams'
-import { requireSingleConfirmation } from '@/composables/singleConfirm'
+import { confirmDeleteMediaJob } from '@/components/media/mediaGalleryActions'
 import { mediaAssetUrl } from '@/api/media'
 import { mediaErrorMessage, useMediaStore } from '@/stores/media'
+
+const props = defineProps({
+  /** Render inside the Media hub: section heading, no page shell. */
+  embedded: { type: Boolean, default: false },
+  /** Inline visual gallery; the hub's Gallery tab passes false. */
+  showGallery: { type: Boolean, default: true },
+  /** Completed job handed off from the unified gallery for hydration. */
+  pendingReuse: { type: Object, default: null },
+})
+
+const emit = defineEmits(['reuse-consumed'])
 
 const mediaStore = useMediaStore()
 const toast = useToast()
 const confirm = useConfirm()
+
+const rootClasses = computed(() => [
+  'media-workspace',
+  props.embedded ? 'media-workspace--embedded' : 'page-shell page-shell--relaxed',
+])
+const headerDescription = computed(() =>
+  props.embedded
+    ? 'Compose a job from the manifest-driven presets and follow its live run. Completed outputs are saved in Gallery.'
+    : 'Generate images and video with one-shot GPU jobs. Presets, options, and output types come from the installed engines.',
+)
 
 const selectedKind = ref('')
 const selectedPresetId = ref('')
@@ -1001,34 +1025,34 @@ function reuseJob(job) {
   })
 }
 
+let consumedReuseJob = null
+
+/**
+ * Hydrate a pending handoff from the unified Gallery once presets are known.
+ * `reuseJob` remains the single hydration path for inline and cross-tab reuse.
+ */
+function consumePendingReuse() {
+  if (disposed || !props.pendingReuse || !mediaStore.presetsLoaded) return
+  if (props.pendingReuse === consumedReuseJob) return
+  consumedReuseJob = props.pendingReuse
+  reuseJob(props.pendingReuse)
+  emit('reuse-consumed', props.pendingReuse)
+}
+
+watch(
+  () => props.pendingReuse,
+  (job) => {
+    if (!job) {
+      consumedReuseJob = null
+      return
+    }
+    consumePendingReuse()
+  },
+)
+watch(() => [mediaStore.presetsLoaded, mediaStore.presets], consumePendingReuse)
+
 function confirmDeleteJob(job) {
-  if (!job?.id) return
-  const label = `${mediaStore.jobKindLabel(job)} job ${String(job.id).slice(0, 8)}`
-  requireSingleConfirmation(confirm, {
-    header: 'Delete completed job',
-    message: `Delete this ${label}? Its artifact and job records will be removed permanently.`,
-    icon: 'pi pi-exclamation-triangle',
-    acceptLabel: 'Delete job',
-    rejectLabel: 'Keep job',
-    accept: async () => {
-      const deleted = await mediaStore.deleteJob(job.id)
-      if (deleted) {
-        toast.add({
-          severity: 'success',
-          summary: 'Completed job deleted',
-          life: 3000,
-        })
-      } else {
-        toast.add({
-          severity: 'error',
-          summary: 'Delete failed',
-          detail: mediaStore.deleteError,
-          life: 5000,
-        })
-      }
-    },
-    onHide: () => {},
-  })
+  confirmDeleteMediaJob(job, { confirm, toast, mediaStore })
 }
 
 watch(
@@ -1039,7 +1063,7 @@ watch(
       toast.add({
         severity: 'success',
         summary: 'Media job completed',
-        detail: 'The artifact is now in the gallery.',
+        detail: 'The artifact is now in Gallery.',
         life: 4000,
       })
     } else if (job.status === 'failed') {
@@ -1065,7 +1089,10 @@ onMounted(async () => {
   mediaStore.loadCompletedJobs()
   mediaStore.restoreActiveJob()
   await presetsRequest
-  if (!disposed) reconcileSelection()
+  if (!disposed) {
+    reconcileSelection()
+    consumePendingReuse()
+  }
 })
 
 onUnmounted(() => {
@@ -1075,6 +1102,17 @@ onUnmounted(() => {
 </script>
 
 <style scoped>
+.media-workspace--embedded {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-lg, 1rem);
+  min-width: 0;
+}
+
+.media-workspace--embedded :deep(.page-header .page-title) {
+  font-size: var(--text-xl);
+}
+
 .media-layout {
   display: grid;
   grid-template-columns: minmax(0, 1fr);

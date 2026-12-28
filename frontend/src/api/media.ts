@@ -290,3 +290,132 @@ export function mediaAssetUrl(assetId: string): string {
 export function mediaJobEventsUrl(id: string): string {
   return `/api/media/jobs/${encodeURIComponent(id)}/events`
 }
+
+// ---------------------------------------------------------------------------
+// Persisted audio results (audio gallery)
+// ---------------------------------------------------------------------------
+
+/**
+ * One saved audio output. `task`, `task_label`, `model_id`, `model_label` and
+ * `input` are opaque request metadata from whatever audio surface produced the
+ * clip; the gallery renders them without knowing an engine.
+ */
+export interface AudioResultItem {
+  id: string
+  kind: string
+  label: string | null
+  filename: string
+  mime_type: string
+  size: number
+  duration_s: number | null
+  model_id: string | null
+  model_label: string | null
+  task: string | null
+  task_label: string | null
+  prompt: string | null
+  input: Record<string, unknown> | null
+  sample_rate: number | null
+  channels: number | null
+  created_at: string
+  url: string
+}
+
+export interface AudioResultListResponse {
+  items: AudioResultItem[]
+  total: number
+  limit: number
+  offset: number
+}
+
+export interface AudioResultQuery {
+  limit?: number
+  offset?: number
+}
+
+/** One clip plus the request context captured when the audio task finished. */
+export interface AudioResultUpload {
+  blob: Blob
+  filename?: string | null
+  label?: string | null
+  model_id?: string | null
+  model_label?: string | null
+  task?: string | null
+  task_label?: string | null
+  prompt?: string | null
+  input?: Record<string, unknown> | null
+  sample_rate?: number | null
+  channels?: number | null
+}
+
+function appendOptionalFormValue(
+  form: FormData,
+  key: string,
+  value: string | number | null | undefined,
+): void {
+  if (value === null || value === undefined) return
+  const text = String(value)
+  if (!text.trim()) return
+  form.append(key, text)
+}
+
+/** Build the multipart body for `POST /api/media/audio-results`. */
+export function buildAudioResultForm(payload: AudioResultUpload): FormData {
+  const form = new FormData()
+  const filename = String(payload.filename || 'audio.wav')
+  // Give the multipart part a real File name; some DOM implementations ignore
+  // the third argument of FormData.append and would upload a generic "blob".
+  let upload: Blob = payload.blob
+  if (typeof File === 'function') {
+    const declaredName =
+      typeof (payload.blob as { name?: unknown }).name === 'string'
+        ? String((payload.blob as { name?: string }).name)
+        : ''
+    if (declaredName !== filename) {
+      upload = new File([payload.blob], filename, { type: payload.blob.type || 'audio/wav' })
+    }
+  }
+  form.append('file', upload, filename)
+  appendOptionalFormValue(form, 'filename', filename)
+  appendOptionalFormValue(form, 'label', payload.label)
+  appendOptionalFormValue(form, 'model_id', payload.model_id)
+  appendOptionalFormValue(form, 'model_label', payload.model_label)
+  appendOptionalFormValue(form, 'task', payload.task)
+  appendOptionalFormValue(form, 'task_label', payload.task_label)
+  appendOptionalFormValue(form, 'prompt', payload.prompt)
+  appendOptionalFormValue(form, 'sample_rate', payload.sample_rate)
+  appendOptionalFormValue(form, 'channels', payload.channels)
+  const input = payload.input
+  if (input && typeof input === 'object' && !Array.isArray(input) && Object.keys(input).length) {
+    form.append('input_json', JSON.stringify(input))
+  }
+  return form
+}
+
+export async function uploadAudioResult(payload: AudioResultUpload): Promise<AudioResultItem> {
+  const { data } = await axios.post<AudioResultItem>(
+    '/api/media/audio-results',
+    buildAudioResultForm(payload),
+  )
+  return data
+}
+
+export async function fetchAudioResults(
+  query: AudioResultQuery = {},
+): Promise<AudioResultListResponse> {
+  const params: Record<string, string | number> = {}
+  if (query.limit != null) params.limit = query.limit
+  if (query.offset != null) params.offset = query.offset
+  const { data } = await axios.get<AudioResultListResponse>('/api/media/audio-results', {
+    params: Object.keys(params).length ? params : undefined,
+  })
+  return data
+}
+
+export async function deleteAudioResult(id: string): Promise<void> {
+  await axios.delete(`/api/media/audio-results/${encodeURIComponent(id)}`)
+}
+
+/** Playback and download URL for a persisted audio result. */
+export function audioResultUrl(id: string): string {
+  return `/api/media/audio-results/${encodeURIComponent(id)}/audio`
+}

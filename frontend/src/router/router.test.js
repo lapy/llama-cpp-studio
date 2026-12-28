@@ -20,6 +20,43 @@ describe('Vue router', () => {
     expect(root?.redirect).toBe('/models')
   })
 
+  it('keeps the audio route name as a deep-link redirect into the Media hub audio view', () => {
+    const routes = router.getRoutes()
+    const audio = routes.find((r) => r.name === 'audio')
+    const media = routes.find((r) => r.name === 'media')
+    expect(audio?.path).toBe('/audio')
+    expect(media?.path).toBe('/media')
+    expect(audio?.redirect).toEqual(expect.any(Function))
+    expect(audio.redirect({ query: { model: 'audio/tts', tab: 'tts' } })).toEqual({
+      name: 'media',
+      query: { model: 'audio/tts', tab: 'tts', view: 'audio' },
+    })
+    expect(audio.redirect({ query: { view: 'gallery', model: 'audio/tts' } })).toEqual({
+      name: 'media',
+      query: { view: 'audio', model: 'audio/tts' },
+    })
+  })
+
+  it('resolves named audio deep links into /media?view=audio with their query intact', async () => {
+    await router.push({ name: 'audio', query: { model: 'audio/tts', tab: 'music' } })
+    expect(router.currentRoute.value.name).toBe('media')
+    expect(router.currentRoute.value.path).toBe('/media')
+    expect(router.currentRoute.value.query).toEqual({
+      model: 'audio/tts',
+      tab: 'music',
+      view: 'audio',
+    })
+
+    await router.push('/audio?model=audio%2Ftts&tab=music')
+    expect(router.currentRoute.value.name).toBe('media')
+    expect(router.currentRoute.value.path).toBe('/media')
+    expect(router.currentRoute.value.query).toEqual({
+      model: 'audio/tts',
+      tab: 'music',
+      view: 'audio',
+    })
+  })
+
   it('leaves model-config section scrolling to the view', () => {
     const scrollBehavior = router.options.scrollBehavior
     const from = router.resolve('/models/model-1/config#runtime')
