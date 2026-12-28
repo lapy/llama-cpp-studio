@@ -613,6 +613,34 @@ describe('AudioWorkspace', () => {
     expect(input.text).toBe('hello')
   })
 
+  it('forwards a preset-owned voice id even when the engine schema omits that field', async () => {
+    routeQuery.model = 'audio/tts'
+    paramRegistryFor = () =>
+      audioParamRegistryFixture({
+        workspace_request_fields: [
+          { key: 'text', label: 'Text', type: 'textarea', nested: false, required: true },
+          { key: 'voice_ref', label: 'Voice ref', type: 'string', nested: false },
+        ],
+      })
+    getModelConfig.mockResolvedValue({
+      task: 'tts',
+      model_alias: 'demo',
+      speech_defaults: {},
+      default_voice_preset: 'alba',
+      voice_presets: { alba: { voice_id: 'alba' } },
+    })
+    runAudioTask.mockResolvedValue({ audio: wavBase64(), sample_rate: 24000, channels: 1 })
+    const wrapper = mountWorkspace()
+    await flushPromises()
+
+    await wrapper.get('#audio-task-text').setValue('hello')
+    await wrapper.find('button[data-label="Run task"]').trigger('click')
+    await flushPromises()
+
+    const input = runAudioTask.mock.calls[0][0].input
+    expect(input).toEqual({ text: 'hello', voice_id: 'alba' })
+  })
+
   it('rejects invalid JSON drafts and submits an object JSON value', async () => {
     routeQuery.model = 'audio/tts'
     paramRegistryFor = () =>

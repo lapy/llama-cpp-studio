@@ -245,7 +245,7 @@
               Saved voices from this model's configuration. Choosing one fills its reference audio.
             </small>
           </div>
-          <div v-for="field in workspaceFields" :key="field.key" class="param-field">
+          <div v-for="field in primaryWorkspaceFields" :key="field.key" class="param-field">
             <label class="param-field__label" :for="`audio-task-${field.key}`">
               {{ field.label || field.key }}{{ field.required ? ' *' : '' }}
             </label>
@@ -259,6 +259,34 @@
             />
             <small v-if="field.description" class="page-form__hint">{{ field.description }}</small>
           </div>
+          <details
+            v-if="advancedWorkspaceFields.length"
+            class="audio-advanced"
+            data-testid="audio-advanced-settings"
+          >
+            <summary>
+              Advanced options
+              <span class="audio-advanced__count">{{ advancedWorkspaceFields.length }}</span>
+            </summary>
+            <div class="audio-advanced__body">
+              <div v-for="field in advancedWorkspaceFields" :key="field.key" class="param-field">
+                <label class="param-field__label" :for="`audio-task-${field.key}`">
+                  {{ field.label || field.key }}{{ field.required ? ' *' : '' }}
+                </label>
+                <AudioParamField
+                  :id="`audio-task-${field.key}`"
+                  v-model="requestValues[field.key]"
+                  @update:json="(value) => updateJsonRequestValue(field.key, value)"
+                  :param="field"
+                  :options="field.options || []"
+                  :disabled="taskLoading"
+                />
+                <small v-if="field.description" class="page-form__hint">{{
+                  field.description
+                }}</small>
+              </div>
+            </div>
+          </details>
           <div class="page-form__actions">
             <p v-if="missingRequiredFields.length" class="page-form__hint" role="status">
               Complete required {{ missingRequiredFields.length === 1 ? 'field' : 'fields' }}:
@@ -402,6 +430,12 @@ const modelRegistry = ref(null)
 const modelRegistryError = ref('')
 const requestValues = ref({})
 const workspaceFields = computed(() => modelRegistry.value?.workspace_request_fields || [])
+const primaryWorkspaceFields = computed(() =>
+  workspaceFields.value.filter((field) => !field.nested || field.required),
+)
+const advancedWorkspaceFields = computed(() =>
+  workspaceFields.value.filter((field) => field.nested && !field.required),
+)
 const jsonValidationErrors = computed(() =>
   workspaceFields.value.flatMap((field) => {
     if (field.type !== 'json') return []
@@ -1105,6 +1139,14 @@ function runSchemaTask() {
     if (field.nested) (input.options ||= {})[field.key] = value
     else input[field.key] = value
   }
+  // Voice presets may own request keys the engine does not declare as form
+  // fields (for example a packaged voice id). Forward those preset-owned
+  // values instead of dropping them with the undeclared field set.
+  const declaredKeys = new Set(workspaceFields.value.map((field) => field.key))
+  for (const [key, value] of Object.entries(requestValues.value)) {
+    if (declaredKeys.has(key) || value == null || value === '') continue
+    input[key] = value
+  }
   return runTask(input)
 }
 
@@ -1141,6 +1183,37 @@ function downloadBlob(blob, name) {
 .audio-model-dropdown {
   flex: 1 1 16rem;
   min-width: 12rem;
+}
+
+.audio-advanced {
+  border: 1px solid var(--border-primary);
+  border-radius: var(--radius-md);
+  background: color-mix(in srgb, var(--bg-surface) 55%, transparent);
+}
+
+.audio-advanced > summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.6rem 0.75rem;
+  color: var(--text-primary);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.audio-advanced__count {
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  font-weight: 500;
+}
+
+.audio-advanced__body {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  padding: 0 0.75rem 0.75rem;
 }
 
 /* The two-column task layout is an audio-specific exception: the engine form

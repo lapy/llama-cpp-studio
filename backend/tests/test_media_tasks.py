@@ -2135,3 +2135,24 @@ def test_management_origin_routes_are_in_openapi():
     ]
     assert all(operation_ids)
     assert len(set(operation_ids)) == 2
+
+
+def test_structured_engine_config_ignores_model_level_media_task_keys():
+    """Media task routing keys are model-level; they must never become engine flags."""
+
+    from backend.proxy.commands import _emit_structured_tokens
+
+    media_fields = {
+        "media_task_handler": "demo-handler",
+        "media_task_presets": {"image": "demo-preset"},
+        "media_task_gpu_profiles": {"video": "demo-profile"},
+    }
+    assert _emit_structured_tokens(media_fields, engine="demo-engine", param_index={}) == []
+
+    # A genuinely unknown engine key is still rejected with the original error.
+    with pytest.raises(ValueError, match="Unknown structured config keys"):
+        _emit_structured_tokens(
+            {**media_fields, "not_an_engine_option": True},
+            engine="demo-engine",
+            param_index={},
+        )
