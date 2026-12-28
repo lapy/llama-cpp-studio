@@ -204,7 +204,7 @@ export function mediaPresets() {
         engine_label: 'Demo Media',
         ready: true,
         probed_at: '2026-12-28T13:15:00.000Z',
-        binary_path: '/opt/demo-media/onecat',
+        binary_path: '/opt/demo-media/generate',
         checks: [
           { id: 'version', label: 'Version', status: 'ok', detail: 'matched 2.1.x' },
           {

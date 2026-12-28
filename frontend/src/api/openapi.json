@@ -621,6 +621,20 @@
         "title": "BenchmarkRunResult",
         "type": "object"
       },
+      "Body_upload_media_asset_api_media_assets_post": {
+        "properties": {
+          "file": {
+            "contentMediaType": "application/octet-stream",
+            "title": "File",
+            "type": "string"
+          }
+        },
+        "required": [
+          "file"
+        ],
+        "title": "Body_upload_media_asset_api_media_assets_post",
+        "type": "object"
+      },
       "Body_upload_model_reference_audio_api_models__model_id__reference_audio_post": {
         "properties": {
           "file": {
@@ -978,6 +992,853 @@
           "idempotency_key"
         ],
         "title": "LaunchApplyEntry",
+        "type": "object"
+      },
+      "MediaAssetResponse": {
+        "additionalProperties": true,
+        "description": "Metadata returned for a content-addressed uploaded asset.",
+        "properties": {
+          "asset_id": {
+            "title": "Asset Id",
+            "type": "string"
+          },
+          "filename": {
+            "title": "Filename",
+            "type": "string"
+          },
+          "mime_type": {
+            "title": "Mime Type",
+            "type": "string"
+          },
+          "sha256": {
+            "title": "Sha256",
+            "type": "string"
+          },
+          "size": {
+            "title": "Size",
+            "type": "integer"
+          },
+          "url": {
+            "title": "Url",
+            "type": "string"
+          }
+        },
+        "required": [
+          "asset_id",
+          "url",
+          "sha256",
+          "mime_type",
+          "size",
+          "filename"
+        ],
+        "title": "MediaAssetResponse",
+        "type": "object"
+      },
+      "MediaCapabilities": {
+        "additionalProperties": true,
+        "description": "Cached capability-probe result for one engine's one-shot job support.",
+        "properties": {
+          "binary_path": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Binary Path"
+          },
+          "checks": {
+            "items": {
+              "$ref": "#/components/schemas/MediaCapabilityCheck"
+            },
+            "title": "Checks",
+            "type": "array"
+          },
+          "engine_id": {
+            "title": "Engine Id",
+            "type": "string"
+          },
+          "engine_label": {
+            "title": "Engine Label",
+            "type": "string"
+          },
+          "probed_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Probed At"
+          },
+          "ready": {
+            "default": false,
+            "title": "Ready",
+            "type": "boolean"
+          },
+          "timeout": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Timeout"
+          }
+        },
+        "required": [
+          "engine_id",
+          "engine_label"
+        ],
+        "title": "MediaCapabilities",
+        "type": "object"
+      },
+      "MediaCapabilityCheck": {
+        "additionalProperties": true,
+        "description": "One readiness probe result for an engine.",
+        "properties": {
+          "detail": {
+            "default": "",
+            "title": "Detail",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "ok",
+              "failed",
+              "skipped"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "label",
+          "status"
+        ],
+        "title": "MediaCapabilityCheck",
+        "type": "object"
+      },
+      "MediaGpuProfile": {
+        "additionalProperties": true,
+        "description": "A manifest GPU profile enriched with live lease state.",
+        "properties": {
+          "devices": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "Devices",
+            "type": "array"
+          },
+          "engine_id": {
+            "title": "Engine Id",
+            "type": "string"
+          },
+          "evicts": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Evicts",
+            "type": "array"
+          },
+          "flags": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Flags",
+            "type": "array"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "leased": {
+            "default": false,
+            "title": "Leased",
+            "type": "boolean"
+          },
+          "safety_floor_mib": {
+            "default": 0,
+            "title": "Safety Floor Mib",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "label",
+          "engine_id"
+        ],
+        "title": "MediaGpuProfile",
+        "type": "object"
+      },
+      "MediaJobCreate": {
+        "additionalProperties": true,
+        "description": "Body of ``POST /api/media/jobs``.\n\nCanonical manifest parameter keys may be supplied either inside ``params``\nor as top-level extras.  :meth:`resolved_request_params` merges the two\nwith explicit ``params`` winning on conflicts; request fields\n(``preset_id``, ``gpu_profile``, ``prompt``, ``ref_asset_ids``) are never\ntreated as parameter values.  :meth:`to_param_payload` produces the\npersisted ``params`` object: prompt, reference asset IDs and all resolved\nparameter values.",
+        "properties": {
+          "gpu_profile": {
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Gpu Profile",
+            "type": "string"
+          },
+          "params": {
+            "additionalProperties": true,
+            "title": "Params",
+            "type": "object"
+          },
+          "preset_id": {
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Preset Id",
+            "type": "string"
+          },
+          "prompt": {
+            "maxLength": 4000,
+            "minLength": 1,
+            "title": "Prompt",
+            "type": "string"
+          },
+          "ref_asset_ids": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 9,
+            "title": "Ref Asset Ids",
+            "type": "array"
+          }
+        },
+        "required": [
+          "preset_id",
+          "gpu_profile",
+          "prompt"
+        ],
+        "title": "MediaJobCreate",
+        "type": "object"
+      },
+      "MediaJobListResponse": {
+        "additionalProperties": true,
+        "description": "Body of ``GET /api/media/jobs`` (newest first).",
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/MediaJobResponse"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "limit": {
+            "default": 50,
+            "title": "Limit",
+            "type": "integer"
+          },
+          "offset": {
+            "default": 0,
+            "title": "Offset",
+            "type": "integer"
+          },
+          "total": {
+            "default": 0,
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "title": "MediaJobListResponse",
+        "type": "object"
+      },
+      "MediaJobResponse": {
+        "additionalProperties": true,
+        "description": "Full job representation returned by the media API.\n\nRaw database columns (``params_json``, ``progress_json``,\n``media_meta_json``) are preserved next to their parsed convenience forms.\n``gpu_profile_label`` is supplied by the service from the manifest; the\nstore leaves it ``None``.",
+        "properties": {
+          "artifact_path": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Artifact Path"
+          },
+          "artifact_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Artifact Url"
+          },
+          "created_at": {
+            "title": "Created At",
+            "type": "string"
+          },
+          "engine_id": {
+            "title": "Engine Id",
+            "type": "string"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          },
+          "events_url": {
+            "title": "Events Url",
+            "type": "string"
+          },
+          "finished_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Finished At"
+          },
+          "gpu_profile": {
+            "title": "Gpu Profile",
+            "type": "string"
+          },
+          "gpu_profile_label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Gpu Profile Label"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "kind": {
+            "title": "Kind",
+            "type": "string"
+          },
+          "media_meta": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Media Meta"
+          },
+          "media_meta_json": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Media Meta Json"
+          },
+          "params": {
+            "additionalProperties": true,
+            "title": "Params",
+            "type": "object"
+          },
+          "params_json": {
+            "title": "Params Json",
+            "type": "string"
+          },
+          "pgid": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pgid"
+          },
+          "pid": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pid"
+          },
+          "preset_id": {
+            "title": "Preset Id",
+            "type": "string"
+          },
+          "progress": {
+            "$ref": "#/components/schemas/MediaProgress"
+          },
+          "progress_json": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Progress Json"
+          },
+          "started_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Started At"
+          },
+          "status": {
+            "enum": [
+              "queued",
+              "evicting_gpus",
+              "running",
+              "postprocessing",
+              "completed",
+              "failed",
+              "cancelled"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "status",
+          "preset_id",
+          "engine_id",
+          "gpu_profile",
+          "params_json",
+          "created_at",
+          "events_url"
+        ],
+        "title": "MediaJobResponse",
+        "type": "object"
+      },
+      "MediaOutputSpec": {
+        "additionalProperties": true,
+        "description": "Output contract for a preset: a single file or a promoted directory entry.",
+        "properties": {
+          "artifact": {
+            "title": "Artifact",
+            "type": "string"
+          },
+          "media_kind": {
+            "enum": [
+              "video",
+              "image"
+            ],
+            "title": "Media Kind",
+            "type": "string"
+          },
+          "mime_type": {
+            "title": "Mime Type",
+            "type": "string"
+          },
+          "mode": {
+            "enum": [
+              "file",
+              "directory"
+            ],
+            "title": "Mode",
+            "type": "string"
+          },
+          "pattern": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pattern"
+          }
+        },
+        "required": [
+          "mode",
+          "artifact",
+          "mime_type",
+          "media_kind"
+        ],
+        "title": "MediaOutputSpec",
+        "type": "object"
+      },
+      "MediaParamSpec": {
+        "additionalProperties": true,
+        "description": "One manifest-declared tunable parameter rendered by the composer.",
+        "properties": {
+          "choices": {
+            "items": {},
+            "title": "Choices",
+            "type": "array"
+          },
+          "default": {
+            "title": "Default"
+          },
+          "description": {
+            "default": "",
+            "title": "Description",
+            "type": "string"
+          },
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "label": {
+            "default": "",
+            "title": "Label",
+            "type": "string"
+          },
+          "max": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max"
+          },
+          "min": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Min"
+          },
+          "placeholder": {
+            "default": "",
+            "title": "Placeholder",
+            "type": "string"
+          },
+          "step": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Step"
+          },
+          "type": {
+            "enum": [
+              "string",
+              "integer",
+              "number",
+              "boolean",
+              "enum"
+            ],
+            "title": "Type",
+            "type": "string"
+          },
+          "unit": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unit"
+          }
+        },
+        "required": [
+          "key",
+          "type"
+        ],
+        "title": "MediaParamSpec",
+        "type": "object"
+      },
+      "MediaPreset": {
+        "additionalProperties": true,
+        "description": "A composer-selectable one-shot preset from the manifest projection.",
+        "properties": {
+          "allowed_gpu_profiles": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Allowed Gpu Profiles",
+            "type": "array"
+          },
+          "defaults": {
+            "additionalProperties": true,
+            "title": "Defaults",
+            "type": "object"
+          },
+          "description": {
+            "default": "",
+            "title": "Description",
+            "type": "string"
+          },
+          "engine_id": {
+            "title": "Engine Id",
+            "type": "string"
+          },
+          "engine_label": {
+            "default": "",
+            "title": "Engine Label",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "kind": {
+            "title": "Kind",
+            "type": "string"
+          },
+          "kind_label": {
+            "default": "",
+            "title": "Kind Label",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "max_reference_images": {
+            "default": 0,
+            "title": "Max Reference Images",
+            "type": "integer"
+          },
+          "output": {
+            "$ref": "#/components/schemas/MediaOutputSpec"
+          },
+          "params": {
+            "items": {
+              "$ref": "#/components/schemas/MediaParamSpec"
+            },
+            "title": "Params",
+            "type": "array"
+          },
+          "prompt": {
+            "$ref": "#/components/schemas/MediaPromptSpec"
+          },
+          "stages": {
+            "items": {
+              "$ref": "#/components/schemas/MediaStage"
+            },
+            "title": "Stages",
+            "type": "array"
+          },
+          "subcommand": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Subcommand",
+            "type": "array"
+          }
+        },
+        "required": [
+          "id",
+          "label",
+          "kind",
+          "engine_id",
+          "output"
+        ],
+        "title": "MediaPreset",
+        "type": "object"
+      },
+      "MediaPresetsResponse": {
+        "additionalProperties": true,
+        "description": "Body of ``GET /api/media/presets``.",
+        "properties": {
+          "capabilities": {
+            "items": {
+              "$ref": "#/components/schemas/MediaCapabilities"
+            },
+            "title": "Capabilities",
+            "type": "array"
+          },
+          "gpu_profiles": {
+            "items": {
+              "$ref": "#/components/schemas/MediaGpuProfile"
+            },
+            "title": "Gpu Profiles",
+            "type": "array"
+          },
+          "presets": {
+            "items": {
+              "$ref": "#/components/schemas/MediaPreset"
+            },
+            "title": "Presets",
+            "type": "array"
+          },
+          "ready": {
+            "title": "Ready",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "ready"
+        ],
+        "title": "MediaPresetsResponse",
+        "type": "object"
+      },
+      "MediaProgress": {
+        "additionalProperties": true,
+        "description": "Latest progress snapshot for a job.",
+        "properties": {
+          "elapsed_s": {
+            "default": 0.0,
+            "title": "Elapsed S",
+            "type": "number"
+          },
+          "message": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Message"
+          },
+          "stage": {
+            "title": "Stage",
+            "type": "string"
+          },
+          "step": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Step"
+          },
+          "total_steps": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Total Steps"
+          }
+        },
+        "required": [
+          "stage"
+        ],
+        "title": "MediaProgress",
+        "type": "object"
+      },
+      "MediaPromptSpec": {
+        "additionalProperties": true,
+        "description": "Prompt binding declared by the manifest's ``prompt_binding``.",
+        "properties": {
+          "label": {
+            "default": "Prompt",
+            "title": "Label",
+            "type": "string"
+          },
+          "max_length": {
+            "default": 4000,
+            "minimum": 1.0,
+            "title": "Max Length",
+            "type": "integer"
+          },
+          "placeholder": {
+            "default": "",
+            "title": "Placeholder",
+            "type": "string"
+          },
+          "required": {
+            "default": true,
+            "title": "Required",
+            "type": "boolean"
+          }
+        },
+        "title": "MediaPromptSpec",
+        "type": "object"
+      },
+      "MediaStage": {
+        "additionalProperties": true,
+        "description": "A manifest-declared progress stage.",
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "label"
+        ],
+        "title": "MediaStage",
         "type": "object"
       },
       "OperationAttentionItem": {
@@ -3932,6 +4793,496 @@
         "summary": "Live",
         "tags": [
           "status"
+        ]
+      }
+    },
+    "/api/media/artifacts/{job_id}": {
+      "get": {
+        "operationId": "get_media_artifact_api_media_artifacts__job_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "job_id",
+            "required": true,
+            "schema": {
+              "title": "Job Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Media Artifact",
+        "tags": [
+          "media"
+        ]
+      },
+      "head": {
+        "operationId": "head_media_artifact_api_media_artifacts__job_id__head",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "job_id",
+            "required": true,
+            "schema": {
+              "title": "Job Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Head Media Artifact",
+        "tags": [
+          "media"
+        ]
+      }
+    },
+    "/api/media/assets": {
+      "post": {
+        "operationId": "upload_media_asset_api_media_assets_post",
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_upload_media_asset_api_media_assets_post"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MediaAssetResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Upload Media Asset",
+        "tags": [
+          "media"
+        ]
+      }
+    },
+    "/api/media/assets/{asset_id}": {
+      "get": {
+        "operationId": "get_media_asset_api_media_assets__asset_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "asset_id",
+            "required": true,
+            "schema": {
+              "title": "Asset Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Media Asset",
+        "tags": [
+          "media"
+        ]
+      }
+    },
+    "/api/media/jobs": {
+      "get": {
+        "operationId": "list_media_jobs_api_media_jobs_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "kind",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 64,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Kind"
+            }
+          },
+          {
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 32,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Status"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MediaJobListResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Media Jobs",
+        "tags": [
+          "media"
+        ]
+      },
+      "post": {
+        "operationId": "create_media_job_api_media_jobs_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MediaJobCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MediaJobResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Create Media Job",
+        "tags": [
+          "media"
+        ]
+      }
+    },
+    "/api/media/jobs/{job_id}": {
+      "delete": {
+        "operationId": "delete_media_job_api_media_jobs__job_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "job_id",
+            "required": true,
+            "schema": {
+              "title": "Job Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Delete Media Job",
+        "tags": [
+          "media"
+        ]
+      },
+      "get": {
+        "operationId": "get_media_job_api_media_jobs__job_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "job_id",
+            "required": true,
+            "schema": {
+              "title": "Job Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MediaJobResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Media Job",
+        "tags": [
+          "media"
+        ]
+      }
+    },
+    "/api/media/jobs/{job_id}/cancel": {
+      "post": {
+        "operationId": "cancel_media_job_api_media_jobs__job_id__cancel_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "job_id",
+            "required": true,
+            "schema": {
+              "title": "Job Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MediaJobResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Cancel Media Job",
+        "tags": [
+          "media"
+        ]
+      }
+    },
+    "/api/media/jobs/{job_id}/events": {
+      "get": {
+        "operationId": "stream_media_job_events_api_media_jobs__job_id__events_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "job_id",
+            "required": true,
+            "schema": {
+              "title": "Job Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Stream Media Job Events",
+        "tags": [
+          "media"
+        ]
+      }
+    },
+    "/api/media/presets": {
+      "get": {
+        "operationId": "list_media_presets_api_media_presets_get",
+        "parameters": [
+          {
+            "description": "Force a fresh engine capability probe",
+            "in": "query",
+            "name": "refresh",
+            "required": false,
+            "schema": {
+              "default": false,
+              "description": "Force a fresh engine capability probe",
+              "title": "Refresh",
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MediaPresetsResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Media Presets",
+        "tags": [
+          "media"
         ]
       }
     },
@@ -7431,6 +8782,26 @@
         ]
       }
     },
+    "/v1/images/generations": {
+      "post": {
+        "description": "Forward ``POST /v1/images/generations`` to the native proxy.",
+        "operationId": "proxy_image_generations_v1_images_generations_post",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Proxy Image Generations",
+        "tags": [
+          "media-openai-proxy"
+        ]
+      }
+    },
     "/v1/tasks/batch": {
       "post": {
         "description": "Native generic batch (upstream app/server/api.md @ v0.9.5).\n\n``requests`` is forwarded untouched; the engine owns its shape and answers\nwith SSE, so the response is streamed unbuffered with SSE headers.",
@@ -7528,6 +8899,26 @@
         "summary": "Proxy Tasks Unload Models",
         "tags": [
           "audio-task-admin-proxy"
+        ]
+      }
+    },
+    "/v1/videos/generations": {
+      "post": {
+        "description": "Forward ``POST /v1/videos/generations`` to the native proxy.",
+        "operationId": "proxy_video_generations_v1_videos_generations_post",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Proxy Video Generations",
+        "tags": [
+          "media-openai-proxy"
         ]
       }
     }
