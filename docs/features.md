@@ -29,15 +29,24 @@ outputs. Three subtabs share one navigation entry, selected by `?view=audio`,
 | Tab | Behavior |
 | --- | --- |
 | **Audio** | Embeds the audio model/task UI: model selector, Speech/Transcribe and discovered generic task panels, voice and reference-audio controls, result playback and download. Completed audio clips are saved automatically to Gallery. |
-| **Generate** | Embeds the one-shot media composer and active-run view without an inline gallery: preset and GPU profile, prompt, reference images, advanced parameters, live stage/step/log and cancel. |
-| **Gallery** | Combines every completed output with **All** / **Audio** / **Images & video** filters. Audio results offer playback, Download, **Open audio** (when saved model/task context exists) and Delete; visual jobs offer preview, Download, **Reuse Params** and Delete. |
+| **Generate** | Embeds the one-shot media composer and active-run view without an inline gallery: preset and GPU profile, prompt, reference images, advanced parameters, live stage/step/log and cancel. The run log is collapsed by default; a completed run shows its **Result** preview + **Download result** inline below the log. |
+| **Gallery** | One newest-first grid mixing every completed output: audio results (play, Download, **Open audio** when saved model/task context exists, Delete) and visual jobs (preview, Download, **Reuse Params**, Delete). One `N completed` total, one Refresh, one whole-gallery loading/empty state. |
 
 **Open audio** on an audio card returns to the Audio tab with the saved `model` and `tab`
 query values. **Reuse Params** on a visual job switches to Generate prefilled with that
-job's preset, GPU profile, prompt, parameters and reference assets. Both sections load
-independently and have their own retry and load-more controls; **Refresh gallery** refreshes
-both. In **All**, an empty family is omitted for a compact view; selecting that family's
-filter still shows its empty state.
+job's preset, GPU profile, prompt, parameters and reference assets.
+
+Gallery has no type-split tabs or per-family headings/containers. Audio, image and video
+cards share one grid, ordered newest first; each card keeps its own player/preview, metadata
+badges and actions. Empty is one whole-gallery state. Audio and visual pages load
+independently, so a load error names and retries the failing source, and a Load more control
+appears only for a family that has further pages.
+
+Generate keeps the inline gallery hidden. **Run log** starts as a one-line `Run log N lines`
+summary; expanding it reveals the full output. When the current run completes with an
+artifact, the **Active run** card shows a **Result** section directly below the log summary
+with a native image, video or audio preview and **Download result**. Active and failed runs
+show no Result; the completed output also appears in Gallery.
 
 Audio results are stored through the generic `/api/media/audio-results` endpoints:
 upload/list/metadata/audio/delete, with playback and download served inline with Range
@@ -540,11 +549,15 @@ upstream option is a manifest change, not a code change. See the
   always releases its GPUs when done.
 
 The active run panel shows the manifest stage label, step progress when the engine output
-reports it, elapsed time, cancel, and the collapsible merged log. Terminal jobs appear in
-**Media → Gallery**, where their actions are Download, Delete with confirmation (terminal
-jobs only; `409` while queued or active) and **Reuse Params** (preset, GPU profile, prompt,
-parameter values and reference asset ids, which switches to Generate prefilled). Deleting a
-job removes its row and folder, not uploaded assets.
+reports it, elapsed time, cancel, and a merged **Run log** that is collapsed by default to a
+one-line line-count summary; expand it for the full output. When the current run completes
+with an artifact, a **Result** section directly below the log shows a native image, video or
+audio preview and **Download result**; active and failed runs show no Result. Completed
+outputs also appear in the unified newest-first **Media → Gallery** grid, where visual-card
+actions are Download, Delete with confirmation (terminal jobs only; `409` while queued or
+active) and **Reuse Params** (preset, GPU profile, prompt, parameter values and reference
+asset ids, which switches to Generate prefilled). Deleting a job removes its row and folder,
+not uploaded assets.
 
 ### GPU sharing with resident models
 
@@ -679,6 +692,6 @@ SSE supplies task updates, stages, logs, and notifications. Connection errors su
 
 Local mode restricts management to trusted local/container-bridge peers. Remote mode requires the management token/session policy. `STUDIO_BIND_HOST` controls management binding, `STUDIO_PROXY_LISTEN` controls inference binding, and `proxy_port` controls the inference port. The client-facing public URL is a separate preference. TLS termination belongs at a configured reverse proxy.
 
-Software checks cover frontend logic, runtime compilation, persistence, operation recovery, native process supervision, real CPU fixture HTTP/SSE behavior, and browser navigation/layout/accessibility assertions. A specific model/engine/device combination requires the matching installed runtime, model artifacts, driver/toolkit environment, and a successful readiness/inference check. Build and test success alone does not measure GPU throughput or establish every engine route's compatibility. For Media, a real-hardware smoke run on an isolated Unraid dev container (2026-12-28; 4× V100-SXM2-32GB TP4, 1CatRT 2.1.0, audio.cpp 0.9.9; production untouched) completed real image and video jobs through both Media UI and OpenAI-style endpoints, and a real PocketTTS audio task persisted to Gallery. Readiness required ABI 20401/sm70 and `healthy: true`, with `CUDA_VISIBLE_DEVICES=0–3` because the host's RTX 3090 Ti is SM86. Recorded: UI image 34.156 s and video 67.974 s (864×480, 3.042 s, 24 fps, H.264 + AAC 32 kHz stereo); management-origin OpenAI image `url` 34.75 s and video `b64_json` 67.66 s; native-origin image `url` 33.79 s; audio 4.56 s / 24 kHz mono WAV. The real video CLI emitted no intermediate denoise/encode lines, so UI progress jumped loading → muxing → completed; do not claim real per-step video progress. Not established: TP2, exhaustive parameter/reference coverage, real eviction/`503`/cancel/recovery/timeout, plain-forward hardware, VRAM/throughput benchmarks, Firefox/WebKit and a manual screen-reader session. The Media-hub and model-config browser journeys (and their axe scans) are Chromium-only with fixture API/EventSource data. See [media validation](media-job-runner-validation.md).
+Software checks cover frontend logic, runtime compilation, persistence, operation recovery, native process supervision, real CPU fixture HTTP/SSE behavior, and browser navigation/layout/accessibility assertions. A specific model/engine/device combination requires the matching installed runtime, model artifacts, driver/toolkit environment, and a successful readiness/inference check. Build and test success alone does not measure GPU throughput or establish every engine route's compatibility. For Media, a real-hardware smoke run on an isolated Unraid dev container (2026-12-28; 4× V100-SXM2-32GB TP4, 1CatRT 2.1.0, audio.cpp 0.9.9; production untouched) completed real image and video jobs through both Media UI and OpenAI-style endpoints, and a real PocketTTS audio task persisted to Gallery. Readiness required ABI 20401/sm70 and `healthy: true`, with `CUDA_VISIBLE_DEVICES=0–3` because the host's RTX 3090 Ti is SM86. Recorded: UI image 34.156 s and video 67.974 s (864×480, 3.042 s, 24 fps, H.264 + AAC 32 kHz stereo); management-origin OpenAI image `url` 34.75 s and video `b64_json` 67.66 s; native-origin image `url` 33.79 s; audio 4.56 s / 24 kHz mono WAV. A later UI image run completed in 32.436 s, and the final Gallery held 8 outputs (1 audio + 7 visual) in the unified newest-first grid. The real video CLI emitted no intermediate denoise/encode lines, so UI progress jumped loading → muxing → completed; do not claim real per-step video progress. Not established: TP2, exhaustive parameter/reference coverage, real eviction/`503`/cancel/recovery/timeout, plain-forward hardware, VRAM/throughput benchmarks, Firefox/WebKit and a manual screen-reader session. The eight Media browser journeys (axe scans on five) and the model-config journey are Chromium-only with fixture API/EventSource data. See [media validation](media-job-runner-validation.md).
 
 Use the [API reference](api-reference.md), [proxy operations guide](proxy-operations.md), and [engineering reference](current-engineering-status.md) for endpoint and implementation details.

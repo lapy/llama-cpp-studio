@@ -132,11 +132,22 @@ select the others):
 | Tab | What it does |
 | --- | --- |
 | **Audio** | Select an audio model, choose Speech, Transcribe or a discovered generic task, manage voices/reference audio, run it, and play or download the result. Optional nested task fields collapse under **Advanced options**. Completed audio clips are saved automatically to Gallery. |
-| **Generate** | Run one-shot MiniMax H3 video or image jobs through `onecat` on exclusive V100 leases: preset and GPU profile, prompt, reference images, advanced parameters, live progress and cancel. |
-| **Gallery** | Every completed output: audio results (play, Download, Open audio, Delete) and visual jobs (preview, Download, Reuse Params, Delete), with All / Audio / Images & video filters. In All, an empty family is omitted; its filter shows the empty state. Reuse Params opens Generate prefilled; Open audio returns to the Audio tab with the saved model/task context. |
+| **Generate** | Run one-shot MiniMax H3 video or image jobs through `onecat` on exclusive V100 leases: preset and GPU profile, prompt, reference images, advanced parameters, live progress and cancel. Run logs are collapsed by default; a completed run shows a **Result** preview and **Download result** inline below the log. |
+| **Gallery** | One newest-first grid mixing every completed output: audio results (play, Download, Open audio, Delete) and visual jobs (preview, Download, Reuse Params, Delete). One `N completed` total, one Refresh, one whole-gallery loading/empty state. Reuse Params opens Generate prefilled; Open audio returns to the Audio tab with the saved model/task context. |
 
 `/audio` deep links redirect to `/media?view=audio`, preserving the `model` and `tab` query
 parameters.
+
+**Gallery** has no type-split filter tabs or per-family headings/containers: audio, image and
+video cards share one grid and are ordered newest first. Each card keeps its own
+player/preview, metadata badges and actions. Load-more controls appear only when that family
+has further pages; a load error names and retries the failing audio or visual source.
+
+When the current generation completes, its **Active run** card shows a **Result** section
+directly below the run-log summary — native image, video or audio preview plus **Download
+result** — without opening Gallery; active and failed runs show no result. **Run log** is
+collapsed by default to a one-line line-count summary (`Run log N lines`); expand it for the
+full output. Status/progress and the inline result are the primary reading order.
 
 The **Generate** tab runs one-shot MiniMax H3 generation through `onecat` on V100 GPUs. Jobs
 share the engine definition, GPU coordinator, and data directory with resident models; each
@@ -201,9 +212,11 @@ Jobs, logs, artifacts, uploaded reference images, and persisted audio results li
 `<STUDIO_DATA_DIR>/media/` (`/app/data/media` in the container) and are not part of portable
 configuration export. **Generate** offers preset/GPU-profile selection with eviction badges,
 prompt and advanced parameters, reference images inserted as `<Picture N>`, live
-stage/step/log via SSE, and cancel. **Gallery** lists the completed visual jobs and audio
-results described above; see the [API reference](docs/api-reference.md#persist-and-browse-audio-results)
-for audio-result upload/list/playback/delete. See the
+stage/step/log via SSE, and cancel; run logs are collapsed by default, and a completed run
+shows its **Result** preview + **Download result** inline below the log. **Gallery** is one
+newest-first grid of completed audio results and visual jobs; see the
+[API reference](docs/api-reference.md#persist-and-browse-audio-results) for audio-result
+upload/list/playback/delete. See the
 [Media job runner](docs/media-job-runner.md) for the `one_shot_jobs` manifest, lease, state,
 and API contracts, and its [validation boundary](docs/media-job-runner-validation.md) for
 verified hardware results and remaining checks.
@@ -214,7 +227,9 @@ image and video jobs through both Media UI and OpenAI-style endpoints, and a rea
 audio task saved to Gallery. Recorded: UI image 34.156 s, UI video 67.974 s (864×480,
 3.042 s, 24 fps, H.264 + AAC 32 kHz stereo); management-origin OpenAI image `url` 34.75 s
 and video `b64_json` 67.66 s; native-origin image `url` 33.79 s; audio 4.56 s / 24 kHz
-mono WAV. Readiness required ABI 20401/sm70 and `healthy: true`; on this mixed-GPU host all
+mono WAV. A later UI image run completed in 32.436 s (1024×1024, 3 stages); the final Gallery
+had 8 completed outputs (1 audio + 7 visual) in the unified grid. Readiness required ABI
+20401/sm70 and `healthy: true`; on this mixed-GPU host all
 five GPUs visible made `doctor` unhealthy (RTX 3090 Ti is SM86), so probes restricted
 `CUDA_VISIBLE_DEVICES` to the manifest's 0–3 V100s. The real video CLI emitted only
 `load` and final JSON, so progress jumped loading → muxing → completed — do not claim real
@@ -396,7 +411,8 @@ model's contract supplies supported task panels and request options.
 
 For one-shot media, install 1CatRT 2.1.0 and open **Media → Generate**. The tab combines the
 preset, GPU profile, reference images, and parameters into an exclusive GPU job; the
-completed video or image appears in **Gallery**. To serve OpenAI-style image/video requests,
+completed video or image appears inline below the collapsed run log (preview + **Download
+result**) and in **Gallery**. To serve OpenAI-style image/video requests,
 also select 1CatRT as the model's **Media task handler**, separately from its serving
 engine; with no handler those endpoints forward to the serving engine.
 

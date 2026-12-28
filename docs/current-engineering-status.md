@@ -30,7 +30,7 @@ Studio runs a modular Python management service, Vue workspace, native inference
 | OpenAI-style media task routing                           | `backend/media/openai_tasks.py`, `backend/media/openai_proxy.py`, native-proxy dispatch in `backend/proxy/studio/dataplane.py`; engine descriptor metadata in `backend/routes/engines.py`; model-level fields/validation in `backend/models/config.py` and `backend/model_config_templates.py`, accepted through proxy command validation in `backend/proxy/commands.py` |
 | Persisted audio results                                   | `backend/media/audio_results.py` (SQLite `media_audio_results` + `audio/` files), `backend/media/audio_routes.py` (upload/list/metadata/audio/delete under `/api/media/audio-results`) |
 | Workspace views and feature components                   | `frontend/src/views/`, `frontend/src/components/`                         |
-| Media workspace                                           | `frontend/src/views/MediaHubView.vue` (Audio / Generate / Gallery subtabs), `MediaGalleryView.vue`, `MediaWorkspace.vue`, `AudioWorkspace.vue`, `frontend/src/components/media/`, `frontend/src/api/media.ts`, `frontend/src/stores/media.js`, `frontend/src/stores/audioGallery.js` |
+| Media workspace                                           | `frontend/src/views/MediaHubView.vue` (Audio / Generate / Gallery subtabs), `MediaGalleryView.vue`, `MediaWorkspace.vue`, `AudioWorkspace.vue`, `frontend/src/components/media/` (`MediaGalleryCard`, `MediaJobCard`, ...), `frontend/src/api/media.ts`, `frontend/src/stores/media.js`, `frontend/src/stores/audioGallery.js` |
 | Media task-handler settings UI                            | `frontend/src/components/models/MediaTaskHandlerSettings.vue`, `frontend/src/utils/modelMediaTaskConfig.js`, `frontend/src/views/ModelConfig.vue` |
 | Shared API contracts and generated schema                | `frontend/src/api/`                                                       |
 | Isolated agent development control                       | `devcontrol/`, `scripts/agent-dev/` (not in production images)            |
@@ -141,8 +141,11 @@ handler.
 Navigation exposes one **Media** workspace with **Audio**, **Generate** (image and video) and
 **Gallery** subtabs, selected by `?view=` (`generate` is the default). `/audio` redirects to
 `/media?view=audio`, preserving `model` and `tab`. Audio task outputs are persisted through
-`/api/media/audio-results`; Gallery combines them with completed visual jobs and keeps the
-two result types on their independent list/delete APIs.
+`/api/media/audio-results`. Gallery is one newest-first grid mixing those audio results with
+completed visual jobs (one total, one Refresh, one loading/empty state; each card keeps its
+own controls); the two types keep independent list/delete APIs. Generate hides its inline
+gallery: run logs collapse by default and a completed run shows its inline **Result**
+preview + **Download result** below the log, while the output also enters Gallery.
 
 ## Reproducible checks
 
@@ -184,7 +187,7 @@ CI configuration in `.github/workflows/` defines unit/static/schema checks, audi
 | Browser checks                        | Navigation, responsive layout, role/name/focus behavior, accessibility assertions, configuration save/reload, proxy controls, and request examples. |
 | Production build and asset checks     | Bundle generation, configured contracts, and the declared asset budget.                                                                             |
 | Container checks                      | Image startup, mounted data/user handling, navigation, shutdown, and image-specific behavior.                                                       |
-| Media runner software tests           | Exclusive GPU leases, overlap waiting, resident eviction, fake-probe VRAM drain and `503` + `Retry-After: 30`; `one_shot_jobs` schema, ABI 20401/`healthy: true` doctor and declared-device `CUDA_VISIBLE_DEVICES` probe, help scans; command argv/path safety; store transitions/restart sweep; process-group cancellation escalation with fakes; asset validation/dedupe; SSE replay/live; artifact Range; OpenAI-style endpoint mapping/response/error handling, `MEDIA_TASK_CONFIG_KEYS` through proxy command validation and no-handler plain forwarding; persisted audio results (magic/type detection, 256 MiB limit, WAV metadata, newest-first list, audio Range/HEAD/delete, containment); unified Media hub with Audio-tab auto-save, preset-owned audio request keys, compact empty-family Gallery All view, collapsed **Advanced options**, Gallery filters/sections, Open audio, Reuse Params and `/audio?model&tab` redirect; task-handler selector and ModelConfig 390 px layout interactions with mocks; seven Chromium Playwright Media-hub journeys (Generate/Reuse/Gallery/Audio-tab axe scans, mobile, image mode, GPU profile) and a separate model-config Media task-handler Chromium journey (fixture API/EventSource). |
+| Media runner software tests           | Exclusive GPU leases, overlap waiting, resident eviction, fake-probe VRAM drain and `503` + `Retry-After: 30`; `one_shot_jobs` schema, ABI 20401/`healthy: true` doctor and declared-device `CUDA_VISIBLE_DEVICES` probe, help scans; command argv/path safety; store transitions/restart sweep; process-group cancellation escalation with fakes; asset validation/dedupe; SSE replay/live; artifact Range; OpenAI-style endpoint mapping/response/error handling, `MEDIA_TASK_CONFIG_KEYS` through proxy command validation and no-handler plain forwarding; persisted audio results (magic/type detection, 256 MiB limit, WAV metadata, newest-first list, audio Range/HEAD/delete, containment); unified Media hub with Audio-tab auto-save, preset-owned audio request keys, collapsed **Advanced options**, one mixed newest-first Gallery grid (shared total/Refresh/loading/empty, per-type cards, per-source retry and conditional load-more), inline completed **Result** below the collapsed-by-default run log, Open audio, Reuse Params and `/audio?model&tab` redirect; task-handler selector and ModelConfig 390 px layout interactions with mocks; eight Chromium Playwright Media journeys (Generate, inline Result, Reuse, Gallery, Audio-tab, mobile, image mode, GPU profile; axe scans on Generate/inline Result/Reuse/Gallery/Audio-tab) and a separate model-config Media task-handler Chromium journey (fixture API/EventSource). |
 | Media hardware validation             | **Completed 2026-12-28** in an isolated Unraid dev container (4× V100-SXM2-32GB + non-SM70 RTX 3090 Ti; 1CatRT 2.1.0 source build; audio.cpp 0.9.9; production untouched): real readiness, management-origin OpenAI-style image/video and native-origin image, Media UI image/video, real audio TTS persisted to Gallery, and the hardware-found fixes. **Not established:** TP2 / `--compact`, exhaustive parameter matrix, real eviction / `503` / cancel / recovery / timeout, plain-forward hardware, VRAM drain or throughput benchmarks, and real per-step video progress. See [media validation](media-job-runner-validation.md#real-hardware-validation-2026-12-28). |
 | Device/model smoke and workload tests | Compatibility and resource/performance behavior of the actual engine, model, driver, toolkit, and hardware.                                         |
 
@@ -195,7 +198,9 @@ on an isolated Unraid dev container on 2026-12-28. Recorded results: ABI 20401/s
 `healthy: true` with device visibility 0–3 (all five host GPUs visible is unhealthy because
 the RTX 3090 Ti is SM86); management-origin OpenAI image (`url`) 34.75 s and video
 (`b64_json`) 67.66 s; Media UI image 34.156 s and video 67.974 s; audio.cpp 0.9.9 PocketTTS
-4.56 s / 24 kHz mono WAV persisted to Gallery. Production was untouched. Remaining gaps
+4.56 s / 24 kHz mono WAV persisted to Gallery; a later UI image run took 32.436 s and the
+final Gallery held 8 completed outputs (1 audio + 7 visual) in one newest-first grid.
+Production was untouched. Remaining gaps
 (TP2, exhaustive parameter matrix, real eviction/`503`/cancel/recovery/timeout,
 plain-forward hardware, VRAM/throughput benchmarks, real per-step video progress) and the
 upstream v2.1.0 sources are in
@@ -204,5 +209,7 @@ Hardware-run fixes: readiness now matches ABI 20401/`healthy: true` with probe v
 restricted to declared GPU-profile devices; `MEDIA_TASK_CONFIG_KEYS` are accepted through
 proxy command validation instead of leaking into structured engine arguments;
 preset-owned audio request keys (such as `voice_id`) are forwarded when the engine schema
-omits them; Audio collapses optional nested fields under **Advanced options**; Gallery
-**All** omits an empty family; and ModelConfig no longer overflows at 390 px.
+omits them; Audio collapses optional nested fields under **Advanced options**; and
+ModelConfig no longer overflows at 390 px. The follow-up UI pass unified Gallery into one
+newest-first mixed grid, added the inline **Result** below the collapsed-by-default run log,
+and is covered by eight Chromium Media journeys plus the model-config journey.

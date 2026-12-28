@@ -509,8 +509,9 @@ VRAM admission stays `409` (`INSUFFICIENT_VRAM`).
 ### Persist and browse audio results
 
 The **Media → Audio** tab saves completed audio outputs through the generic
-`/api/media/audio-results` endpoints; the **Media → Gallery** tab lists them together with
-completed visual jobs. Any audio-producing surface can use the same API: metadata is opaque
+`/api/media/audio-results` endpoints; the **Media → Gallery** tab lists them in the same
+newest-first unified grid as completed visual jobs. Any audio-producing surface can use the
+same API: metadata is opaque
 caller-supplied text and the file format is detected from its bytes, so no engine is named
 here.
 

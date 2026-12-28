@@ -461,17 +461,22 @@ and driven by manifest/API descriptors.
     from `preset.params` (enum/number/integer/boolean/string, labels, bounds, defaults). A
     failed capability check disables submission and shows the failed checks and details.
   - **Active run** (right): subscribes to the job's `events_url`; shows the current stage
-    label, step progress when reported, elapsed time, cancel, and a collapsible live log;
-    reloads from `GET /api/media/jobs/{id}` plus the SSE snapshot after reconnecting or
-    refreshing.
-- **Gallery** combines completed visual jobs and persisted audio results under **All** /
-  **Audio** / **Images & video** filters, each section with its own loading, retry and
-  load-more state. In **All**, an empty family is omitted for a compact view; its filter
-  still shows the empty state. Audio cards offer playback, Download, Delete and — when saved model/task
-  context exists — **Open audio** (returns to Audio with the saved `model` and `tab`).
-  Visual cards offer preview, Download, Delete with confirmation and **Reuse Params**
-  (preset, GPU profile, prompt, parameter values and the same reference asset ids, switching
-  to Generate prefilled); they show metadata badges
+    label, step progress when reported, elapsed time, cancel, and a **Run log** collapsed
+    by default to a one-line line-count summary (expand to show the full output). When the
+    current run completes with an artifact, a **Result** section directly below the log
+    shows a native image, video or audio preview and **Download result**; active and failed
+    runs show no Result. It reloads from `GET /api/media/jobs/{id}` plus the SSE snapshot
+    after reconnecting or refreshing.
+- **Gallery** is one newest-first grid mixing completed visual jobs and persisted audio
+  results: one `N completed` total, one **Refresh gallery**, and a shared whole-gallery
+  loading/empty state. There are no type-split filter tabs or per-family headings/containers;
+  each card keeps its own player/preview, metadata badges and actions. Audio and visual
+  pages load independently, so a load error names and retries its source and a Load more
+  control appears only for a family with further pages. Audio cards offer playback,
+  Download, Delete and — when saved model/task context exists — **Open audio** (returns to
+  Audio with the saved `model` and `tab`). Visual cards offer preview, Download, Delete with
+  confirmation and **Reuse Params** (preset, GPU profile, prompt, parameter values and the
+  same reference asset ids, switching to Generate prefilled); they show metadata badges
   (duration, audio sample rate, dimensions, GPU profile, wall time) and use
   `<video controls playsinline preload="metadata">` / `<img>`.
 - `/audio` deep links redirect to `/media?view=audio`, preserving the `model` and `tab` query
@@ -492,12 +497,14 @@ clap help scanning against checked-in `onecat` help fixtures, command argv/path 
 transitions and restart sweep, process-group cancellation escalation with fake processes,
 artifact Range serving, upload validation/deduplication, SSE replay/live events, persisted
 audio results (type/metadata validation, newest-first pagination, audio Range/HEAD/delete),
-the unified Media hub (Audio-tab auto-save, Gallery filters/sections, Open audio, Reuse
-Params, `/audio` redirect, preset-owned audio request keys, collapsed **Advanced options**,
-compact empty-family **All** view), and Media workspace/task-handler selectors with
-API-boundary mocks, plus seven Chromium Playwright Media-hub journeys (axe scans on
-Generate, Reuse, Gallery and Audio-tab) and a separate Chromium journey for the model-config
-Media task handler. OpenAI-style endpoint coverage includes
+the unified Media hub (Audio-tab auto-save, one mixed newest-first Gallery grid, shared
+loading/empty state, inline completed **Result** below the collapsed-by-default run log,
+Open audio, Reuse Params, `/audio` redirect, preset-owned audio request keys, collapsed
+**Advanced options**), and Media workspace/task-handler selectors with API-boundary mocks,
+plus eight Chromium Playwright Media journeys (Generate, inline Result, Reuse, unified
+Gallery, Audio-tab, mobile, image mode, GPU profile; axe scans on Generate, inline Result,
+Reuse, Gallery and Audio-tab) and a separate Chromium journey for the model-config Media task
+handler. OpenAI-style endpoint coverage includes
 manifest parameter mapping and aliases, `url`/`b64_json` responses, `n` and validation
 errors, management-origin passthrough, and byte-identical plain forwarding when no media
 task handler is selected; model-level media task keys are exercised through proxy command
@@ -508,13 +515,16 @@ audio.cpp 0.9.9; production untouched).** `onecat --version` was `onecat 2.1.0`;
 reported ABI 20401/sm70 `healthy: true` when restricted to devices 0–3 (all five host GPUs
 visible was unhealthy because the RTX 3090 Ti is SM86). Real jobs completed: management-origin
 OpenAI image (`url`, 1024×1024) in 34.75 s and video (`b64_json`, 3 s) in 67.66 s; Media UI
-image in 34.156 s and video in 67.974 s (864×480, 3.042 s, 24 fps, H.264 + AAC 32 kHz stereo);
-audio.cpp 0.9.9 PocketTTS 4.56 s / 24 kHz mono WAV was saved through `/api/media/audio-results`
-and shown in Gallery. The real video CLI emitted only `load` and final JSON, so the UI
-progressed loading → muxing → completed (image emitted loading → encoding → saving); do not
-claim real per-step video progress. The hardware run also found and fixed ready/health and
-probe-device visibility, media task keys through proxy validation, voice-preset `voice_id`
-forwarding, compact Audio/Gallery layouts and the 390 px ModelConfig overflow.
+image in 34.156 s (a later UI run took 32.436 s) and video in 67.974 s (864×480, 3.042 s,
+24 fps, H.264 + AAC 32 kHz stereo); audio.cpp 0.9.9 PocketTTS 4.56 s / 24 kHz mono WAV was
+saved through `/api/media/audio-results`. The final Gallery held 8 completed outputs (1 audio
++ 7 visual) in one mixed newest-first grid. The real video CLI emitted only `load` and final
+JSON, so the UI progressed loading → muxing → completed (image emitted loading → encoding →
+saving); do not claim real per-step video progress. The hardware run also found and fixed
+ready/health and probe-device visibility, media task keys through proxy validation,
+voice-preset `voice_id` forwarding, compact Audio layout and the 390 px ModelConfig overflow;
+the follow-up UI pass unified Gallery and added the inline Result and collapsed-by-default
+run log.
 
 Not established by that run: TP2 / `--compact`, exhaustive aspect-ratio/duration/reference
 coverage, real lease eviction or `503`/cancel/recovery/timeout, hardware plain-forward (no

@@ -185,9 +185,10 @@ source build, 4× V100-SXM2-32GB and an additional SM86 RTX 3090 Ti: `onecat --v
 `onecat 2.1.0`, and doctor reported ABI 20401 with an sm70 backend. All five GPUs visible
 made doctor unhealthy; `CUDA_VISIBLE_DEVICES=0,1,2,3` reported `healthy: true`, matching the
 manifest probe's device union. Real jobs completed: image 1024×1024 through the Media UI
-(34.156 s) and management-origin OpenAI `url` (34.75 s), with native-origin image `url` in
+(34.156 s; a later run took 32.436 s) and management-origin OpenAI `url` (34.75 s), with native-origin image `url` in
 33.79 s; video through the Media UI (67.974 s) and management-origin OpenAI `b64_json`
-(67.66 s; 864×480, 3.042 s, 24 fps, H.264 + AAC 32 kHz stereo). The real video CLI emitted
+(67.66 s; 864×480, 3.042 s, 24 fps, H.264 + AAC 32 kHz stereo). The final unified Gallery
+held 8 completed outputs (1 audio + 7 visual). The real video CLI emitted
 only `load` and final JSON, so UI progress went loading → muxing → completed; do not claim
 real per-step video progress. TP2 and an exhaustive parameter matrix were not run; see the
 [validation record](media-job-runner-validation.md#real-hardware-validation-2026-12-28).

@@ -59,15 +59,23 @@ The change adds automated coverage for:
 - **Persisted audio results and the gallery** — audio upload validation (magic bytes and
   content-type/extension fallback, 256 MiB limit, WAV header duration/sample-rate/channels),
   metadata and `input_json` validation, newest-first pagination, audio Range/`HEAD` serving,
-  delete and path containment; automatic Audio-tab save, unified Gallery filters/sections,
-  audio playback/download/Open audio and visual Reuse Params.
+  delete and path containment; automatic Audio-tab save, the unified Gallery's one
+  newest-first mixed grid (single total, one Refresh, whole-gallery loading/empty state,
+  per-source retry, conditional per-family load-more), audio playback/download/Open audio and
+  visual Reuse Params.
 - **Media workspace and hub** — Audio / Generate / Gallery subtab routing and query state,
   `/audio` redirect, composer/parameter/reference-image behavior, capability gating,
-  active-run SSE state, Audio-tab auto-save, Gallery filters/sections, Open audio, Reuse
-  Params, preset-owned audio request-key forwarding, collapsed **Advanced options** for
-  optional nested fields, compact **All** view for an empty family, ModelConfig narrow-layout
-  overflow, and the media task-handler and per-kind preset/profile selectors with
-  API-boundary mocks.
+  active-run SSE state, the **Run log** collapsed-by-default summary (expand for full
+  output), the inline completed **Result** preview + **Download result** below the log
+  (absent for active/failed runs), Audio-tab auto-save, mixed Gallery newest-first ordering
+  without type-split tabs/headings, Open audio, Reuse Params, preset-owned audio request-key
+  forwarding, collapsed **Advanced options** for optional nested fields, ModelConfig
+  narrow-layout overflow, and the media task-handler and per-kind preset/profile selectors
+  with API-boundary mocks.
+
+The MediaJobCard unit file has 3 tests (inline image, inline video controls/download, no
+result for active/failed + collapsed default); MediaGalleryView has 14 rewritten tests for
+the unified mixed grid, MediaWorkspace 38, MediaHubView 9 and AudioWorkspace 31.
 
 These tests run without CUDA, without a real `onecat` binary and without model weights. They
 establish argument lists, state machines, API contracts and UI behavior; they do not prove
@@ -75,27 +83,32 @@ that 1CatRT loads, generates, or releases GPU memory as expected.
 
 ### Chromium browser verification
 
-Seven Playwright Chromium journeys in `frontend/e2e/media.spec.mjs` pass against the fixture
+Eight Playwright Chromium journeys in `frontend/e2e/media.spec.mjs` pass against the fixture
 API and EventSource:
 
-1. Generate shows the live run and composer while completed outputs live in the Gallery
-   subtab; switching tabs updates the query.
-2. Gallery **Reuse Params** lands on Generate, hydrates references and advanced settings, and
+1. Generate shows the live run and composer while Gallery lives in its own subtab; the
+   **Run log** starts collapsed (one-line line-count summary), expands to show content, and
+   tab switching updates the query.
+2. A finished generation shows its **Result** inline directly below the run log: a native
+   video preview with controls and **Download result**, with no gallery cards on Generate.
+3. Gallery **Reuse Params** lands on Generate, hydrates references and advanced settings, and
    submits the exact job.
-3. Gallery combines two audio results and four visual jobs, filters All / Audio / Images &
-   video, plays audio, downloads, and confirms audio delete.
-4. The Audio subtab keeps the Audio workspace, and `/audio?model=…&tab=…` redirects into the
+4. Gallery is one mixed newest-first grid with two audio results and four visual jobs (audio
+   first because newest): one `6 completed` total, no type-split filter tabs or per-family
+   headings, per-type cards, playback, download and delete confirmation.
+5. The Audio subtab keeps the Audio workspace, and `/audio?model=…&tab=…` redirects into the
    Media hub with model/tab intact.
-5. Mobile 390 px Generate, active run and Gallery stack without overflow.
-6. Manifest-driven image mode hides the reference dropzone and swaps advanced fields.
-7. Changing GPU profile updates the eviction badge and stage progress.
+6. Mobile 390 px Generate, active run and unified Gallery stack without overflow.
+7. Manifest-driven image mode hides the reference dropzone and swaps advanced fields.
+8. Changing GPU profile updates the eviction badge and stage progress.
 
-Axe scans (WCAG 2A/2AA, 2.1 A/AA, 2.2 AA and best-practice tags) pass on the Generate, Reuse,
-Gallery and Audio-tab journeys. Review screenshots are committed under `docs/ui-review/`:
-`media-generate-active-dark-1440.png`, `media-generate-reuse-light-1440.png`,
-`media-gallery-light-1440.png`, `media-audio-tab-dark-1440.png`, and the mobile
-`media-active-dark-390.png`, `media-active-run-dark-390.png`,
-`media-gallery-dark-390.png`.
+Axe scans (WCAG 2A/2AA, 2.1 A/AA, 2.2 AA and best-practice tags) pass on the Generate,
+inline Result, Reuse, Gallery and Audio-tab journeys. Review screenshots are committed under
+`docs/ui-review/`: `media-generate-active-dark-1440.png` (collapsed log),
+`media-generate-inline-result-dark-1440.png` (collapsed log + inline Result),
+`media-generate-reuse-light-1440.png`, `media-gallery-light-1440.png` (6 completed, mixed
+grid), `media-audio-tab-dark-1440.png`, and mobile `media-active-dark-390.png`,
+`media-active-run-dark-390.png`, `media-gallery-dark-390.png` (unified).
 
 A separate Chromium journey in `frontend/e2e/model-config-media.spec.mjs` passes for the
 descriptor-driven **Media task handler** settings: rendering the saved handler and per-kind
@@ -103,7 +116,7 @@ preset/GPU-profile overrides from a synthetic `demo_handler`, then clearing to *
 removing the per-kind fields. Its screenshot is
 `docs/ui-review/model-config-media-task-1440.png`.
 
-Scope limits: the seven fixture journeys and the model-config journey are **Chromium-only**
+Scope limits: the eight fixture journeys and the model-config journey are **Chromium-only**
 browser checks with mocked API/EventSource data; Firefox/WebKit were not exercised. The
 real-hardware run also captured its UI screenshots in Chromium against the live backend. The
 local review environment has no PrimeVue commercial key, so fixture screenshot capture
@@ -146,6 +159,9 @@ real `GET /api/media/presets` reported ready with `version`, `doctor`, `help:vid
   1,607,724 B, fetched through `/api/media/artifacts/<job>`; job `53287a95…`.
 - Media UI job `8afb2df…`: **34.156 s**, 2,717,596 B; stages
   loading → encoding → saving → completed with live SSE connected.
+- A later real UI image run completed in **32.436 s** (1024×1024, three visual stages). With
+  the run log collapsed to its 3-line summary, the inline **Result** image and **Download
+  result** appeared below it; the final Gallery held 8 completed outputs.
 - Native-origin `POST :2000/v1/images/generations` (inference key,
   `response_format: "url"`): **200 in 33.79 s**, 2,023,547 B `image/png`; the relative
   artifact URL resolves on the management origin.
@@ -170,9 +186,11 @@ real `GET /api/media/presets` reported ready with `version`, `doctor`, `help:vid
   pointed there to avoid the busy RTX 3090 Ti); default voice preset alba.
 - Result: **4.56 s, 24 kHz mono WAV, 218,924 B**. It was persisted automatically through
   `/api/media/audio-results`; after a page reload it appeared in Gallery (1 audio + 2 visual
-  at that point; the final gallery was 1 audio + 4 visual = 5 completed, with filters
-  All 5 / Audio 1 / Images & video 4). Audio card playback/download/open/delete were
-  rendered, and the audio result panel and metadata were displayed.
+  at that point; the final library was **8 completed = 1 audio + 7 visual**). Audio card
+  playback/download/open/delete were rendered, and the audio result panel and metadata were
+  displayed. `hardware-media-gallery-audio-dark-1440.png` shows the unified Gallery at 6
+  completed after the audio run; `hardware-media-gallery-all-dark-1440.png` shows the final
+  8 in the one mixed grid.
 - audio.cpp 0.9.9 is newer than the contract validated through 0.9.8 and reported that
   contract warning; the engine still ran TTS.
 
@@ -181,7 +199,9 @@ Hardware-run screenshots committed under `docs/ui-review/`:
 `hardware-audio-compose-dark-1440.png`, `hardware-audio-ready-dark-1440.png`,
 `hardware-audio-result-dark-1440.png`, `hardware-media-gallery-audio-dark-1440.png`,
 `hardware-media-gallery-all-dark-1440.png`, `hardware-real-image-1024.png`,
-`hardware-real-video-frame.png`.
+`hardware-real-video-frame.png`. `hardware-image-active-dark-1440.png` is recaptured with the
+collapsed run log; `hardware-image-completed-dark-1440.png` shows `Run log 3 lines` collapsed
+with the inline Result image and Download result below it.
 
 **Fixes found and made during the run.**
 
@@ -195,8 +215,16 @@ Hardware-run screenshots committed under `docs/ui-review/`:
   that field, so PocketTTS returned 500 “requires a session voice”. Preset-owned request
   keys are now forwarded even when undeclared; preset text succeeds.
 - The Audio tab shows primary fields first and collapses optional nested fields behind
-  **Advanced options (12)**; the Gallery **All** view omits an empty family (its filter
-  still shows the empty state); ModelConfig no longer overflows at 390 px.
+  **Advanced options (12)**; ModelConfig no longer overflows at 390 px.
+
+**Follow-up UI pass (recaptured on real hardware).** Gallery is now one newest-first grid
+mixing audio, image and video cards, with no type-split tabs or per-family headings; the
+final real library held 8 completed outputs (1 audio + 7 visual), shown in
+`hardware-media-gallery-all-dark-1440.png` (and `hardware-media-gallery-audio-dark-1440.png`
+at 6 after the audio run). The **Run log** is collapsed by default; a completed run shows its
+inline **Result** preview and **Download result** directly below it (latest UI image run:
+32.436 s, 1024×1024, 3 stages). This pass is covered by the recaptured eight Chromium Media
+journeys and the model-config journey.
 
 ## Remaining coverage and limits
 
@@ -204,8 +232,8 @@ This was a live smoke/acceptance run, not a benchmark or exhaustive matrix. Not 
 
 - TP2 (`v100_tp2` / `--compact`): recorded jobs used TP4 only.
 - All seven aspect ratios, 3 s/15 s duration bounds, 0/1/9 reference images, other image
-  sizes and other seeds/parameters were not exhaustively exercised; one image size and one
-  3 s 864×480 video were recorded.
+  sizes and other seeds/parameters were not exhaustively exercised; recorded image runs used
+  1024×1024 and recorded video runs used 3 s at 864×480.
 - Real GPU eviction/lease contention, the resident `503` + `Retry-After: 30` refusal,
   cancellation, queue serialization, restart/recovery and timeout were not run on hardware;
   they remain software/fixture coverage.
