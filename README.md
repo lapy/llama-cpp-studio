@@ -120,10 +120,11 @@ task-generation model per task. Targets default to `{data_dir}/models/...` under
 Studio data root (not a `/models` mount); absolute overrides remain supported. Configure
 opens the normal Model Config page: task kind/preset,
 GPU profile, reference limit, OpenAI endpoint routing, and default generation parameters are
-editable there, and the model appears in the ordinary Model Library. Recipes and reusable
-components live in a data-only media model catalog separate from the engine definition;
-engine install/scan revalidates compatible recipes and discovers engine-provided
-`media-models.json` manifests. See [Media job runner](docs/media-job-runner.md) and
+editable there, and the model appears in the ordinary Model Library. Task profiles (task kinds, CLI bindings, parameters, stages/progress and presets),
+reusable components and recipes live in a data-only media model catalog separate from the
+engine definition; the engine YAML keeps only generic runner mechanics (binary, readiness,
+GPU profiles). Catalog profiles merge into the engine manifest at load; engine install/scan
+reloads them and discovers engine-provided `media-models.json` manifests. See [Media job runner](docs/media-job-runner.md) and
 [1CatRT engine](docs/1catrt-engine.md).
 
 ![Media weights in Model Search](docs/screenshots/search-media-weights.png)
@@ -196,7 +197,7 @@ Requirements:
 - Model weights at the server-side preset paths. The 1CatRT manifest defaults resolve
   `{data_dir}/models/MiniMax-H3-Ref2VA` and `{data_dir}/models/MiniMax-H3-Image` under
   Studio's writable data root (`/app/data/models/...` in the container), so a `/models`
-  mount is not assumed; absolute overrides remain editable in the definition. Also
+  mount is not assumed; absolute overrides remain editable in the catalog `preset_profile`. Also
   `ffmpeg`/`ffprobe` for video muxing and output verification. The container image
   includes ffmpeg. Media weights are acquired from the **Media weights** entries in Model
   Search: pinned components are downloaded into the preset paths, SHA-256 verified, and
@@ -205,7 +206,7 @@ Requirements:
   auto-loaded from the model directory's `loras/`; Studio does not pass `--lora`.
 - Studio's manifest exposes all seven video aspect ratios (`21:9`, `16:9`, `4:3`, `1:1`,
   `3:4`, `9:16`, `9:21`) and reference images only. `--ref-video`/`--ref-audio` need a
-  manifest change, not code.
+  catalog profile change, not code.
 
 Jobs are serialized: one runs at a time and later submissions wait as `queued`. Before a
 run, Studio evicts resident models on the target GPUs and waits for VRAM to drain. While the

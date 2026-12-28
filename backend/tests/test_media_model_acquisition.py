@@ -10,11 +10,12 @@ import os
 
 import pytest
 
-from backend.media.manifest import default_manifest_registry
+from backend.media.manifest import default_manifest_registry, reset_manifest_registry
 from backend.media.model_catalog import (
     MediaModelCatalogError,
     catalog_source_paths,
     load_media_model_catalog,
+    load_media_task_kinds,
     media_model_file_status,
     validate_catalog_model,
     validate_catalog_component,
@@ -110,6 +111,14 @@ def test_media_catalog_rejects_unsafe_or_unresolved_recipes(tmp_path):
         validate_catalog_component("unsafe", {"files": [unsafe_file]})
     with pytest.raises(MediaModelCatalogError, match="unknown keys"):
         validate_catalog_model("x", {**model, "unexpected": True}, components)
+    with pytest.raises(MediaModelCatalogError, match="declared together"):
+        validate_catalog_model(
+            "x", {key: value for key, value in model.items() if key != "preset_profile"}, components
+        )
+    bad_profile = copy.deepcopy(model["preset_profile"])
+    bad_profile["unexpected"] = True
+    with pytest.raises(MediaModelCatalogError, match="preset_profile has unknown keys"):
+        validate_catalog_model("x", {**model, "preset_profile": bad_profile}, components)
 
 
 def test_user_and_engine_catalog_sources_are_discovered_and_filtered(tmp_path, monkeypatch):
@@ -181,6 +190,91 @@ def test_media_model_path_token_resolves_to_writable_data_root(monkeypatch):
     assert resolve_media_manifest_path("/models/MiniMax-H3-Ref2VA") == ("/models/MiniMax-H3-Ref2VA")
     assert resolve_media_manifest_path("{data_dir}") == root
     assert resolve_media_manifest_path("") == ""
+
+
+def test_task_profiles_live_in_catalog_not_engine_yaml():
+    from backend.engines.definitions.loader import load_default_engine_definitions
+
+    definition = load_default_engine_definitions().get("1catrt")
+    assert definition is not None
+    assert dict(definition.one_shot_jobs)["kinds"] == {}
+    raw = json.loads(open("backend/media/model_catalogs/1catrt.json", encoding="utf-8").read())
+    assert set(raw["task_kinds"]) == {"video", "image"}
+    for model_id, kind_id in (
+        ("minimax_h3_ref2va_turbo8", "video"),
+        ("minimax_h3_image", "image"),
+    ):
+        entry = raw["models"][model_id]
+        assert entry["kind"] == kind_id
+        profile = entry["preset_profile"]
+        assert profile["label"] == entry["label"]
+        assert (
+            profile["model_path"] == f"{{data_dir}}/models/{profile['model_path'].split('/')[-1]}"
+        )
+        assert profile["allowed_gpu_profiles"] == ["v100_tp4", "v100_tp2"]
+    kinds = load_media_task_kinds("1catrt")
+    assert set(kinds) == {"video", "image"}
+    assert kinds["video"]["subcommand"] == ["video"]
+    assert set(kinds["video"]["presets"]) == {"minimax_h3_ref2va_turbo8"}
+    assert kinds["image"]["bindings"]["output"]["mode"] == "directory"
+
+
+def test_user_catalog_can_add_task_profile_without_editing_engine_yaml(tmp_path, monkeypatch):
+    import backend.media.model_catalog as catalog_module
+
+    data_root = tmp_path / "data"
+    user_dir = data_root / "media" / "model_catalogs"
+    user_dir.mkdir(parents=True)
+    monkeypatch.setattr("backend.paths.studio_data_dir", lambda: str(data_root))
+    raw = json.loads(open("backend/media/model_catalogs/1catrt.json", encoding="utf-8").read())
+    image_kind = copy.deepcopy(raw["task_kinds"]["image"])
+    image_kind["label"] = "Image HD"
+    image_kind["description"] = "Catalog-provided image task profile."
+    image_entry = copy.deepcopy(raw["models"]["minimax_h3_image"])
+    image_entry.update(
+        {
+            "label": "MiniMax H3 Image HD",
+            "description": "Added entirely from user catalog data.",
+            "kind": "image_hd",
+            "preset": "minimax_h3_image_hd",
+            "preset_profile": {
+                "label": "MiniMax H3 Image HD",
+                "description": "Catalog-provided preset.",
+                "model_path": "{data_dir}/models/MiniMax-H3-Image-HD",
+                "allowed_gpu_profiles": ["v100_tp2"],
+            },
+        }
+    )
+    user_doc = {
+        "schema_version": 1,
+        "task_kinds": {"image_hd": image_kind},
+        "components": raw["components"],
+        "models": {"minimax_h3_image_hd": image_entry},
+    }
+    (user_dir / "1catrt.json").write_text(json.dumps(user_doc), encoding="utf-8")
+    reset_manifest_registry()
+    try:
+        registry = default_manifest_registry()
+        selection = registry.preset("minimax_h3_image_hd")
+        assert selection.engine.engine_id == "1catrt"
+        assert selection.kind_id == "image_hd"
+        assert selection.kind["label"] == "Image HD"
+        assert selection.model_path == str(data_root / "models" / "MiniMax-H3-Image-HD")
+        assert selection.allowed_gpu_profiles == ("v100_tp2",)
+        assert "image_hd" in registry.engine("1catrt").kind_ids()
+        # Bundled profiles remain alongside the catalog addition.
+        assert registry.preset("minimax_h3_image").engine.engine_id == "1catrt"
+        entries = {entry["id"]: entry for entry in load_media_model_catalog("1catrt")}
+        assert entries["minimax_h3_image_hd"]["kind_label"] == "Image HD"
+        assert entries["minimax_h3_image_hd"]["source"] == "user"
+        assert set(entries) == {
+            "minimax_h3_ref2va_turbo8",
+            "minimax_h3_image",
+            "minimax_h3_image_hd",
+        }
+    finally:
+        catalog_module.invalidate_media_model_catalog_cache()
+        reset_manifest_registry()
 
 
 @pytest.mark.asyncio

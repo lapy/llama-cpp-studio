@@ -1,12 +1,16 @@
 """Validation for the schema-v2 ``one_shot_jobs`` manifest section.
 
-The generic media job runner is engine-neutral: executable bindings, CLI
-subcommands, GPU profiles, tunable parameters, readiness probes, progress
-rules and presets all live in the owning engine definition.  This module owns
-the strict hand-rolled vocabulary for that section.  Unknown keys are rejected
-and cross-references (preset -> GPU profiles, progress rule -> stage, preset
-defaults -> kind parameters, parameter flags -> bindings) are checked at
-definition load time, not when a job is submitted.
+The generic media job runner is engine-neutral. The owning engine definition
+declares the generic runner mechanics (executable, readiness probes, GPU
+profiles); task kinds, CLI bindings, parameters, stages/progress rules and
+presets come from data-only media model catalog profiles and are merged into
+the manifest registry before this vocabulary validates them. Legacy engines
+may still declare ``kinds`` directly in YAML.
+
+This module owns the strict hand-rolled vocabulary for that section. Unknown
+keys are rejected and cross-references (preset -> GPU profiles, progress rule
+-> stage, preset defaults -> kind parameters, parameter flags -> bindings) are
+checked at definition/catalog load time, not when a job is submitted.
 
 Defaults are normalised into the returned mapping: ``timeout_seconds`` becomes
 3600, a GPU profile's ``safety_floor_mib`` becomes 1024, a parameter's binding
@@ -780,7 +784,12 @@ def _validate_kind(
 
 
 def validate_one_shot_jobs(value: Any, where: str) -> Tuple[Tuple[str, Any], ...]:
-    """Validate a schema-v2 ``one_shot_jobs`` section; return sorted key/value pairs."""
+    """Validate a schema-v2 ``one_shot_jobs`` section; return sorted key/value pairs.
+
+    ``kinds`` may be empty in an engine definition because model catalog
+    profiles are merged by the manifest registry; the merged section must be
+    non-empty before Media surfaces it.
+    """
     _require(isinstance(value, Mapping), "one_shot_jobs must be a mapping", where)
     root = f"{where}.one_shot_jobs"
     _reject_unknown(value, TOP_LEVEL_KEYS, "one_shot_jobs", where)
@@ -794,12 +803,8 @@ def validate_one_shot_jobs(value: Any, where: str) -> Tuple[Tuple[str, Any], ...
     executable = _validate_executable(value.get("executable"), f"{root}.executable")
     readiness = _validate_readiness(value.get("readiness"), f"{root}.readiness")
     gpu_profiles = _validate_gpu_profiles(value.get("gpu_profiles"), f"{root}.gpu_profiles")
-    raw_kinds = value.get("kinds")
-    _require(
-        isinstance(raw_kinds, Mapping) and bool(raw_kinds),
-        "one_shot_jobs.kinds must be a non-empty mapping",
-        where,
-    )
+    raw_kinds = value.get("kinds", {})
+    _require(isinstance(raw_kinds, Mapping), "one_shot_jobs.kinds must be a mapping", where)
     kinds: Dict[str, Dict[str, Any]] = {}
     for raw_id, raw_kind in raw_kinds.items():
         kind_id = _check_token("kind id", raw_id, f"{root}.kinds")

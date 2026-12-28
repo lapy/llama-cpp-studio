@@ -521,10 +521,12 @@ data_dirs:
 - 1catrt
 
 # One-shot media jobs: `onecat video` / `onecat image` on the same installed
-# binary. The generic media runner reads all of this from the validated
-# definition (backend/engines/definitions/schema_jobs.py); no Python or
-# frontend code branches on the 1catrt engine id. Flags are verified against
-# the scanned `<kind> --help` catalogue before a preset is offered as ready.
+# binary. This section declares only generic runner mechanics (binary,
+# readiness, GPU profiles). Task kinds, CLI bindings, parameters, stages,
+# progress grammar and model presets are data-only media model catalog
+# profiles, merged at manifest load; no Python or frontend code branches on
+# the 1catrt engine id. Flags are verified against the scanned `<kind> --help`
+# catalogue before a preset is offered as ready.
 one_shot_jobs:
   timeout_seconds: 3600
   executable:
@@ -554,160 +556,8 @@ one_shot_jobs:
       devices: [0, 1]
       flags: [--compact]
       safety_floor_mib: 1024
-  kinds:
-    video:
-      label: Video
-      description: MiniMax-H3 Ref2VA 8-step Turbo video with native 32 kHz stereo audio.
-      subcommand: [video]
-      scan:
-        argv: [video, --help]
-      prompt_binding:
-        flag: --prompt
-        label: Prompt
-        max_length: 4000
-      bindings:
-        model:
-          flag: --model
-          source: model_path
-          required: true
-        lora:
-          flag: --lora
-          source: lora_path
-          optional: true
-        output:
-          flag: --out
-          mode: file
-          artifact: output.mp4
-        references:
-          flag: --ref-image
-          max: 9
-      parameters:
-        aspect_ratio:
-          label: Aspect ratio
-          type: enum
-          choices: ['21:9', '16:9', '4:3', '1:1', '3:4', '9:16', '9:21']
-          default: '16:9'
-        megapixels:
-          label: Megapixels
-          type: number
-          min: 0.2
-          max: 1.5
-          step: 0.05
-          default: 0.5
-        duration:
-          label: Duration
-          type: integer
-          min: 3
-          max: 15
-          default: 5
-        steps:
-          label: Denoising steps
-          type: integer
-          min: 1
-          max: 50
-          default: 8
-        sol_vae:
-          label: Sol VAE decoder
-          type: boolean
-          default: true
-      stages:
-        loading: Loading model
-        encoding: Encoding prompt
-        denoise: Denoising
-        sol_vae_decode: Decoding latents
-        muxing: Muxing audio and video
-        postprocessing: Verifying output
-      progress:
-        rules:
-        - stage: loading
-          regex: '"load_ms"\s*:'
-        - stage: encoding
-          regex: '"encode_ms"\s*:'
-        - stage: denoise
-          regex: '(?i)denois\w*[^\n]*?(?P<step>\d+)\s*/\s*(?P<total_steps>\d+)'
-        - stage: denoise
-          regex: '"denoise_ms"\s*:'
-        - stage: denoise
-          regex: '"steps_ms"\s*:'
-        - stage: sol_vae_decode
-          regex: '"video_decode_ms"\s*:'
-        - stage: sol_vae_decode
-          regex: '"audio_decode_ms"\s*:'
-        - stage: muxing
-          regex: '"mux_ms"\s*:'
-        - stage: muxing
-          regex: '"total_ms"\s*:'
-      presets:
-        minimax_h3_ref2va_turbo8:
-          label: MiniMax H3 Ref2VA · Turbo 8
-          description: Ref2VA video with the Turbo 8-step LoRA, on 4-GPU TP4 or 2-GPU compact TP2.
-          model_path: '{data_dir}/models/MiniMax-H3-Ref2VA'
-          allowed_gpu_profiles: [v100_tp4, v100_tp2]
-    image:
-      label: Image
-      description: MiniMax-H3-Image six-step text-to-image PNG generation.
-      subcommand: [image]
-      scan:
-        argv: [image, --help]
-      prompt_binding:
-        flag: --prompt
-        label: Prompt
-        max_length: 4000
-      bindings:
-        model:
-          flag: --model
-          source: model_path
-          required: true
-        output:
-          flag: --out
-          mode: directory
-          artifact: output.png
-          pattern: '*.png'
-      parameters:
-        size:
-          label: Size
-          type: enum
-          choices: ['1024x1024', '1344x768', '768x1344', '1280x720', '1920x1080']
-          default: '1024x1024'
-        seed:
-          label: Seed
-          type: integer
-          min: 0
-          max: 4294967295
-          default: 42
-        literal_prompt:
-          label: Literal prompt
-          type: boolean
-          default: false
-      stages:
-        loading: Loading model
-        encoding: Encoding prompt
-        denoise: Denoising
-        saving: Saving PNG
-        postprocessing: Verifying output
-      progress:
-        rules:
-        - stage: loading
-          regex: '"load_ms"\s*:'
-        - stage: encoding
-          regex: '"encode_ms"\s*:'
-        - stage: denoise
-          regex: '(?i)denois\w*[^\n]*?(?P<step>\d+)\s*/\s*(?P<total_steps>\d+)'
-        - stage: denoise
-          regex: '"denoise_ms"\s*:'
-        - stage: denoise
-          regex: '"steps_ms"\s*:'
-        - stage: denoise
-          regex: '"render_ms"\s*:'
-        - stage: denoise
-          regex: '"decode_ms"\s*:'
-        - stage: saving
-          regex: '"file"\s*:'
-        - stage: saving
-          regex: '"with_png_ms"\s*:'
-      presets:
-        minimax_h3_image:
-          label: MiniMax H3 Image
-          description: Six-step H3 text-to-image PNG, on 4-GPU TP4 or 2-GPU compact TP2.
-          model_path: '{data_dir}/models/MiniMax-H3-Image'
-          allowed_gpu_profiles: [v100_tp4, v100_tp2]
+
+  # Task kinds, CLI bindings, parameter schemas, stage/progress grammar and
+  # model presets live in the media model catalog profiles
+  # (backend/media/model_catalogs/1catrt.json); the generic runner merges
+  # them at manifest load. No H3-specific data belongs in this engine file.

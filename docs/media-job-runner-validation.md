@@ -15,12 +15,14 @@ No engine-specific code, preset, model, flag or feature branch exists in the gen
 runner, OpenAI media task routing, gallery or Media workspace. Engine details come only
 from:
 
-- validated `one_shot_jobs` declarations in engine YAML definitions;
+- generic `one_shot_jobs` runner mechanics in engine YAML definitions, plus task kinds,
+  presets, bindings, parameters, stages/progress and model paths from data-only media model
+  catalog profiles merged into the manifest;
 - `--version` / `doctor --json` probes and `<kind> --help` scans of the installed binary;
 - the API descriptors built from them (`GET /api/media/presets`, `GET /api/engines`).
 
-The `1catrt` manifest is the first data set consumed by these mechanisms; another engine
-declaring `one_shot_jobs` requires definition data only. Tests exercise synthetic manifests,
+The `1catrt` YAML + catalog are the first data set consumed by these mechanisms; another
+engine needs generic `one_shot_jobs` runner mechanics plus catalog task profiles, not code. Tests exercise synthetic manifests,
 presets and parameters, and the UI renders only descriptor-supplied labels, parameters,
 presets and GPU profiles.
 
@@ -32,9 +34,10 @@ The change adds automated coverage for:
   VRAM-drain safety floor/timeouts against a fake memory probe, resident-model admission
   rejected while a lease is held (HTTP 503 with a lease-aware `Retry-After`), release in error/cancel
   paths, and the preset conflict snapshot.
-- **Manifest and CLI scanning** — `one_shot_jobs` schema acceptance/rejection, required
-  binding/parameter flags matched against the checked-in annotated `onecat video --help` /
-  `onecat image --help` fixtures, readiness checks for version, ABI 20401 and
+- **Manifest and CLI scanning** — `one_shot_jobs` schema acceptance/rejection, catalog
+  `task_kinds`/`preset_profile` merge and validation (including adding a profile from a user
+  catalog without editing engine YAML), required binding/parameter flags matched against the
+  checked-in annotated `onecat video --help` / `onecat image --help` fixtures, readiness checks for version, ABI 20401 and
   `healthy: true` (with `CUDA_VISIBLE_DEVICES` set to the union of declared GPU-profile
   devices), parameter bounds/types, preset defaults, and output rules.
 - **Command construction** — explicit argv, no shell, manifest model/LoRA paths, asset-path
@@ -269,12 +272,16 @@ The task-model acquisition and config changes landed after the 2026-12-28 hardwa
 Covered by software/browser tests, not by a new real download or GPU run:
 
 - **Catalog data, not engine YAML.** `backend/media/model_catalogs/1catrt.json` defines
-  reusable H3 components and two recipes. The test suite verifies shared tokenizer/Qwen3-VL
-  components, pinned revisions, sizes and SHA-256, rejects unsafe paths/missing components,
-  merges user and engine-provided `media-models.json` sources, drops recipes whose preset is
-  not in the scanned manifest, and checks Search provider metadata/facets (`media_weights`,
-  `media_bundle`, `text-to-video`, `text-to-image`, output modalities). This follows upstream
-  1Cat Studio's data-only `creative/components.json` + recipe pattern.
+  reusable H3 components, two recipes, task kinds and model `preset_profile`s. `1catrt.yaml`
+  has no H3 kinds, presets, parameters, progress rules or model paths — only generic runner
+  mechanics and GPU profiles. The test suite verifies shared tokenizer/Qwen3-VL components,
+  pinned revisions, sizes and SHA-256, rejects unsafe paths/missing components, merges user
+  and engine-provided `media-models.json` sources, adds a new task profile from user catalog
+  data without touching YAML, merges catalog profiles into the manifest registry, drops
+  recipes whose preset is not in the effective manifest, and checks Search provider
+  metadata/facets (`media_weights`, `media_bundle`, `text-to-video`, `text-to-image`, output
+  modalities). This follows upstream 1Cat Studio's data-only `creative/components.json` +
+  `presets.py` recipe pattern.
 - **Installer.** `weight_install.py` downloads pinned URLs into SHA-256-addressed blobs, skips
   already valid blobs/targets, reuses shared content across models, verifies pre-existing
   files, refuses mismatches, materializes symlinks (with hardlink/copy fallback), records
@@ -338,11 +345,11 @@ run with an installed 1CatRT 2.1.0 on Unraid:
 ### Studio manifest surface
 
 The `1catrt` manifest exposes this subset and these overrides of the upstream CLI. All of it
-is manifest data, not engine-ID code: changing it requires no code change. Model paths are
-the manifest's declared defaults (`{data_dir}/models/MiniMax-H3-Ref2VA`,
+is catalog/manifest data, not engine-ID code: changing it requires no code change. Model paths
+are catalog profile defaults (`{data_dir}/models/MiniMax-H3-Ref2VA`,
 `{data_dir}/models/MiniMax-H3-Image`; `/app/data/models/...` in the container, with
 `/models/...` above as an explicit override used by the historical hardware run) and can be
-changed in the definition.
+changed in the catalog `preset_profile`.
 
 - All seven upstream video aspect ratios are offered: `21:9`, `16:9`, `4:3`, `1:1`, `3:4`,
   `9:16`, `9:21` (default `16:9`).
@@ -365,5 +372,5 @@ changed in the definition.
   0.2–1.5, prompt length 4000) are Studio admission policy; upstream help may advertise a
   wider range or different defaults.
 
-The `one_shot_jobs` declaration still requires the scanned help to advertise every flag the
+The effective `one_shot_jobs` manifest still requires the scanned help to advertise every flag the
 manifest binds; if upstream changes or drops one, the capability is reported not ready.
