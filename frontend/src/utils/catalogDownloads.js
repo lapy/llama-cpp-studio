@@ -22,6 +22,21 @@ function catalogHfId(result) {
 export function findCatalogDownloadedModelIn(models, safetensorsModels, result, variant) {
   if (!result || !variant) return null
   const allModels = Array.isArray(models) ? models : []
+  if (result.provider === 'media_weights') {
+    const catalogId = String(result.metadata?.raw?.catalog_id || variant.id || '')
+    const found =
+      allModels.find((model) => {
+        const marker = model?.task_generation
+        if (!marker || typeof marker !== 'object') return false
+        if (marker.catalog_id === catalogId) return true
+        return Boolean(variant.model_id && model.id === variant.model_id)
+      }) || null
+    if (found) return found
+    // Files can be complete while the library list has not refreshed yet.
+    return variant.installed
+      ? { id: variant.model_id || result.metadata?.model_id || catalogId, task_generation: {} }
+      : null
+  }
   if (result.provider === 'huggingface') {
     const hfId = catalogHfId(result)
     if (!hfId) return null
@@ -62,4 +77,32 @@ export function findCatalogDownloadedModelIn(models, safetensorsModels, result, 
       )
     }) || null
   )
+}
+
+/**
+ * After a media weights download completes, flip the visible Search variant
+ * to downloaded immediately (the normal model refresh will find the new
+ * task-generation model record for Configure).
+ */
+export function markMediaWeightsInstalled(results, task) {
+  const itemKey = String(task?.metadata?.provider_item_id || '')
+  const bundleId = String(task?.metadata?.bundle_id || task?.metadata?.variant_id || '')
+  let changed = false
+  for (const result of Array.isArray(results) ? results : []) {
+    if (result?.provider !== 'media_weights') continue
+    if (itemKey && result.provider_item_id !== itemKey) continue
+    for (const variant of result.install_variants || []) {
+      if (bundleId && variant.id !== bundleId) continue
+      variant.installed = true
+      variant.missing_files = 0
+      variant.installed_files = (variant.files || []).length
+      changed = true
+    }
+    if (changed && result.metadata) {
+      result.metadata.installed = true
+      result.metadata.missing_files = 0
+      result.metadata.files_present = result.metadata.files_total
+    }
+  }
+  return changed
 }

@@ -110,6 +110,10 @@ def sort_catalog_items(
         downloads = _metric(item, "downloads")
         likes = _metric(item, "likes")
         band = relevance_band(query, item) if chosen == "relevance" else 0
+        # Media acquisition recipes are first-class search results; they have
+        # no download-count metric, so don't let popular full-repo snapshots
+        # bury the installable recipe for the same model.
+        featured = 0 if (item.get("metadata") or {}).get("featured") else 1
         if chosen == "downloads_asc":
             metric = (downloads, name)
         elif chosen == "likes_desc":
@@ -122,7 +126,7 @@ def sort_catalog_items(
             metric = tuple(-ord(char) for char in name)
         else:
             metric = (-downloads, name)
-        return (band, engine_rank, available, *metric, item_id)
+        return (band, featured, engine_rank, available, *metric, item_id)
 
     return sorted(items, key=key)
 
@@ -181,6 +185,7 @@ class ModelCatalogService:
         declared = {
             *audio_engine_ids(),
             "huggingface",
+            "media_weights",
             *manifest_provider_ids(),
         }
         for spec in ENGINE_REGISTRY.values():
@@ -194,7 +199,12 @@ class ModelCatalogService:
         declared = list(dict(spec.catalog).get("providers") or ()) if spec is not None else []
         if declared:
             return declared
-        return [default_audio_engine_id(), "huggingface", *manifest_provider_ids()]
+        return [
+            default_audio_engine_id(),
+            "huggingface",
+            "media_weights",
+            *manifest_provider_ids(),
+        ]
 
     @staticmethod
     def _facets(items: List[dict]) -> dict:
@@ -251,6 +261,10 @@ class ModelCatalogService:
                 providers[provider_id] = AudioCppCatalogProvider(self.store, engine_id=provider_id)
         if "huggingface" in provider_ids:
             providers["huggingface"] = HuggingFaceCatalogProvider()
+        if "media_weights" in provider_ids:
+            from backend.media.weight_provider import MediaWeightsCatalogProvider
+
+            providers["media_weights"] = MediaWeightsCatalogProvider()
         for provider_id in provider_ids:
             if provider_id in providers:
                 continue

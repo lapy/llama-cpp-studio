@@ -84,7 +84,7 @@ The npm backend scripts invoke `python`, so activate the environment first. Use
 | Workspace   | What it owns                                                                                                                |
 | ----------- | --------------------------------------------------------------------------------------------------------------------------- |
 | **Models**  | Model library, cards/table views, runtime actions, Connect, warm-up, file inspection, configuration, and deletion.          |
-| **Search**  | Hugging Face discovery, artifact/quantization selection, companion files, downloads, and audio package installation.        |
+| **Search**  | Hugging Face discovery, artifact/quantization selection, companion files, downloads, audio package installation, and pinned **Media weights** recipes for task-generation models. |
 | **Media**   | Unified **Audio** / **Generate** / **Gallery** workspace: speech, transcription and generic audio tasks; one-shot `onecat video` / `onecat image` jobs; and persisted audio + visual results. |
 | **Engines** | Runtime installs, source builds, versions, activation, build settings, updates, and CLI parameter scans.                    |
 | **Proxy**   | Traffic, engine health, GPU admission, logs, request traces, access keys, budgets, routing aliases, serving limits, and gateway lifecycle. |
@@ -112,6 +112,21 @@ The npm backend scripts invoke `python`, so activate the environment first. Use
 Available tasks and hardware support depend on the installed engine and selected model.
 Studio derives controls from the engine registry, scanned executable help, and structured
 model metadata rather than assuming one runtime's options apply to another.
+
+**Media task models via Search.** Search includes a `Media weights` provider for tasks such as
+MiniMax H3 video and image generation. Download fetches only the pinned components a recipe
+needs (verifying size/SHA-256 and reusing shared components), then registers one managed
+task-generation model per task. Configure opens the normal Model Config page: task kind/preset,
+GPU profile, reference limit, OpenAI endpoint routing, and default generation parameters are
+editable there, and the model appears in the ordinary Model Library. Recipes and reusable
+components live in a data-only media model catalog separate from the engine definition;
+engine install/scan revalidates compatible recipes and discovers engine-provided
+`media-models.json` manifests. See [Media job runner](docs/media-job-runner.md) and
+[1CatRT engine](docs/1catrt-engine.md).
+
+![Media weights in Model Search](docs/screenshots/search-media-weights.png)
+
+![Task-generation model configuration](docs/screenshots/task-generation-config.png)
 
 Python engines launched against an active Studio-managed CUDA 12 toolkit pin their runtime
 JIT host compiler to an installed GCC version that nvcc supports (for example `g++-14`
@@ -179,7 +194,10 @@ Requirements:
 - Model weights at the server-side preset paths (the 1CatRT manifest's declared defaults:
   `/models/MiniMax-H3-Ref2VA` and `/models/MiniMax-H3-Image`; editable in the definition)
   and `ffmpeg`/`ffprobe` for video muxing and output verification. The container image
-  includes ffmpeg; Media does not download weights. The video preset's Turbo 8-step LoRA is
+  includes ffmpeg. Media weights are acquired from the **Media weights** entries in Model
+  Search: pinned components are downloaded into the preset paths, SHA-256 verified, and
+  registered as a task-generation model. The Media workspace itself does not download
+  weights. The video preset's Turbo 8-step LoRA is
   auto-loaded from the model directory's `loras/`; Studio does not pass `--lora`.
 - Studio's manifest exposes all seven video aspect ratios (`21:9`, `16:9`, `4:3`, `1:1`,
   `3:4`, `9:16`, `9:21`) and reference images only. `--ref-video`/`--ref-audio` need a

@@ -41,6 +41,7 @@ export function useModelConfigActionBar({
   const modelIdentityLabel = computed(
     () => model.value?.display_name || model.value?.base_model_name || 'This model',
   )
+  const taskGenerationModel = computed(() => Boolean(model.value?.task_generation?.managed))
   const modelFormatLabel = computed(() => formatLabel(modelFormat.value))
   const currentEngineLabel = computed(() => {
     const engine = engineOptions.value.find((option) => option.value === config.value.engine)
@@ -81,6 +82,8 @@ export function useModelConfigActionBar({
   })
 
   const startModelBlockedReason = computed(() => {
+    if (taskGenerationModel.value)
+      return 'Task-generation models run through Media or the OpenAI task endpoints; they have no serving Start.'
     if (configSaveHeld.value)
       return 'Resolve the configuration problem reported on this page before starting the model.'
     if (hasUnsavedChanges.value) return 'Save or discard these edits before starting the model.'
@@ -93,10 +96,29 @@ export function useModelConfigActionBar({
     return ''
   })
   const canStartModel = computed(
-    () => Boolean(model.value) && !modelIsRunning.value && !startModelBlockedReason.value,
+    () =>
+      Boolean(model.value) &&
+      !taskGenerationModel.value &&
+      !modelIsRunning.value &&
+      !startModelBlockedReason.value,
   )
 
   const configurationStatus = computed(() => {
+    if (taskGenerationModel.value) {
+      return hasUnsavedChanges.value
+        ? {
+            key: 'dirty',
+            label: 'Unsaved changes',
+            severity: 'warn',
+            detail: 'Save these edits so Media and OpenAI requests use them.',
+          }
+        : {
+            key: 'task',
+            label: 'Task model',
+            severity: 'success',
+            detail: 'Configured. Run from Media or the OpenAI task endpoints.',
+          }
+    }
     if (isStartingModel.value) {
       return {
         key: 'starting',

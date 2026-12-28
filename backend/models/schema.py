@@ -47,6 +47,8 @@ _TASK_MODALITIES: Dict[str, Tuple[Tuple[str, ...], Tuple[str, ...]]] = {
     "text2text-generation": (("text",), ("text",)),
     "embeddings": (("text",), ("embedding",)),
     "reranking": (("text",), ("score",)),
+    "text-to-image": (("text",), ("image",)),
+    "text-to-video": (("text", "image"), ("video", "audio")),
 }
 
 
@@ -154,7 +156,7 @@ def compatible_engines_for_record(record: Dict[str, Any]) -> List[str]:
     if not package_kind:
         package_kind = _default_package_kind(record, artifact_format)
 
-    if package_kind in {"prepared_bundle", "builtin"}:
+    if package_kind in {"prepared_bundle", "builtin", "media_bundle"}:
         return explicit_ids
 
     return _unique_strings([*explicit_ids, *inferred])

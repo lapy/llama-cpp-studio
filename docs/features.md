@@ -156,9 +156,13 @@ Search integrates Hugging Face discovery with a normalized model/package catalog
 
 GGUF repositories expose quantizations and relevant companion choices. safetensors repositories use logical bundles with model metadata and weight shards. Audio package discovery uses the active engine's package declarations, loader metadata, and model specs. Gated downloads use the configured Hugging Face credential and remain subject to provider access permissions.
 
+**Media weights.** Search also exposes media task-generation recipes through the `Media weights` provider, with the same filters (engine, task, input/output modality, feature, provider, install method, artifact format). For 1CatRT these are **MiniMax H3 Ref2VA · Turbo 8** (video, `text-to-video`) and **MiniMax H3 Image** (`text-to-image`). A recipe is a data-only media model catalog entry (components + preset reference), separate from the engine definition; engine install/scan refreshes compatibility and discovers engine-provided `media-models.json` manifests. **Download** fetches only the pinned components, verifies size/SHA-256, reuses shared components (the H3 text encoder and tokenizer are downloaded once), and registers a task-generation model. **Configure** opens the normal Model Config page. Search is the only acquisition surface; Media does not download weights.
+
+![Media weights in Model Search](screenshots/search-media-weights.png)
+
 ### Downloads and installation
 
-Supported acquisition flows include single-file GGUF downloads, sharded/bundled weights, safetensors snapshots, audio package installation, and local prepared-audio directory import. Background task IDs connect progress, cancellation, and completion state to the initiating workflow.
+Supported acquisition flows include single-file GGUF downloads, sharded/bundled weights, safetensors snapshots, audio package installation, local prepared-audio directory import, and pinned **Media weights** task-model recipes (components + presets in a data-only media catalog; download through Search registers a configurable task-generation model). Background task IDs connect progress, cancellation, and completion state to the initiating workflow.
 
 Models keep file ledgers containing artifact roles, sizes when available, remote identities, and companion selections. Update checks compare recorded artifacts with provider metadata. Refresh downloads changed files and reports remote removals. Companion changes use dedicated actions so a projector or draft can change independently of the main weights.
 
@@ -517,7 +521,7 @@ cards are the upstream-tested configuration. The 1CatRT manifest's declared defa
 paths are `/models/MiniMax-H3-Ref2VA` and `/models/MiniMax-H3-Image` (change them in the
 definition, not in code); the video preset's Turbo 8-step LoRA is auto-loaded from the model
 directory's `loras/`. Video muxing and verification also need `ffmpeg`/`ffprobe` (included in
-the container image). Studio does not download weights for Media.
+the container image). Media weights are acquired from the **Media weights** entries in Model Search: pinned components are downloaded into the preset paths, SHA-256 verified, and registered as a task-generation model. The Media workspace itself does not download weights.
 
 Before offering a preset, Studio probes the active executable, the declared version/ABI
 checks, and `<kind> --help`. Probes run with `CUDA_VISIBLE_DEVICES` set to the union of the

@@ -895,7 +895,7 @@ def _validate_build_defaults(value: Any, where: str) -> Tuple[Tuple[str, Any], .
     return tuple(sorted(pairs))
 
 
-CATALOG_PROVIDER_KINDS: FrozenSet[str] = frozenset({"huggingface", "audio_cpp"})
+CATALOG_PROVIDER_KINDS: FrozenSet[str] = frozenset({"huggingface", "audio_cpp", "media_weights"})
 
 
 def _validate_catalog(value: Any, where: str) -> Tuple[Tuple[str, Any], ...]:

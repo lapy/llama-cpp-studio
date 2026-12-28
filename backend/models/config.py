@@ -22,10 +22,14 @@ MODEL_NAME_KEYS = ("model_alias", "swap_aliases", "set_params_by_id")
 MEDIA_TASK_HANDLER_KEY = "media_task_handler"
 MEDIA_TASK_PRESETS_KEY = "media_task_presets"
 MEDIA_TASK_GPU_PROFILES_KEY = "media_task_gpu_profiles"
+MEDIA_TASK_DEFAULTS_KEY = "media_task_defaults"
+MEDIA_TASK_REFERENCE_LIMIT_KEY = "media_task_reference_limit"
 MEDIA_TASK_CONFIG_KEYS = (
     MEDIA_TASK_HANDLER_KEY,
     MEDIA_TASK_PRESETS_KEY,
     MEDIA_TASK_GPU_PROFILES_KEY,
+    MEDIA_TASK_DEFAULTS_KEY,
+    MEDIA_TASK_REFERENCE_LIMIT_KEY,
 )
 
 
@@ -48,6 +52,24 @@ def _normalize_overrides(value: Any) -> Dict[str, str]:
     return overrides
 
 
+def _normalize_task_defaults(value: Any) -> Dict[str, Any]:
+    """Keep declared generation defaults; request-time validation owns the schema."""
+    if not isinstance(value, dict):
+        return {}
+    defaults: Dict[str, Any] = {}
+    for key, item in value.items():
+        if not isinstance(key, str) or not key.strip() or item is None:
+            continue
+        defaults[key.strip()] = copy.deepcopy(item)
+    return defaults
+
+
+def _normalize_reference_limit(value: Any) -> Optional[int]:
+    if isinstance(value, bool) or not isinstance(value, int) or value < 0:
+        return None
+    return value
+
+
 def media_task_config_fields(raw: Any) -> Dict[str, Any]:
     """Top-level media task handler fields from a raw or normalized config.
 
@@ -57,15 +79,21 @@ def media_task_config_fields(raw: Any) -> Dict[str, Any]:
     """
     if not isinstance(raw, dict):
         return {}
+    fields: Dict[str, Any] = {}
     handler = raw.get(MEDIA_TASK_HANDLER_KEY)
     handler_id = handler.strip() if isinstance(handler, str) else ""
-    if not handler_id:
-        return {}
-    fields: Dict[str, Any] = {MEDIA_TASK_HANDLER_KEY: handler_id}
-    for key in (MEDIA_TASK_PRESETS_KEY, MEDIA_TASK_GPU_PROFILES_KEY):
-        overrides = _normalize_overrides(raw.get(key))
-        if overrides:
-            fields[key] = overrides
+    if handler_id:
+        fields[MEDIA_TASK_HANDLER_KEY] = handler_id
+        for key in (MEDIA_TASK_PRESETS_KEY, MEDIA_TASK_GPU_PROFILES_KEY):
+            overrides = _normalize_overrides(raw.get(key))
+            if overrides:
+                fields[key] = overrides
+    defaults = _normalize_task_defaults(raw.get(MEDIA_TASK_DEFAULTS_KEY))
+    if defaults:
+        fields[MEDIA_TASK_DEFAULTS_KEY] = defaults
+    reference_limit = _normalize_reference_limit(raw.get(MEDIA_TASK_REFERENCE_LIMIT_KEY))
+    if reference_limit is not None:
+        fields[MEDIA_TASK_REFERENCE_LIMIT_KEY] = reference_limit
     return fields
 
 
@@ -89,35 +117,63 @@ def _merge_media_task_fields(body: Dict[str, Any], existing: Dict[str, Any]) -> 
     else:
         handler = existing_handler
         handler_changed = False
-    if not handler:
-        return {}
-    fields: Dict[str, Any] = {MEDIA_TASK_HANDLER_KEY: handler}
-    for key in (MEDIA_TASK_PRESETS_KEY, MEDIA_TASK_GPU_PROFILES_KEY):
-        if key in body:
-            raw_map = body[key]
-            if raw_map is None:
-                overrides: Dict[str, str] = {}
-            elif isinstance(raw_map, dict):
+    fields: Dict[str, Any] = {}
+    if handler:
+        fields[MEDIA_TASK_HANDLER_KEY] = handler
+        for key in (MEDIA_TASK_PRESETS_KEY, MEDIA_TASK_GPU_PROFILES_KEY):
+            if key in body:
+                raw_map = body[key]
+                if raw_map is None:
+                    overrides: Dict[str, str] = {}
+                elif isinstance(raw_map, dict):
+                    overrides = {}
+                    for kind_id, target in raw_map.items():
+                        if not isinstance(kind_id, str) or not kind_id.strip():
+                            raise MediaTaskConfigError(f"{key} keys must be media kind ids")
+                        if target is None:
+                            continue
+                        if not isinstance(target, str):
+                            raise MediaTaskConfigError(
+                                f"{key}[{kind_id!r}] must be a preset or GPU profile id string"
+                            )
+                        if target.strip():
+                            overrides[kind_id.strip()] = target.strip()
+                else:
+                    raise MediaTaskConfigError(
+                        f"{key} must be an object mapping media kind ids to ids"
+                    )
+            elif handler_changed:
                 overrides = {}
-                for kind_id, target in raw_map.items():
-                    if not isinstance(kind_id, str) or not kind_id.strip():
-                        raise MediaTaskConfigError(f"{key} keys must be media kind ids")
-                    if target is None:
-                        continue
-                    if not isinstance(target, str):
-                        raise MediaTaskConfigError(
-                            f"{key}[{kind_id!r}] must be a preset or GPU profile id string"
-                        )
-                    if target.strip():
-                        overrides[kind_id.strip()] = target.strip()
             else:
-                raise MediaTaskConfigError(f"{key} must be an object mapping media kind ids to ids")
-        elif handler_changed:
-            overrides = {}
-        else:
-            overrides = _normalize_overrides(existing.get(key))
-        if overrides:
-            fields[key] = overrides
+                overrides = _normalize_overrides(existing.get(key))
+            if overrides:
+                fields[key] = overrides
+    if MEDIA_TASK_DEFAULTS_KEY in body:
+        raw_defaults = body[MEDIA_TASK_DEFAULTS_KEY]
+        if raw_defaults is not None:
+            if not isinstance(raw_defaults, dict):
+                raise MediaTaskConfigError(
+                    "media_task_defaults must be an object of parameter values"
+                )
+            defaults = _normalize_task_defaults(raw_defaults)
+            if defaults:
+                fields[MEDIA_TASK_DEFAULTS_KEY] = defaults
+    else:
+        defaults = _normalize_task_defaults(existing.get(MEDIA_TASK_DEFAULTS_KEY))
+        if defaults:
+            fields[MEDIA_TASK_DEFAULTS_KEY] = defaults
+    if MEDIA_TASK_REFERENCE_LIMIT_KEY in body:
+        raw_limit = body[MEDIA_TASK_REFERENCE_LIMIT_KEY]
+        if raw_limit is not None:
+            if isinstance(raw_limit, bool) or not isinstance(raw_limit, int) or raw_limit < 0:
+                raise MediaTaskConfigError(
+                    "media_task_reference_limit must be a non-negative integer"
+                )
+            fields[MEDIA_TASK_REFERENCE_LIMIT_KEY] = raw_limit
+    else:
+        reference_limit = _normalize_reference_limit(existing.get(MEDIA_TASK_REFERENCE_LIMIT_KEY))
+        if reference_limit is not None:
+            fields[MEDIA_TASK_REFERENCE_LIMIT_KEY] = reference_limit
     return fields
 
 

@@ -28,6 +28,7 @@ package_kinds:
 - hf_snapshot
 - single_file
 - sharded_bundle
+- media_bundle
 input_modalities:
 - image
 - text
@@ -513,6 +514,7 @@ launch_policy:
 catalog:
   providers:
   - huggingface
+  - media_weights
 upstream:
   repository_url: https://github.com/1CatAI/1CatRT.git
 data_dirs:

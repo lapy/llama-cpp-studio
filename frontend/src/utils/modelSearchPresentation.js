@@ -281,6 +281,7 @@ export function catalogInstallMethodLabel(result, variant) {
 
 export function catalogInstallMethodSeverity(variant) {
   if (variant?.method === 'direct') return 'secondary'
+  if (variant?.method === 'media_bundle') return 'info'
   if (variant?.method === 'bundled') return 'success'
   if (variant?.method === 'composite') return 'info'
   if (variant?.method === 'converter') return 'warn'
@@ -470,7 +471,7 @@ export function catalogDsparkOptions(result) {
 }
 
 export function catalogVariantActionLabel(result) {
-  return result?.provider === 'huggingface' ? 'Download' : 'Install'
+  return ['huggingface', 'media_weights'].includes(result?.provider) ? 'Download' : 'Install'
 }
 
 export function catalogVariantsSummaryTitle(result) {

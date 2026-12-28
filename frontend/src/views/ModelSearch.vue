@@ -639,7 +639,12 @@ import {
   getProjectorOptions,
   pipelineTagSeverity,
 } from '@/utils/modelSearchPresentation'
-import { findCatalogDownloadedModelIn } from '@/utils/catalogDownloads'
+import { findCatalogDownloadedModelIn, markMediaWeightsInstalled } from '@/utils/catalogDownloads'
+import {
+  CATALOG_INSTALL_METHOD_LABELS,
+  CATALOG_INSTALL_TASK_TYPES,
+  CATALOG_TASK_LABELS,
+} from '@/utils/catalogSearchMetadata'
 import { useModelStore } from '@/stores/models'
 import { ENGINE_DESCRIPTORS, engineLabel } from '@/engines/registry'
 import { useEnginesStore } from '@/stores/engines'
@@ -752,29 +757,11 @@ const engineFilterOptions = computed(() => {
     label: descriptor.label || id,
   }))
 })
-const TASK_LABELS = {
-  tts: 'Speech',
-  asr: 'Transcribe',
-  vad: 'Voice activity',
-  diar: 'Diarization',
-  sep: 'Separation',
-  gen: 'Music',
-  vc: 'Voice conversion',
-  s2s: 'Speech to speech',
-  align: 'Alignment',
-  clon: 'Voice clone',
-  vdes: 'Voice design',
-  spk: 'Speaker',
-  svc: 'Singing voice',
-  'text-generation': 'Text',
-  'text2text-generation': 'Text to text',
-  embeddings: 'Embeddings',
-}
 const taskFilterOptions = computed(() => {
   const values = catalogFacets.value?.tasks?.length
     ? catalogFacets.value.tasks
-    : Object.keys(TASK_LABELS)
-  return values.map((value) => ({ value, label: TASK_LABELS[value] || value }))
+    : Object.keys(CATALOG_TASK_LABELS)
+  return values.map((value) => ({ value, label: CATALOG_TASK_LABELS[value] || value }))
 })
 const inputModalityOptions = computed(
   () => catalogFacets.value?.input_modalities || ['text', 'audio', 'image'],
@@ -786,19 +773,13 @@ const outputModalityOptions = computed(
 const providerOptions = [
   { label: 'Hugging Face', value: 'huggingface' },
   { label: `${engineLabel('audio_cpp')} packages`, value: 'audio_cpp' },
+  { label: 'Media weights', value: 'media_weights' },
 ]
-const INSTALL_METHOD_LABELS = {
-  direct: 'Direct HF',
-  composite: 'Assemble',
-  converter: 'Convert',
-  bundled: 'Bundled',
-  unavailable: 'Unavailable',
-}
 const installMethodOptions = computed(() => {
   const values = catalogFacets.value?.install_methods || []
   return values.map((value) => ({
     value,
-    label: INSTALL_METHOD_LABELS[value] || value,
+    label: CATALOG_INSTALL_METHOD_LABELS[value] || value,
   }))
 })
 const showFormatSelect = computed(() => !engineFilter.value)
@@ -2841,7 +2822,7 @@ function handleDownloadTaskEvent(task) {
 }
 
 function catalogInstallKeysForTask(task) {
-  if (!['audio_model_install', 'model_catalog_install'].includes(task?.type)) return []
+  if (!CATALOG_INSTALL_TASK_TYPES.includes(task?.type)) return []
   const taskId = task.task_id ? String(task.task_id) : ''
   const keys = new Set()
   for (const [key, rememberedTaskId] of catalogInstallTaskIds.value) {
@@ -2861,7 +2842,7 @@ function catalogInstallKeysForTask(task) {
 }
 
 async function handleCatalogInstallTaskEvent(task) {
-  if (!['audio_model_install', 'model_catalog_install'].includes(task?.type)) return
+  if (!CATALOG_INSTALL_TASK_TYPES.includes(task?.type)) return
   const keys = catalogInstallKeysForTask(task)
   if (!keys.length) return
   const status = String(task.status || '')
@@ -2871,7 +2852,18 @@ async function handleCatalogInstallTaskEvent(task) {
   }
   if (!['completed', 'failed', 'cancelled', 'canceled'].includes(status)) return
   for (const key of keys) forgetCatalogInstall(key)
-  if (status === 'completed') await refreshModelSearchState()
+  if (status === 'completed') {
+    if (task?.type === 'media_weights_install') {
+      markMediaWeightsInstalled(searchResults.value, task)
+      toast.add({
+        severity: 'success',
+        summary: 'Weights ready',
+        detail: 'Use Configure to review the task model, defaults and endpoints.',
+        life: 4000,
+      })
+    }
+    await refreshModelSearchState()
+  }
 }
 
 function handleTaskEvent(task) {

@@ -22,6 +22,8 @@ TASK_MODALITIES: Dict[str, Tuple[List[str], List[str]]] = {
     "text-generation": (["text"], ["text"]),
     "text2text-generation": (["text"], ["text"]),
     "embeddings": (["text"], ["embedding"]),
+    "text-to-image": (["text"], ["image"]),
+    "text-to-video": (["text", "image"], ["video", "audio"]),
 }
 
 

@@ -404,6 +404,7 @@ def preset_descriptor(selection: PresetSelection) -> dict[str, Any]:
         "kind_label": str(selection.kind.get("label") or _humanize(selection.kind_id)),
         "engine_id": selection.engine.engine_id,
         "engine_label": selection.engine.engine_label,
+        "model_path": selection.model_path,
         "subcommand": [str(item) for item in selection.kind.get("subcommand") or ()],
         "defaults": selection.defaults(),
         "params": parameter_descriptors(selection),

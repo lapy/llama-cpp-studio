@@ -66,9 +66,11 @@ from backend.media.manifest import (
 )
 from backend.media.service import get_media_service
 from backend.models.config import (
+    MEDIA_TASK_DEFAULTS_KEY,
     MEDIA_TASK_GPU_PROFILES_KEY,
     MEDIA_TASK_HANDLER_KEY,
     MEDIA_TASK_PRESETS_KEY,
+    MEDIA_TASK_REFERENCE_LIMIT_KEY,
     MediaTaskConfigError,
     effective_model_config_from_raw,
 )
@@ -142,6 +144,8 @@ class MediaTaskPlan:
     selection: PresetSelection
     timeout_seconds: int
     prompt_max_length: int
+    defaults: Mapping[str, Any]
+    reference_limit: Optional[int]
 
 
 @dataclass(frozen=True)
@@ -280,13 +284,48 @@ def validate_media_task_config(
     preset_overrides = {str(key): str(value) for key, value in (raw_presets or {}).items()}
     profile_overrides = {str(key): str(value) for key, value in (raw_profiles or {}).items()}
     available_kinds = ", ".join(handler.kind_ids()) or "none"
-    for kind_id in dict.fromkeys([*preset_overrides, *profile_overrides]):
+    selected_kinds = list(dict.fromkeys([*preset_overrides, *profile_overrides])) or list(
+        handler.kind_ids()
+    )
+    selections: list[PresetSelection] = []
+    for kind_id in selected_kinds:
         if kind_id not in handler.kinds:
             raise MediaTaskConfigError(
                 f"media task kind {kind_id!r} is not declared by handler {handler_id!r}; "
                 f"available kinds: {available_kinds}"
             )
-        _validate_kind_selection(handler, kind_id, preset_overrides, profile_overrides)
+        selections.append(
+            _validate_kind_selection(handler, kind_id, preset_overrides, profile_overrides)
+        )
+
+    raw_defaults = config.get(MEDIA_TASK_DEFAULTS_KEY)
+    if raw_defaults is not None and not isinstance(raw_defaults, Mapping):
+        raise MediaTaskConfigError("media_task_defaults must be an object of parameter values")
+    defaults = {str(key): value for key, value in (raw_defaults or {}).items()}
+    raw_limit = config.get(MEDIA_TASK_REFERENCE_LIMIT_KEY)
+    if raw_limit is not None and (
+        isinstance(raw_limit, bool) or not isinstance(raw_limit, int) or raw_limit < 0
+    ):
+        raise MediaTaskConfigError("media_task_reference_limit must be a non-negative integer")
+    from backend.media.command import MediaParamValidationError, validate_job_params
+
+    for selection in selections:
+        if defaults:
+            try:
+                validate_job_params(selection, defaults)
+            except MediaParamValidationError as exc:
+                details = "; ".join(
+                    f"{'.'.join(str(part) for part in item.get('loc', ()))}: {item.get('msg')}"
+                    for item in exc.errors
+                )
+                raise MediaTaskConfigError(
+                    f"media_task_defaults are invalid for preset {selection.preset_id!r}: {details}"
+                ) from None
+        if raw_limit is not None and raw_limit > selection.max_reference_images:
+            raise MediaTaskConfigError(
+                f"media_task_reference_limit {raw_limit} exceeds preset "
+                f"{selection.preset_id!r}'s maximum of {selection.max_reference_images} reference images"
+            )
 
 
 def _validate_kind_selection(
@@ -294,7 +333,7 @@ def _validate_kind_selection(
     kind_id: str,
     preset_overrides: Mapping[str, str],
     profile_overrides: Mapping[str, str],
-) -> None:
+) -> PresetSelection:
     presets = _preset_map(handler, kind_id)
     available_presets = ", ".join(presets) or "none"
     preset_id = str(preset_overrides.get(kind_id) or "").strip()
@@ -329,6 +368,7 @@ def _validate_kind_selection(
             f"media task preset {preset_id!r} of handler {handler.engine_id!r} allows "
             f"unknown GPU profile {allowed[0]!r}"
         )
+    return _selection(handler, kind_id, preset_id, preset)
 
 
 def _misconfigured(model_id: str, handler_id: str, kind: str, reason: str) -> MediaTaskError:
@@ -442,6 +482,19 @@ def resolve_media_task(
         prompt_max_length = int(binding.get("max_length") or 4000)
     except (TypeError, ValueError):
         prompt_max_length = 4000
+    raw_defaults = config.get(MEDIA_TASK_DEFAULTS_KEY)
+    declared_parameters = selection.parameters()
+    defaults = (
+        {str(key): value for key, value in raw_defaults.items() if str(key) in declared_parameters}
+        if isinstance(raw_defaults, Mapping)
+        else {}
+    )
+    raw_limit = config.get(MEDIA_TASK_REFERENCE_LIMIT_KEY)
+    reference_limit = (
+        min(raw_limit, selection.max_reference_images)
+        if isinstance(raw_limit, int) and not isinstance(raw_limit, bool) and raw_limit >= 0
+        else None
+    )
     return MediaTaskPlan(
         model_id=model_id,
         requested_model=str(requested_model or model_id),
@@ -452,6 +505,8 @@ def resolve_media_task(
         selection=selection,
         timeout_seconds=handler.timeout_seconds,
         prompt_max_length=max(1, prompt_max_length),
+        defaults=defaults,
+        reference_limit=reference_limit,
     )
 
 
@@ -570,10 +625,15 @@ def map_media_task_request(plan: MediaTaskPlan, body: Any) -> MediaTaskRequest:
         refs = raw_refs
     else:
         raise _invalid("ref_asset_ids must be a list of asset id strings")
+    if plan.reference_limit is not None and len(refs) > plan.reference_limit:
+        raise _invalid(
+            f"ref_asset_ids has {len(refs)} entries; this model allows at most "
+            f"{plan.reference_limit} reference image(s)"
+        )
 
     parameters = plan.selection.parameters()
     declared = {str(key) for key in parameters}
-    params: dict[str, Any] = {}
+    params: dict[str, Any] = dict(plan.defaults)
     for key in parameters:
         name = str(key)
         if name in _SYSTEM_BODY_KEYS or name not in payload:

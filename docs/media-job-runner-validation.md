@@ -142,16 +142,21 @@ the definition, not universal paths. At `/models/MiniMax-H3-Ref2VA`:
 `vae/minimax_h3_{video_vae_fp16,sol_vae_fp16,audio_vae_fp32}.safetensors`. The Turbo
 8-step LoRA auto-loaded from `loras/`; no `lora_path` was set and no `--lora` was passed.
 `/models/MiniMax-H3-Image` followed the 1CatRT docs (tokenizer plus diffusion,
-text-encoder and VAE files; the INT8 image set is about 46 GiB). No weights are downloaded
-or committed by Studio.
+text-encoder and VAE files; the INT8 image set is about 46 GiB). No weights are committed
+to the tree. Before Search acquisition existed, this hardware run used manually staged
+symmetric links under the preset paths. The committed Media weights recipes now download
+those same pinned files through Model Search and materialize them at the preset model
+directories; the recorded hardware run predates that installer and was not repeated with it.
 
 The validated files came from pinned public repositories: video weights from
 `Comfy-Org/MiniMax-H3` at `7361244d1a5a44bb6d1b3e72b9b2fe3d7bba968e`, the Turbo 8-step LoRA
 from `lightx2v/Minimax-h3-Turbo` at `ff0edf44b7a96e1b1b4a0c84287dfe9f6a7d133e`, image weights
 from `Comfy-Org/MiniMax-H3-Image` at `bacff39403ac8e4a4cb6e34d5a130455b3da3bf2`, and the
-shared tokenizer from the `MiniMaxAI/MiniMax-H3-Image` snapshot. The full Model Library
-repositories are much larger and are not needed; Studio's Media UI has no weight downloader
-for these preset directories. Stage the exact files under the two manifest paths.
+shared tokenizer from the `MiniMaxAI/MiniMax-H3-Image` snapshot at
+`8ced60068623def5b74b4d10558117cb61d6482d`. The full Model Library repositories are much
+larger and are not needed. The Model Search **Media weights** recipes download exactly these
+pinned files; manual staging under the two manifest paths remains possible but is not
+required.
 
 **Readiness.** `onecat --version` reported `onecat 2.1.0`; `onecat doctor --json` reported
 ABI 20401 and an sm70 backend. With all five GPUs visible, doctor was unhealthy because the
@@ -255,6 +260,37 @@ software tests rather than a new live GPU run:
   observation/accounting/lease/Prometheus suites remain green on Linux.
 - Not hardware-established: real eviction/lease contention and 503 timing, and real
   cold-start durations for a specific engine/model (the UI now measures them when it runs).
+
+## Search media weight acquisition (software-only, after hardware run)
+
+The task-model acquisition and config changes landed after the 2026-12-28 hardware run.
+Covered by software/browser tests, not by a new real download or GPU run:
+
+- **Catalog data, not engine YAML.** `backend/media/model_catalogs/1catrt.json` defines
+  reusable H3 components and two recipes. The test suite verifies shared tokenizer/Qwen3-VL
+  components, pinned revisions, sizes and SHA-256, rejects unsafe paths/missing components,
+  merges user and engine-provided `media-models.json` sources, drops recipes whose preset is
+  not in the scanned manifest, and checks Search provider metadata/facets (`media_weights`,
+  `media_bundle`, `text-to-video`, `text-to-image`, output modalities). This follows upstream
+  1Cat Studio's data-only `creative/components.json` + recipe pattern.
+- **Installer.** `weight_install.py` downloads pinned URLs into SHA-256-addressed blobs, skips
+  already valid blobs/targets, reuses shared content across models, verifies pre-existing
+  files, refuses mismatches, materializes symlinks (with hardlink/copy fallback), records
+  progress and registers one task-generation model record. Tests inject a fake downloader:
+  both recipes install, the shared blob downloads once, model records are created and the
+  install route dispatches. The real ~81.6 GB transfer was not performed; disk-space
+  preflight/retry tuning and throughput were not measured.
+- **Task model configuration and defaults.** Model Config renders a Task generation section
+  for `task_generation.managed` records: task kind/preset (limited to presets sharing the
+  installed model directory), GPU profile, reference limit, OpenAI routing toggle and every
+  declared generation parameter; serving Runtime/Launch tabs and Start/Apply are hidden or
+  blocked. Backend validation checks defaults against the selected preset and caps the
+  reference limit; OpenAI task mapping applies defaults before explicit request values and
+  rejects excess references. Browser/component tests cover Search Download -> Configure ->
+  Model Config save.
+- **Engine scan/activation.** Scanner and activation invalidate the catalog Search cache;
+  scanning refreshes existing task-model records against the current manifest. Engine
+  compatibility remains derived from the live manifest rather than a model allowlist.
 
 ## Remaining coverage and limits
 

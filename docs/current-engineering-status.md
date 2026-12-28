@@ -114,6 +114,17 @@ loop, so blocking calls must not run on it.
   `<data>/media/` (not configuration or the operations journal). Assets are
   content-addressed; each job's `request.json`, `run.log` and artifact are contained
   in its own folder. There is no automatic retention or asset garbage collection.
+- Media task weights are data, not engine-definition entries: a versioned
+  `backend/media/model_catalogs/<engine>.json` (plus user overrides and
+  automatically discovered engine `media-models.json` files) declares reusable
+  components and recipes. Search's `media_weights` provider shows only recipes
+  whose preset exists in the scanned manifest; install/scan refreshes the catalog
+  cache and task-model records. Download verifies pinned SHA-256 files into
+  content-addressed blobs, reuses shared components, materializes the preset model
+  directories, and registers one library task-generation model per recipe. Its
+  config adds `media_task_defaults` and `media_task_reference_limit` to task
+  routing; Model Config shows a Task generation section and hides serving-only
+  runtime/launch controls. Search is the only acquisition surface.
 - Persisted audio results use a separate `audio_results.sqlite3`
   (`media_audio_results`) and `audio/<id>.<ext>` files under the same media root.
   The Audio tab (or any client) uploads them through `/api/media/audio-results`;
@@ -129,7 +140,9 @@ loop, so blocking calls must not run on it.
   returns the OpenAI-style result. With no handler the request takes the existing
   plain-forward path unchanged. The synchronous wait does not block the event loop
   and does not create a second worker; the job stays visible to the Media workspace
-  and cancellation API for its lifetime.
+  and cancellation API for its lifetime. Media task models apply saved
+  `media_task_defaults` before explicit request parameters and enforce the
+  per-model reference-image cap.
 
 ## API and version contracts
 
