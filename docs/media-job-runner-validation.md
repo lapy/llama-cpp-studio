@@ -1,8 +1,28 @@
 # Media job runner validation boundary
 
-Status (2026-12-28): the generic one-shot media runner has software/fixture coverage only.
-No execution of `onecat 2.1.0` on real V100 hardware is recorded by this change. Treat the
-hardware checklist below as acceptance work still required, not as results.
+Status (2026-12-28): automated coverage is software/fixture plus a completed real-hardware
+run in an isolated Unraid dev container (4× Tesla V100-SXM2-32GB + 1× RTX 3090 Ti; 1CatRT
+2.1.0 source build; audio.cpp 0.9.9). Real image, video and audio outputs, the
+management-origin image/video and native-origin image OpenAI endpoints, the Media hub and
+the persisted audio gallery were exercised; production was untouched. This was a
+smoke/acceptance run, not an exhaustive matrix or benchmark. See
+[real-hardware validation](#real-hardware-validation-2026-12-28) and
+[remaining coverage](#remaining-coverage-and-limits).
+
+## Engine-neutral boundary
+
+No engine-specific code, preset, model, flag or feature branch exists in the generic media
+runner, OpenAI media task routing, gallery or Media workspace. Engine details come only
+from:
+
+- validated `one_shot_jobs` declarations in engine YAML definitions;
+- `--version` / `doctor --json` probes and `<kind> --help` scans of the installed binary;
+- the API descriptors built from them (`GET /api/media/presets`, `GET /api/engines`).
+
+The `1catrt` manifest is the first data set consumed by these mechanisms; another engine
+declaring `one_shot_jobs` requires definition data only. Tests exercise synthetic manifests,
+presets and parameters, and the UI renders only descriptor-supplied labels, parameters,
+presets and GPU profiles.
 
 ## Software/fixture scope
 
@@ -14,8 +34,9 @@ The change adds automated coverage for:
   paths, and the preset conflict snapshot.
 - **Manifest and CLI scanning** — `one_shot_jobs` schema acceptance/rejection, required
   binding/parameter flags matched against the checked-in annotated `onecat video --help` /
-  `onecat image --help` fixtures, readiness checks for version and ABI, parameter
-  bounds/types, preset defaults, and output rules.
+  `onecat image --help` fixtures, readiness checks for version, ABI 20401 and
+  `healthy: true` (with `CUDA_VISIBLE_DEVICES` set to the union of declared GPU-profile
+  devices), parameter bounds/types, preset defaults, and output rules.
 - **Command construction** — explicit argv, no shell, manifest model/LoRA paths, asset-path
   containment, GPU-profile device/env mapping and `--compact`, and rejection of unknown or
   out-of-bounds values.
@@ -28,92 +49,212 @@ The change adds automated coverage for:
 - **API and SSE** — `202` job creation, asset validation/dedupe, `409` state conflicts, `422`
   validation, `503` lease-admission propagation, SSE snapshot/replay plus live events, and
   artifact `FileResponse` Range/206/HEAD serving.
-- **Media workspace** — composer/parameter/reference-image behavior, capability gating,
-  active-run SSE state, gallery actions, and Reuse Params with API-boundary mocks.
+- **OpenAI media endpoints** — model-level media task-handler selection, image/video
+  manifest parameter mapping and aliases, `n=1` validation, `url` and `b64_json` responses,
+  synchronous wait and error mapping (`400`/`422`/`502`/`503`/`504`), the management-origin
+  passthrough, and byte-identical plain forwarding to the serving engine when no handler is
+  configured (fake upstream; no media job created). Regression coverage also checks that
+  model-level `media_task_handler` keys survive proxy command validation instead of being
+  treated as structured engine arguments.
+- **Persisted audio results and the gallery** — audio upload validation (magic bytes and
+  content-type/extension fallback, 256 MiB limit, WAV header duration/sample-rate/channels),
+  metadata and `input_json` validation, newest-first pagination, audio Range/`HEAD` serving,
+  delete and path containment; automatic Audio-tab save, unified Gallery filters/sections,
+  audio playback/download/Open audio and visual Reuse Params.
+- **Media workspace and hub** — Audio / Generate / Gallery subtab routing and query state,
+  `/audio` redirect, composer/parameter/reference-image behavior, capability gating,
+  active-run SSE state, Audio-tab auto-save, Gallery filters/sections, Open audio, Reuse
+  Params, preset-owned audio request-key forwarding, collapsed **Advanced options** for
+  optional nested fields, compact **All** view for an empty family, ModelConfig narrow-layout
+  overflow, and the media task-handler and per-kind preset/profile selectors with
+  API-boundary mocks.
 
 These tests run without CUDA, without a real `onecat` binary and without model weights. They
 establish argument lists, state machines, API contracts and UI behavior; they do not prove
 that 1CatRT loads, generates, or releases GPU memory as expected.
 
-## Real-hardware acceptance checklist
+### Chromium browser verification
 
-Required before describing the feature as hardware-validated:
+Seven Playwright Chromium journeys in `frontend/e2e/media.spec.mjs` pass against the fixture
+API and EventSource:
 
-1. **Host and runtime.** On the target Linux x86_64 host, install 1CatRT 2.1.0, activate it
-   for the model/engine, and confirm `onecat --version` reports `2.1.x` and
-   `onecat doctor --json` reports `abi_version: 20400`, a healthy SM70 backend, and the
-   expected V100 count. Confirm the installed bundle's `lib1cat_sm70.so` matches the binary
-   (upstream requires updating both together from the same package).
-2. **GPU topology.** Run both profiles: `v100_tp4` (4 GPUs, TP4) and `v100_tp2`
-   (2 GPUs, TP2 via `--compact`). Upstream's documented configuration is V100 32 GB cards
-   with full NVLink for TP; verify topology and free VRAM with `onecat doctor --json`.
-3. **Model weights.** Place the MiniMax-H3 checkpoints at the preset paths declared by the
-   active `1catrt` definition. The image path needs the tokenizer plus the diffusion,
-   text-encoder and VAE files (`~46 GiB` for the INT8 set); the video path needs its tokenizer,
-   diffusion/text-encoder/VAE assets and the Turbo LoRA. No weights are downloaded or
-   committed by Studio.
-4. **Capability and presets.** `GET /api/media/presets?refresh=true` should report the 1CatRT
-   capability ready with every version/ABI/help check passing and both kind presets present.
-   A 2.0.x install, an ABI mismatch, or a missing flag must instead show a failed check and
-   disable submission.
-5. **End-to-end video.** Submit each allowed aspect ratio and the 3 s and 15 s duration
-   bounds with 0, 1 and 9 reference images. Verify the job runs to `completed`, the MP4 plays
-   with 24 fps and 32 kHz stereo audio, the duration matches the requested clip, the
-   companion WAV is present, and `ffprobe` metadata is persisted. Confirm the whole job
-   (model load, generation, mux, postprocessing) fits the 3600 s timeout.
-6. **End-to-end image.** Verify `onecat image` writes its numbered PNG files into the
-   job-owned output directory, exactly one image is promoted to the canonical artifact,
-   the PNG dimensions are valid, and metadata comes from the file header.
-7. **GPU exclusion.** With a resident model loaded on overlapping GPUs, submit a media job
-   and observe that the resident model is evicted, its process group stops, the free-VRAM
-   floor is reached, and the job starts. While the job holds the lease, an inference request
-   that would cold-start another overlapping model must return `503` with
-   `Retry-After: 30` and must not spawn an engine. After completion the lease releases and a
-   later request may start normally.
-8. **Serialization and recovery.** Confirm a second job waits in `queued` while one runs.
-   Cancel a queued job and a running job; verify SIGTERM→SIGKILL escalation, no orphan
-   `onecat`/`ffmpeg` process, and a terminal `cancelled` row. Kill the service during a run,
-   restart it, and verify the stale row becomes failed with the restart message and the
-   recorded process group is gone. Then verify the next queued/submitted job can acquire the
-   GPUs.
-9. **Resource truth.** Record wall time, peak VRAM, output size, and any driver/OOM or
-   timeout failures for each preset/profile. Throughput and quality are workload/hardware
-   observations, not software-test guarantees.
+1. Generate shows the live run and composer while completed outputs live in the Gallery
+   subtab; switching tabs updates the query.
+2. Gallery **Reuse Params** lands on Generate, hydrates references and advanced settings, and
+   submits the exact job.
+3. Gallery combines two audio results and four visual jobs, filters All / Audio / Images &
+   video, plays audio, downloads, and confirms audio delete.
+4. The Audio subtab keeps the Audio workspace, and `/audio?model=…&tab=…` redirects into the
+   Media hub with model/tab intact.
+5. Mobile 390 px Generate, active run and Gallery stack without overflow.
+6. Manifest-driven image mode hides the reference dropzone and swaps advanced fields.
+7. Changing GPU profile updates the eviction badge and stage progress.
 
-## Upstream evidence (1CatRT v2.1.0)
+Axe scans (WCAG 2A/2AA, 2.1 A/AA, 2.2 AA and best-practice tags) pass on the Generate, Reuse,
+Gallery and Audio-tab journeys. Review screenshots are committed under `docs/ui-review/`:
+`media-generate-active-dark-1440.png`, `media-generate-reuse-light-1440.png`,
+`media-gallery-light-1440.png`, `media-audio-tab-dark-1440.png`, and the mobile
+`media-active-dark-390.png`, `media-active-run-dark-390.png`,
+`media-gallery-dark-390.png`.
 
-Verified against the upstream `v2.1.0` tag and README on 2026-12-28:
+A separate Chromium journey in `frontend/e2e/model-config-media.spec.mjs` passes for the
+descriptor-driven **Media task handler** settings: rendering the saved handler and per-kind
+preset/GPU-profile overrides from a synthetic `demo_handler`, then clearing to **None** and
+removing the per-kind fields. Its screenshot is
+`docs/ui-review/model-config-media-task-1440.png`.
+
+Scope limits: the seven fixture journeys and the model-config journey are **Chromium-only**
+browser checks with mocked API/EventSource data; Firefox/WebKit were not exercised. The
+real-hardware run also captured its UI screenshots in Chromium against the live backend. The
+local review environment has no PrimeVue commercial key, so fixture screenshot capture
+suppresses the development-only license watermark with injected CSS; production builds
+supply `VITE_PRIMEUI_LICENSE`. Axe scans complement, but do not replace, a manual
+keyboard/screen-reader session.
+
+## Real-hardware validation (2026-12-28)
+
+Environment: an isolated Unraid dev container; the production container and data were
+untouched (production data was mounted read-only into the dev container). Host GPUs:
+4× Tesla V100-SXM2-32GB plus 1× RTX 3090 Ti. Installs: 1CatRT 2.1.0 source build and
+audio.cpp 0.9.9. New H3 checkpoints (~80 GB) were staged in the dev container alongside the
+existing installs/models. This was a one-off live run: scripts and the dev container are not
+committed.
+
+**Weights.** The 1CatRT manifest's declared default paths were used; they are editable in
+the definition, not universal paths. At `/models/MiniMax-H3-Ref2VA`:
+`tokenizer.json`,
+`diffusion_models/minimax_h3_ref2va_pruned_int8_convrot.safetensors`,
+`loras/minimax_h3_ref2v_turbo_8step_v1.1_768p_comfyui_bf16.safetensors`,
+`text_encoders/qwen3vl_32b_minimax_h3_int8_convrot.safetensors` and
+`vae/minimax_h3_{video_vae_fp16,sol_vae_fp16,audio_vae_fp32}.safetensors`. The Turbo
+8-step LoRA auto-loaded from `loras/`; no `lora_path` was set and no `--lora` was passed.
+`/models/MiniMax-H3-Image` followed the 1CatRT docs (tokenizer plus diffusion,
+text-encoder and VAE files; the INT8 image set is about 46 GiB). No weights are downloaded
+or committed by Studio.
+
+**Readiness.** `onecat --version` reported `onecat 2.1.0`; `onecat doctor --json` reported
+ABI 20401 and an sm70 backend. With all five GPUs visible, doctor was unhealthy because the
+RTX 3090 Ti is SM86, not SM70; with `CUDA_VISIBLE_DEVICES=0,1,2,3` it reported
+`healthy: true` (4× V100). Studio probes use the union of declared GPU-profile devices, so
+real `GET /api/media/presets` reported ready with `version`, `doctor`, `help:video` and
+`help:image` all `ok`.
+
+**Image (4× V100 TP4).**
+
+- Management-origin `POST /v1/images/generations` (model proxy id, prompt,
+  `size: "1024x1024"`, `n: 1`, `response_format: "url"`): **200 in 34.75 s**; PNG 1024×1024,
+  1,607,724 B, fetched through `/api/media/artifacts/<job>`; job `53287a95…`.
+- Media UI job `8afb2df…`: **34.156 s**, 2,717,596 B; stages
+  loading → encoding → saving → completed with live SSE connected.
+- Native-origin `POST :2000/v1/images/generations` (inference key,
+  `response_format: "url"`): **200 in 33.79 s**, 2,023,547 B `image/png`; the relative
+  artifact URL resolves on the management origin.
+
+**Video (4× V100 TP4).**
+
+- Management-origin `POST /v1/videos/generations` (`seconds: 3`, `size: "864x480"`,
+  `megapixels: 0.4`, `steps: 8`, `response_format: "b64_json"`): **200 in 67.66 s**;
+  1,999,490 B valid MP4 decoded from `b64_json`; 864×480, 3.042 s, 24 fps, H.264 + AAC
+  32 kHz stereo.
+- Media UI job `8d229d5…` (golden retriever prompt, TP4, 3 s, 0.4 MP): **67.974 s**,
+  1,124,525 B valid MP4 with the same media properties; the result appeared in Gallery
+  with thumbnail and player.
+- **Progress caveat:** the real video CLI wrote only the `load` line and final JSON to
+  `run.log`; it emitted no intermediate denoise/encode lines, so the UI progressed
+  loading → muxing → completed. Do not claim real per-step video progress. The real image
+  CLI emitted loading → encoding → saving.
+
+**Audio (Media UI → generic audio task).**
+
+- audio.cpp 0.9.9 PocketTTS English Q8_0 on an idle V100 (the dev model configuration was
+  pointed there to avoid the busy RTX 3090 Ti); default voice preset alba.
+- Result: **4.56 s, 24 kHz mono WAV, 218,924 B**. It was persisted automatically through
+  `/api/media/audio-results`; after a page reload it appeared in Gallery (1 audio + 2 visual
+  at that point; the final gallery was 1 audio + 4 visual = 5 completed, with filters
+  All 5 / Audio 1 / Images & video 4). Audio card playback/download/open/delete were
+  rendered, and the audio result panel and metadata were displayed.
+- audio.cpp 0.9.9 is newer than the contract validated through 0.9.8 and reported that
+  contract warning; the engine still ran TTS.
+
+Hardware-run screenshots committed under `docs/ui-review/`:
+`hardware-image-active-dark-1440.png`, `hardware-image-completed-dark-1440.png`,
+`hardware-audio-compose-dark-1440.png`, `hardware-audio-ready-dark-1440.png`,
+`hardware-audio-result-dark-1440.png`, `hardware-media-gallery-audio-dark-1440.png`,
+`hardware-media-gallery-all-dark-1440.png`, `hardware-real-image-1024.png`,
+`hardware-real-video-frame.png`.
+
+**Fixes found and made during the run.**
+
+- Readiness now matches the observed ABI 20401 and requires `healthy: true`; probes see
+  only the union of declared GPU-profile devices (mixed-GPU host fix).
+- Top-level `media_task_handler` keys were leaking into structured engine arguments
+  (`Unknown structured config keys for 1catrt: media_task_handler`) and the model vanished
+  from the native proxy catalog. `MEDIA_TASK_CONFIG_KEYS` are now model-level noncanonical
+  keys; real handler endpoints then worked.
+- The audio voice preset's `voice_id` was dropped when the engine schema did not declare
+  that field, so PocketTTS returned 500 “requires a session voice”. Preset-owned request
+  keys are now forwarded even when undeclared; preset text succeeds.
+- The Audio tab shows primary fields first and collapses optional nested fields behind
+  **Advanced options (12)**; the Gallery **All** view omits an empty family (its filter
+  still shows the empty state); ModelConfig no longer overflows at 390 px.
+
+## Remaining coverage and limits
+
+This was a live smoke/acceptance run, not a benchmark or exhaustive matrix. Not established:
+
+- TP2 (`v100_tp2` / `--compact`): recorded jobs used TP4 only.
+- All seven aspect ratios, 3 s/15 s duration bounds, 0/1/9 reference images, other image
+  sizes and other seeds/parameters were not exhaustively exercised; one image size and one
+  3 s 864×480 video were recorded.
+- Real GPU eviction/lease contention, the resident `503` + `Retry-After: 30` refusal,
+  cancellation, queue serialization, restart/recovery and timeout were not run on hardware;
+  they remain software/fixture coverage.
+- Real VRAM drain/safety floor and throughput/peak-memory measurements were not taken.
+- No real plain-forward hardware test was possible (no runnable serving image/video engine
+  in the dev snapshot); backend tests cover byte-identical forwarding with a fake upstream.
+- Real per-step video progress is unavailable with this CLI (see the caveat above).
+- Browser verification is Chromium-only; fixture journeys use the mocked API/EventSource;
+  Firefox/WebKit and a manual screen-reader session were not exercised.
+- The dev container, live scripts and temporary evidence are excluded from the commit.
+
+## Upstream evidence (1CatRT v2.1.0) and real-host observations
+
+Verified against the upstream `v2.1.0` tag and README on 2026-12-28, plus the real-hardware
+run with an installed 1CatRT 2.1.0 on Unraid:
 
 | Fact used by Studio | Upstream source |
 | --- | --- |
 | 1CatRT 2.1.0 adds MiniMax H3 image and audio-video generation on V100; `onecat image` and `onecat video` run on two or four GPUs; clips are 3–15 s with 32 kHz stereo audio. | [README](https://github.com/1CatAI/1CatRT/blob/v2.1.0/README.md), [release v2.1.0](https://github.com/1CatAI/1CatRT/releases/tag/v2.1.0) |
-| C ABI is `20400`; `onecat doctor --json` emits `schema_version`, `engine_version`, `abi_version`, `backend`, `healthy`, `warnings`, `hints`, `gpu_count` and `gpus[]` (SM, clocks, VRAM, ECC, NVLink). | [types.h](https://github.com/1CatAI/1CatRT/blob/v2.1.0/csrc/core/include/onecat/types.h), [doctor.rs](https://github.com/1CatAI/1CatRT/blob/v2.1.0/crates/onecat-cli/src/doctor.rs), [README](https://github.com/1CatAI/1CatRT/blob/v2.1.0/README.md) |
+| Upstream documents the 2.1.0 C ABI as `20400`, but the installed 2.1.0 binary's `onecat doctor --json` reported `abi_version: 20401`, `backend.caps_mask: 25157`, `healthy: true`, `gpu_count: 4` and 4× Tesla V100-SXM2-32GB (31 GiB free each). Studio matches the observed binary: the doctor probe expects `abi_version: 20401` and `healthy: true`. `doctor --json` emits `schema_version`, `engine_version`, `abi_version`, `backend`, `healthy`, `warnings`, `hints`, `gpu_count` and `gpus[]` (SM, clocks, VRAM, ECC, NVLink). | [types.h](https://github.com/1CatAI/1CatRT/blob/v2.1.0/csrc/core/include/onecat/types.h), [doctor.rs](https://github.com/1CatAI/1CatRT/blob/v2.1.0/crates/onecat-cli/src/doctor.rs), [README](https://github.com/1CatAI/1CatRT/blob/v2.1.0/README.md); Unraid hardware run 2026-12-28 and checked-in `onecat_doctor.json` fixture |
 | `onecat video` accepts `--model`, `--prompt`, optional `--size`, `--aspect-ratio` (seven values upstream), `--megapixels` (default 0.5), `--duration` (default 5.0; canonical 3/5/8/10/15, snapped to 17k+5 frames at 24 fps), `--steps` (default 8), `--shift-video`/`--shift-audio`, `--seed`, repeatable `--ref-image` (up to 9), `--ref-video` (up to 3), `--ref-audio` (up to 3), `--ref-image-size`, `--compact`, `--low-vram`, `--dit`, `--lora`, `--no-lora`, `--sol-vae`, and `--out`. | [video.rs](https://github.com/1CatAI/1CatRT/blob/v2.1.0/crates/onecat-cli/src/video.rs) |
 | `onecat video` writes the MP4 at `--out` and a companion `.wav` beside it; muxing is 24 fps H.264 with 32 kHz 16-bit stereo PCM, and the CLI reports `duration_s = frames / 24`. | [video.rs](https://github.com/1CatAI/1CatRT/blob/v2.1.0/crates/onecat-cli/src/video.rs), [media.rs](https://github.com/1CatAI/1CatRT/blob/v2.1.0/crates/onecat-vision/src/h3_video/media.rs) |
 | `onecat image` accepts repeatable `--prompt`, `--literal-prompt`, comma-separated `--size` (256–2048 px per side, default `1024x1024`), `--min-generation-area`, `--seed`, `--repeat`, `--compact`, `--low-vram`, `--nvfp4-dit`, `--nvfp4-text`, and `--out`; `--out` is a directory of fresh numbered `p{p}-{shape}-{w}x{h}-s{seed}-{i}.png` files. | [image.rs](https://github.com/1CatAI/1CatRT/blob/v2.1.0/crates/onecat-cli/src/image.rs), [h3-image.md](https://github.com/1CatAI/1CatRT/blob/v2.1.0/docs/h3-image.md) |
 | `--compact` selects two GPUs (TP2 with packed weights) instead of four (TP4); `--low-vram` is a separate four-GPU packed mode and conflicts with `--compact`. Upstream documents 2 × V100 32 GB with `--compact` and 4 × V100 32 GB with TP4. | [video.rs](https://github.com/1CatAI/1CatRT/blob/v2.1.0/crates/onecat-cli/src/video.rs), [image.rs](https://github.com/1CatAI/1CatRT/blob/v2.1.0/crates/onecat-cli/src/image.rs), [h3-image.md](https://github.com/1CatAI/1CatRT/blob/v2.1.0/docs/h3-image.md), [README](https://github.com/1CatAI/1CatRT/blob/v2.1.0/README.md) |
 
-### Studio manifest narrowing
+### Studio manifest surface
 
-The `1catrt` manifest intentionally exposes a smaller surface than the upstream CLI. This is
-manifest data, not engine-ID code: changing it does not require a code change.
+The `1catrt` manifest exposes this subset and these overrides of the upstream CLI. All of it
+is manifest data, not engine-ID code: changing it requires no code change. Model paths are
+the manifest's declared defaults (`/models/MiniMax-H3-Ref2VA`, `/models/MiniMax-H3-Image`)
+and can be changed in the definition.
 
-- Video aspect ratio is limited to `16:9`, `9:16`, `1:1` and `21:9`. Upstream also accepts
-  `4:3`, `3:4` and `9:21`; those are not offered until the manifest adds them.
+- All seven upstream video aspect ratios are offered: `21:9`, `16:9`, `4:3`, `1:1`, `3:4`,
+  `9:16`, `9:21` (default `16:9`).
 - Duration is an integer number of seconds (3–15). Upstream's CLI accepts an `f32` and snaps
   the value to `17k+5` frames at 24 fps; the manifest narrows this for the UI.
 - Studio binds reference **images** only (up to 9 per job). Upstream `--ref-video` and
   `--ref-audio` are not exposed. The video preset also omits upstream `--size`, `--seed`,
   `--shift-video`, `--shift-audio`, `--ref-image-size`, `--low-vram`, `--dit` and
-  `--no-lora`.
+  `--no-lora`. No preset sets `lora_path`, so Studio does not pass `--lora`; the Turbo 8-step
+  LoRA auto-loads from the model directory's `loras/`.
 - Studio submits one prompt per job, so the upstream image command's repeatable `--prompt`
   is sent once. Upstream `--repeat`, `--min-generation-area`, `--nvfp4-dit`, `--nvfp4-text`,
   and `--low-vram` are not part of the image preset; `--low-vram` is likewise not exposed by
   the GPU profiles.
 - `sol_vae` defaults to true in Studio and is emitted as a bare `--sol-vae` flag. Upstream's
   bare flag defaults off; the checked-in help fixture is annotated with
-  `[default: true]` to match the manifest default, and the video fixture shows the
-  manifest's narrowed four aspect-ratio choices rather than the upstream source's seven.
+  `[default: true]` to match the manifest default. Its seven aspect-ratio choices now mirror
+  the real 2.1.0 help.
 - Parameter bounds in the manifest (for example duration 3–15, steps 1–50, megapixels
   0.2–1.5, prompt length 4000) are Studio admission policy; upstream help may advertise a
   wider range or different defaults.

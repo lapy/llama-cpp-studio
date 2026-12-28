@@ -6,20 +6,31 @@ Studio serves two kinds of inference work through one GPU admission layer:
 - **One-shot media jobs** acquire exclusive GPUs, run one engine CLI subcommand until exit,
   verify and persist its artifact, then release the GPUs.
 
-The runner and the `/media` workspace are engine-neutral. Engine names, subcommands, GPU
-profiles, preset model paths, tunable parameters, defaults, bounds, flag bindings, readiness
-probes, progress patterns and output rules live in the owning engine's YAML definition
-(`one_shot_jobs`) plus CLI help scanned from the installed binary. No engine ID may be
-branched on in `backend/media/`, `backend/proxy/` or `frontend/` for this feature.
+The runner, its API, the OpenAI media task path, the unified gallery and the `/media`
+workspace are engine-neutral. No Python or frontend code for this feature names an engine,
+model, preset, GPU profile or CLI flag: engine names, subcommands, GPU profiles, preset
+model paths, tunable parameters, defaults, bounds, flag bindings, readiness probes,
+progress patterns and output rules live only in the owning engine's YAML definition
+(`one_shot_jobs`), CLI help scanned from the installed binary, and the API descriptors those
+produce. The `1catrt` values in this document are the current data those generic mechanisms
+consume, not code branches. No engine ID may be branched on in `backend/media/`,
+`backend/proxy/` or `frontend/` for this feature.
 
 The first consumer is the `1catrt` definition: `onecat video` (MiniMax-H3 Ref2VA) and
-`onecat image` (MiniMax-H3 Image). The runner is not an OpenAI-style inference endpoint: it
-has no `/v1/media` route and does not serve a model. Requests are durable management jobs.
+`onecat image` (MiniMax-H3 Image). The runner is not a model-serving API: it has no
+`/v1/media` route and does not load a model server. Jobs are durable records, created
+through `/api/media/jobs`, the `/media` workspace, or (when a model selects a one-shot
+**media task handler**) the OpenAI-style `/v1/images/generations` and
+`/v1/videos/generations` endpoints.
 
-**Validation status (2026-12-28).** Software/fixture coverage only. No real `onecat 2.1.0` run
-on V100 hardware is recorded by this change; see
-[media job runner validation boundary](media-job-runner-validation.md) for what software tests
-cover and what still requires real GPUs.
+**Validation status (2026-12-28).** Automated coverage is software/fixture plus a completed
+real-hardware run in an isolated Unraid dev container (4× V100 TP4; 1CatRT 2.1.0 source
+build; audio.cpp 0.9.9): real readiness, management-origin OpenAI-style image/video and
+native-origin image, Media UI image/video, and real audio TTS saved to Gallery. TP2, an exhaustive
+parameter matrix, real eviction/cancel/recovery/timeout, hardware plain-forward and
+VRAM/throughput measurements remain unrecorded. See
+[media job runner validation boundary](media-job-runner-validation.md#real-hardware-validation-2026-12-28)
+for the results and limits.
 
 ## Implementation map
 
@@ -38,7 +49,10 @@ cover and what still requires real GPUs.
 | Event hub | `backend/media/events.py` | Bounded per-job log ring, latest progress, terminal payload and subscriber queues for SSE. |
 | Worker | `backend/media/runner.py` | One active job at a time; lease → evict/drain → spawn → stream → verify → release; timeout/cancel group termination; orphan reaping. |
 | Service and routes | `backend/media/service.py`, `backend/media/routes.py`, `backend/media/contracts.py` | API orchestration, capability gating, uploads, queue/cancel/delete, SSE, artifact Range serving, Pydantic contracts. |
-| Media workspace | `frontend/src/views/MediaWorkspace.vue`, `frontend/src/components/media/`, `frontend/src/api/media.ts`, `frontend/src/stores/media.js` | Composer, live run view and gallery at `/media`. |
+| OpenAI-style task routing | `backend/media/openai_tasks.py`, `backend/media/openai_proxy.py`, dispatch in `backend/proxy/studio/dataplane.py` | Resolves a model's media task handler, maps `/v1/images/generations` and `/v1/videos/generations` to a media job, waits for the result and returns the OpenAI-style payload; leaves plain forwarding untouched when no handler is configured; management-origin passthrough. |
+| Model media-task selection | `backend/models/config.py`, `backend/model_config_templates.py`, `backend/media/openai_tasks.py` | Model-level `media_task_handler` / `media_task_presets` / `media_task_gpu_profiles` fields, save-time validation and template carry-over; `GET /api/engines` handler metadata. |
+| Persisted audio results | `backend/media/audio_results.py`, `backend/media/audio_routes.py` | Generic upload/list/metadata/audio/delete store for the Audio tab's saved clips and the unified Gallery. |
+| Media workspace | `frontend/src/views/MediaHubView.vue`, `MediaGalleryView.vue`, `MediaWorkspace.vue`, `AudioWorkspace.vue`, `frontend/src/components/media/`, `frontend/src/api/media.ts`, `frontend/src/stores/media.js`, `frontend/src/stores/audioGallery.js` | Unified `/media` hub with Audio, Generate and Gallery subtabs; composer/live run; combined audio + visual gallery. |
 
 `backend/media/` does not import a specific engine definition. Tests inject a manifest
 registry, fake binary/probe, asset store and process launcher.
@@ -61,7 +75,7 @@ one_shot_jobs:
   readiness:
     probes:
       - {id: version, argv: [--version], expect_regex: '\b2\.1\.\d+\b'}
-      - {id: doctor, argv: [doctor, --json], json_expect: {abi_version: 20400}}
+      - {id: doctor, argv: [doctor, --json], json_expect: {abi_version: 20401, healthy: true}}
   gpu_profiles:
     v100_tp4: {label: 4× V100 TP4, devices: [0, 1, 2, 3], flags: [], safety_floor_mib: 1024}
     v100_tp2: {label: 2× V100 TP2, devices: [0, 1], flags: [--compact], safety_floor_mib: 1024}
@@ -76,7 +90,7 @@ one_shot_jobs:
         output: {flag: --out, mode: file, artifact: output.mp4}
         references: {flag: --ref-image, max: 9}
       parameters:
-        aspect_ratio: {type: enum, choices: ['16:9', '9:16', '1:1', '21:9'], default: '16:9'}
+        aspect_ratio: {type: enum, choices: ['21:9', '16:9', '4:3', '1:1', '3:4', '9:16', '9:21'], default: '16:9'}
         duration: {type: integer, min: 3, max: 15, default: 5}
         # ... megapixels, steps, sol_vae
       stages:
@@ -87,9 +101,13 @@ one_shot_jobs:
       presets:
         minimax_h3_ref2va_turbo8:
           model_path: /models/MiniMax-H3-Ref2VA
-          lora_path: /models/Minimax-h3-Turbo
           allowed_gpu_profiles: [v100_tp4, v100_tp2]
 ```
+
+The optional `lora` binding in the excerpt is not used by the current 1CatRT presets: no
+`lora_path` is set, so `--lora` is not passed. The Turbo 8-step LoRA auto-loads from the
+model directory's `loras/`; the preset's `model_path` is the 1CatRT manifest's declared
+default and can be changed in the definition.
 
 The validator accepts these shapes:
 
@@ -115,14 +133,20 @@ The validator accepts these shapes:
 ### Capability checks
 
 `CapabilityProbe` runs only argv arrays, off the event loop, with the active runtime profile's
-environment (managed caches/CUDA paths included):
+environment (managed caches/CUDA paths included). It sets `CUDA_VISIBLE_DEVICES` to the
+union of the manifest's declared GPU-profile devices, so `doctor` reports on the GPUs jobs
+can use rather than unrelated cards on a mixed-GPU host. On the 2026-12-28 test host, all
+five GPUs visible made `doctor` unhealthy because the RTX 3090 Ti is SM86 while the backend
+is sm70; `CUDA_VISIBLE_DEVICES=0,1,2,3` was `healthy: true`.
+
+The probe sequence:
 
 1. Resolve the active install and its executable (`active_install` / `binary` checks when
    unavailable).
 2. Run each `readiness.probes` entry. `1catrt` requires a `onecat --version` match for
-   `2.1.x` and a successful `onecat doctor --json` whose `abi_version` is `20400`. The ABI
-   probe checks that field only; GPU availability is an admission concern, not a readiness
-   probe.
+   `2.1.x` and a successful `onecat doctor --json` whose `abi_version` is `20401` and
+   `healthy` is `true`. This is probe visibility only, not a GPU reservation or lease;
+   per-job device exclusion and the VRAM safety floor remain admission concerns.
 3. Run `<kind> --help` for every declared kind, parse it with the generic clap parser, and
    verify every manifest-bound flag: prompt, model, LoRA, output, reference, parameter and the
    flags of every GPU profile allowed for that kind (for example `--compact`). A missing flag
@@ -130,9 +154,10 @@ environment (managed caches/CUDA paths included):
 
 A capability is `ready` only when every check is `ok`. Reports are cached per engine process;
 `?refresh=true` on the presets endpoint re-probes. With no active 1CatRT install, a 2.0.x
-binary, a wrong ABI or missing flags, the UI disables Media and shows the failed checks.
-Admission (`POST /api/media/jobs`) re-reads the same capability and refuses an unavailable
-engine with `503` and `code: "MEDIA_ENGINE_UNAVAILABLE"`.
+binary, a wrong ABI, an unhealthy doctor report or missing flags, the UI disables Media and
+shows the failed checks.
+Admission (`POST /api/media/jobs`) checks the same capability report and refuses an
+unavailable engine with `503` and `code: "MEDIA_ENGINE_UNAVAILABLE"`.
 
 ### Request validation and command construction
 
@@ -176,29 +201,30 @@ engine with `503` and `code: "MEDIA_ENGINE_UNAVAILABLE"`.
 
 ### Current 1CatRT declaration
 
-| Kind | Preset id and label | Model / LoRA | GPU profiles |
+| Kind | Preset id and label | Model path (manifest default) | GPU profiles |
 | --- | --- | --- | --- |
-| Video | `minimax_h3_ref2va_turbo8` — MiniMax H3 Ref2VA · Turbo 8 | `/models/MiniMax-H3-Ref2VA`, `/models/Minimax-h3-Turbo` | `v100_tp4`, `v100_tp2` |
+| Video | `minimax_h3_ref2va_turbo8` — MiniMax H3 Ref2VA · Turbo 8 | `/models/MiniMax-H3-Ref2VA` | `v100_tp4`, `v100_tp2` |
 | Image | `minimax_h3_image` — MiniMax H3 Image | `/models/MiniMax-H3-Image` | `v100_tp4`, `v100_tp2` |
 
 - GPU profiles: `v100_tp4` = 4 GPUs `[0,1,2,3]`, no extra flag, TP4; `v100_tp2` = 2 GPUs
   `[0,1]` with `--compact`, TP2. Both use a 1024 MiB safety floor.
-- Video parameters: `aspect_ratio` ∈ `16:9 | 9:16 | 1:1 | 21:9` (default `16:9`),
-  `megapixels` 0.2–1.5 step 0.05 (default 0.5), `duration` 3–15 (default 5), `steps` 1–50
-  (default 8), `sol_vae` boolean (default true). Prompt max 4000 characters; up to 9 reference
-  images, exposed as `<Picture N>`.
+- Video parameters: `aspect_ratio` ∈ `21:9 | 16:9 | 4:3 | 1:1 | 3:4 | 9:16 | 9:21` (default
+  `16:9`), `megapixels` 0.2–1.5 step 0.05 (default 0.5), `duration` 3–15 (default 5), `steps`
+  1–50 (default 8), `sol_vae` boolean (default true). Prompt max 4000 characters; up to 9
+  reference images, exposed as `<Picture N>`. The Turbo 8-step LoRA auto-loads from
+  `<model_path>/loras/`; no `lora_path` is set and `--lora` is not passed.
 - Image parameters: `size` ∈ `1024x1024 | 1344x768 | 768x1344 | 1280x720 | 1920x1080` (default
   `1024x1024`), `seed` 0–4294967295 (default 42), `literal_prompt` boolean (default false).
   No reference binding. Prompt max 4000 characters.
 - `1catrt` timeout is 3600 s. The timer starts when the CLI is spawned, after lease acquire
   and VRAM drain; waiting to acquire a lease is not counted.
 
-Studio's manifest intentionally narrows the upstream CLI: only the four video aspect ratios
-above are offered (upstream also accepts `4:3`, `3:4`, `9:21`), reference **images** only
-(upstream also has `--ref-video`/`--ref-audio`), and one prompt per job. These are manifest
-data changes, not code changes. See the
-[validation boundary](media-job-runner-validation.md#studio-manifest-narrowing) for the
-upstream evidence.
+The 1CatRT manifest exposes all seven upstream video aspect ratios, reference **images** only
+(upstream also has `--ref-video`/`--ref-audio`), and one prompt per job. The preset model
+paths and the LoRA auto-load are the manifest's declared defaults — changing them, or adding
+other upstream options, is definition data rather than code. See the
+[validation boundary](media-job-runner-validation.md#studio-manifest-surface) for the
+upstream evidence and the real-host observations.
 
 ## GPU lease lifecycle
 
@@ -241,10 +267,8 @@ leases before spawning and before returning an existing generation. An overlappi
 start raises `GpuLeaseBusyError`:
 
 - HTTP `503` through the native proxy with header **`Retry-After: 30`**;
-- body `{"error": "<message>", "code": "GPU_LEASE_BUSY", "detail": {"message", "model",
-  "lease_id", "owner", "devices", "selection", "retry_after": 30}}`;
-- example message: `GPU lease held by 'media:<job id>' on devices [0, 1]; refusing to start
-  resident model 'MODEL_ID'.`
+- body `{"error": "<message>", "code": "GPU_LEASE_BUSY", "detail": {"message", "model", "lease_id", "owner", "devices", "selection", "retry_after": 30}}`;
+- example message: `GPU lease held by 'media:<job id>' on devices [0, 1]; refusing to start resident model 'MODEL_ID'.`
 
 No engine process is spawned or auto-loaded while the overlapping lease is held. Requests to
 a model that is already loaded on non-overlapping GPUs are unaffected. Ordinary registry
@@ -256,8 +280,9 @@ later request may start the model normally — subject to the usual VRAM admissi
 Startup is also the recovery point:
 
 - `MediaJobStore.mark_interrupted_on_startup()` marks rows still in `evicting_gpus`,
-  `running` or `postprocessing` as `failed` with `error = "Gateway restarted during
-  execution"` and a `finished_at` stamp. Original `pid`/`pgid`/`started_at` are retained.
+  `running` or `postprocessing` as `failed` with
+  `error = "Gateway restarted during execution"` and a `finished_at` stamp. Original
+  `pid`/`pgid`/`started_at` are retained.
 - For each swept row, the service calls `reap_orphan_process_group(pgid)`: SIGTERM the group,
   wait up to 5 s, then SIGKILL and wait up to 2 s. Only a still-live recorded process group
   is signalled. The row's event channel is seeded with a terminal `done` payload.
@@ -275,6 +300,8 @@ Root: `<STUDIO_DATA_DIR>/media/` (`/app/data/media` in the container; created at
 ```text
 media/
 ├── media_jobs.sqlite3
+├── audio_results.sqlite3
+├── audio/<32-char uuid hex>.<ext>   # persisted audio results
 ├── assets/<first 32 sha256 hex>.<png|jpg|webp>
 └── jobs/<32-char uuid hex>/
     ├── request.json      # resolved params, argv, env, device and output contract
@@ -283,6 +310,12 @@ media/
     ├── output.wav        # 1CatRT video sidecar, when written by the engine
     └── _output/          # image CLI directory before first-match promotion
 ```
+
+Persisted audio results from the Audio tab use their own `audio_results.sqlite3`
+(`media_audio_results`) and `audio/` files; they are independent of `media_jobs` and are
+served by `/api/media/audio-results` (upload/list/metadata/audio/delete, WAV/MP3/Ogg/FLAC/
+M4A/AAC/WebM, ≤ 256 MiB). See the
+[audio results API](api-reference.md#persist-and-browse-audio-results).
 
 `media_jobs` columns: `id`, `kind`, `status`, `preset_id`, `engine_id`, `gpu_profile`,
 `params_json`, `pid`, `pgid`, `progress_json`, `artifact_path`, `media_meta_json`, `error`,
@@ -293,7 +326,8 @@ root (`jobs/<id>/output.mp4`); artifact paths are validated to stay inside the j
 value. `request.json` (schema version 1) additionally records `job_id`, `created_at`, preset,
 engine, kind, GPU profile and devices, model/LoRA paths, argv, output contract and the
 non-secret environment composition (`set`/`unset`). It is written atomically before spawn and
-is the reproduction record for the run.
+is the reproduction record for the run. The SQLite database uses WAL with
+`synchronous=FULL` and a 10 s busy timeout; terminal timestamps are stamped once.
 
 State transitions:
 
@@ -361,27 +395,91 @@ event hub, and a terminal `done` carrying the serialized job; the stream then cl
 terminal job gets a snapshot plus `done` and closes. A reconnect starts a new snapshot; the
 service does not resume from `Last-Event-ID`.
 
+## OpenAI-style media endpoints and task-handler selection
+
+`POST /v1/images/generations` and `POST /v1/videos/generations` are available on both the
+native inference origin (`:2000`) and the management origin (`:8080`/`:8081`; management
+passes through so authorization and task logic live once). A model's configuration decides
+what they do:
+
+- **`media_task_handler` absent or `""` (default):** both paths take the native proxy's
+  existing plain-forward path unchanged. No media job is created, and native image/video
+  generation routes on the serving engine (for example SGLang) keep working.
+- **Set to an engine that declares `one_shot_jobs`** (currently `1catrt`): Studio maps the
+  OpenAI-style request to a normal media job, enqueues it, waits for terminal state, and
+  returns an OpenAI-style result. Image requests carry `size`, `seed` and `literal_prompt`;
+  video requests carry `aspect_ratio`, `megapixels`, `duration`, `steps` and `sol_vae`.
+  `seconds` aliases `duration`, and a video `size` of `WxH` maps to the matching aspect
+  ratio when possible. Optional `ref_asset_ids` attach reference images; `n` must be 1;
+  `response_format` is `url` (default) or `b64_json`.
+- Optional model-level `media_task_presets` and `media_task_gpu_profiles` maps keyed by kind
+  choose the preset and GPU profile. Without them, Studio uses the first declared preset for
+  the kind and its first allowed profile. The serving `engine` is unchanged; the same
+  engine may serve and handle media (1CatRT) or another engine can serve.
+- The synchronous response is
+  `{created, data: [{url}] | [{b64_json}], model, job_id, media_meta}`. A `url` is
+  `/api/media/artifacts/<job_id>` relative to the Studio management origin; use
+  `b64_json` for a self-contained response. The request is not an SSE or polling API, but
+  the job is a normal queue row: progress/logs are available in the Media workspace and
+  `GET /api/media/jobs/{id}`, and it can be cancelled there.
+- Handler-path errors: `400` `media_task_invalid_request`; `400`
+  `media_task_n_unsupported` for `n` ≠ 1; `422` `media_task_invalid_request` for manifest
+  parameter/reference validation; `503` `media_task_misconfigured` or
+  `media_task_unavailable`; `502` `media_task_failed` (with `job_id` and job error); `504`
+  `media_task_timeout` after the manifest timeout + 60 s headroom. Errors use the proxy's
+  `{error, code, detail?, job_id?}` envelope.
+
+`GET /api/engines` marks handler candidates with `media_task_handler: true` and exposes
+`media_task_kinds` entries (`id`, `label`, `endpoint`, `presets` as `[{id, label}]`,
+`gpu_profiles` as `[{id, label}]`). The model configuration's **Overview → Media tasks**
+area shows a distinct **Media task handler** selector (None = forward) plus per-kind preset
+and GPU-profile selectors. Request fields, the response example and the error table are in the
+[API reference](api-reference.md#openai-style-image-and-video-generation). The synchronous
+request→job→artifact path uses the same capability checks, durable queue and GPU lease as
+direct jobs; it adds no second worker or scheduling path.
+
 ## Media workspace
 
-Route `/media`, navigation label **Media**. The workspace is engine-neutral and driven by the
-preset/capability response.
+Route `/media`, one navigation entry **Media**, with three query-selected subtabs
+(`?view=audio`, `?view=generate` default, `?view=gallery`). The workspace is engine-neutral
+and driven by manifest/API descriptors.
 
-- **Composer** (left): mode toggle derived from the offered kinds; preset select; GPU-profile
-  select restricted to the preset's `allowed_gpu_profiles`, with live eviction/lease badges
-  from `evicts`/`leased`; reference-image dropzone and thumbnails only when the preset
-  advertises references (`Picture N` labels, reorder, click-to-insert `<Picture N>` at the
-  prompt cursor); prompt field; collapsible advanced fields rendered from `preset.params`
-  (enum/number/integer/boolean, labels, bounds, defaults). A failed capability check disables
-  submission and shows the failed checks and details.
-- **Active run** (right): subscribes to the job's `events_url`; shows the current stage label,
-  step progress when reported, elapsed time, cancel, and a collapsible live log; reloads from
-  `GET /api/media/jobs/{id}` plus the SSE snapshot after reconnecting or refreshing.
-- **Gallery**: completed `<video controls playsinline preload="metadata">` and `<img>` cards
-  with metadata badges (duration, audio sample rate, dimensions, GPU profile, wall time),
-  Download, Delete with confirmation, and **Reuse Params** (preset, GPU profile, prompt,
-  parameter values and the same reference asset ids).
+- **Audio** embeds the audio model/task UI. Primary fields stay in the form; optional nested
+  fields collapse under **Advanced options**, and preset-owned request keys (for example a
+  packaged voice id) are forwarded even when the engine schema does not declare them.
+  Completed audio clips are saved through the generic `/api/media/audio-results` store and
+  appear in Gallery; a failed save warns but leaves playback and download available in the
+  result panel. See the
+  [feature guide](features.md#media-workspace) and
+  [audio results API](api-reference.md#persist-and-browse-audio-results).
+- **Generate** embeds this runner's compose and active-run views (no inline gallery):
+  - **Composer** (left): mode toggle derived from the offered kinds; preset select;
+    GPU-profile select restricted to the preset's `allowed_gpu_profiles`, with live
+    eviction/lease badges from `evicts`/`leased`; reference-image dropzone and thumbnails only
+    when the preset advertises references (`Picture N` labels, reorder, click-to-insert
+    `<Picture N>` at the prompt cursor); prompt field; collapsible advanced fields rendered
+    from `preset.params` (enum/number/integer/boolean/string, labels, bounds, defaults). A
+    failed capability check disables submission and shows the failed checks and details.
+  - **Active run** (right): subscribes to the job's `events_url`; shows the current stage
+    label, step progress when reported, elapsed time, cancel, and a collapsible live log;
+    reloads from `GET /api/media/jobs/{id}` plus the SSE snapshot after reconnecting or
+    refreshing.
+- **Gallery** combines completed visual jobs and persisted audio results under **All** /
+  **Audio** / **Images & video** filters, each section with its own loading, retry and
+  load-more state. In **All**, an empty family is omitted for a compact view; its filter
+  still shows the empty state. Audio cards offer playback, Download, Delete and — when saved model/task
+  context exists — **Open audio** (returns to Audio with the saved `model` and `tab`).
+  Visual cards offer preview, Download, Delete with confirmation and **Reuse Params**
+  (preset, GPU profile, prompt, parameter values and the same reference asset ids, switching
+  to Generate prefilled); they show metadata badges
+  (duration, audio sample rate, dimensions, GPU profile, wall time) and use
+  `<video controls playsinline preload="metadata">` / `<img>`.
+- `/audio` deep links redirect to `/media?view=audio`, preserving the `model` and `tab` query
+  parameters; `/media` opens Generate.
 - Capability refresh re-runs the probes; queued/active jobs survive page reload because they
-  are read from the durable API, not from client storage.
+  are read from the durable API, not from client storage. **Reuse Params** carries the job
+  through the hub to Generate; **Open audio** carries the audio result's `model_id`/`task`
+  into the Audio query state.
 
 The workspace follows the shared frontend conventions (API module and store, accessible
 names/live regions, keyboard operation, responsive reflow, reduced motion).
@@ -392,12 +490,35 @@ Software/fixture tests cover lease exclusivity, overlap and eviction, fake-probe
 admission, the `503` + `Retry-After: 30` resident refusal, `one_shot_jobs` schema rejection,
 clap help scanning against checked-in `onecat` help fixtures, command argv/path safety, store
 transitions and restart sweep, process-group cancellation escalation with fake processes,
-artifact Range serving, upload validation/deduplication, SSE replay/live events, and Media
-workspace interaction with API-boundary mocks.
+artifact Range serving, upload validation/deduplication, SSE replay/live events, persisted
+audio results (type/metadata validation, newest-first pagination, audio Range/HEAD/delete),
+the unified Media hub (Audio-tab auto-save, Gallery filters/sections, Open audio, Reuse
+Params, `/audio` redirect, preset-owned audio request keys, collapsed **Advanced options**,
+compact empty-family **All** view), and Media workspace/task-handler selectors with
+API-boundary mocks, plus seven Chromium Playwright Media-hub journeys (axe scans on
+Generate, Reuse, Gallery and Audio-tab) and a separate Chromium journey for the model-config
+Media task handler. OpenAI-style endpoint coverage includes
+manifest parameter mapping and aliases, `url`/`b64_json` responses, `n` and validation
+errors, management-origin passthrough, and byte-identical plain forwarding when no media
+task handler is selected; model-level media task keys are exercised through proxy command
+validation.
 
-They do not prove that a real `onecat 2.1.0` binary loads its CUDA backend on V100 GPUs,
-generates valid 24 fps/32 kHz media, drains real VRAM, or runs within the manifest timeout.
-Those remain real-hardware acceptance checks. See
-[media job runner validation boundary](media-job-runner-validation.md) for the software vs
-hardware split, the hardware checklist, and the upstream v2.1.0 sources that ground the
-1CatRT declaration.
+**Real hardware (2026-12-28, isolated Unraid dev container, 4× V100 TP4, 1CatRT 2.1.0,
+audio.cpp 0.9.9; production untouched).** `onecat --version` was `onecat 2.1.0`; doctor
+reported ABI 20401/sm70 `healthy: true` when restricted to devices 0–3 (all five host GPUs
+visible was unhealthy because the RTX 3090 Ti is SM86). Real jobs completed: management-origin
+OpenAI image (`url`, 1024×1024) in 34.75 s and video (`b64_json`, 3 s) in 67.66 s; Media UI
+image in 34.156 s and video in 67.974 s (864×480, 3.042 s, 24 fps, H.264 + AAC 32 kHz stereo);
+audio.cpp 0.9.9 PocketTTS 4.56 s / 24 kHz mono WAV was saved through `/api/media/audio-results`
+and shown in Gallery. The real video CLI emitted only `load` and final JSON, so the UI
+progressed loading → muxing → completed (image emitted loading → encoding → saving); do not
+claim real per-step video progress. The hardware run also found and fixed ready/health and
+probe-device visibility, media task keys through proxy validation, voice-preset `voice_id`
+forwarding, compact Audio/Gallery layouts and the 390 px ModelConfig overflow.
+
+Not established by that run: TP2 / `--compact`, exhaustive aspect-ratio/duration/reference
+coverage, real lease eviction or `503`/cancel/recovery/timeout, hardware plain-forward (no
+runnable serving image/video engine in the dev snapshot), VRAM-drain/throughput benchmarks,
+Firefox/WebKit, or a manual screen-reader session. See
+[media job runner validation boundary](media-job-runner-validation.md#real-hardware-validation-2026-12-28)
+for the full record, remaining checks and upstream v2.1.0 sources.

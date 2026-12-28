@@ -34,6 +34,8 @@ The management route and schema tables below describe the checked-in [OpenAPI do
 | `/v1/embeddings`         | Forward a compatible embedding request.                             |
 | `/v1/audio/…`            | Forward the selected engine's supported audio routes.               |
 | `/audioapi/v1/tasks/run` | Dispatch a compatible generic audio-task request.                   |
+| `/v1/images/generations`  | OpenAI-style image generation: enqueue a media job when the model selects a media task handler, otherwise plain-forward to the serving engine. |
+| `/v1/videos/generations`  | OpenAI-style video generation: enqueue a media job when the model selects a media task handler, otherwise plain-forward to the serving engine. |
 | `/upstream/{model}/…`    | Forward a concrete model-scoped engine API path.                    |
 | `/ui/{model}/…`          | Model-scoped engine UI transport with its authorization policy.     |
 | `/v/…`                   | Forward a versionless path after route-prefix rewriting.            |
@@ -43,6 +45,113 @@ Forwarded engine paths retain their engine-specific method, body, and response c
 The server-wide discovery routes (`/version`, `/props`, `/v1/props`, `/api/tags`, `/api/show`, `/api/v1/models`, `/v1/models/{model}`) do not identify a model in their path. Studio renders them from the accessible catalog so discovery probes never cold-start an engine. For `/version`, `/props` and `/v1/props`, an already-running engine's answer is preferred; a 404/405 or non-JSON reply falls back to the synthesized compatibility shape. `/api/tags`, `/api/show`, `/api/v1/models` and `/v1/models/{model}` are always Studio-owned catalog views. Listing routes require the `models:read` scope and remain subject to a key's model restrictions.
 
 The Studio management API supplies proxy administration: lifecycle, per-model unload/preload/reload, logs, request history, and key policy. Inference keys do not grant these management actions. Model listing and running-model visibility respect the requesting key's restrictions.
+
+### OpenAI-style image and video generation
+
+`POST /v1/images/generations` and `POST /v1/videos/generations` are available on both the
+native inference origin (`:2000`) and the Studio management origin (`:8080` / `:8081`). The
+management origin forwards these paths to the native proxy, so model routing and task logic
+live once; inbound `/v1` authorization follows the existing management-origin rules. The
+request must resolve its `model` as usual; inference-key scope/model restrictions are
+checked before deciding whether to handle or forward the request.
+
+A model's configuration can select a separate one-shot **media task handler** engine: an
+engine that declares `one_shot_jobs` (currently `1catrt`). These model-level fields sit
+beside the unchanged serving `engine`/`engines` selection:
+
+| Field | Meaning |
+| --- | --- |
+| `media_task_handler` | Handler engine id, or `""`/absent to plain-forward both endpoints untouched to the serving engine (the default). |
+| `media_task_presets` | Optional `{kind: preset_id}` override, for example `{"video": "minimax_h3_ref2va_turbo8", "image": "minimax_h3_image"}`. Defaults to the first declared preset for that kind on the selected handler. |
+| `media_task_gpu_profiles` | Optional `{kind: gpu_profile_id}` override, for example `{"video": "v100_tp4"}`. Defaults to the first allowed profile of the resolved preset. |
+
+`GET /api/engines` marks handler candidates with `media_task_handler: true` and lists
+`media_task_kinds: [{id, label, endpoint, presets: [{id, label}], gpu_profiles: [{id, label}]}]`.
+The model configuration's **Overview → Media tasks** area uses this metadata for the **Media
+task handler** selector (None = forward) and the per-kind preset and GPU-profile selectors.
+Selecting the same engine for serving and as handler is allowed (for example 1CatRT for
+both); selecting another engine as the handler leaves the serving engine and its launch
+unchanged.
+
+**With a handler selected**, the request is translated into a normal media job and the call
+waits for that job to reach a terminal state:
+
+| Request field | Mapping |
+| --- | --- |
+| `model` | Resolves the model as usual; its `media_task_handler` selects the handler. |
+| `prompt` | Required non-empty string, capped by the preset prompt `max_length`; no NUL bytes. |
+| manifest parameters | Image: `size`, `seed`, `literal_prompt`. Video: `aspect_ratio`, `megapixels`, `duration`, `steps`, `sol_vae`. Omitted values use the preset defaults. |
+| aliases | Video `seconds` → `duration` when `duration` is absent; video `size: WxH` → the matching declared `aspect_ratio` when `aspect_ratio` is absent (exact or near-exact ratio; an unmatched size is ignored). |
+| `ref_asset_ids` | Optional uploaded reference asset ids where the preset accepts them (video for the current 1CatRT manifest). |
+| `n` | Must be 1; a larger integer is rejected with `400` `media_task_n_unsupported`, and a non-positive/non-integer value with `400` `media_task_invalid_request`. |
+| `response_format` | `url` (default) or `b64_json`. |
+
+Only declared manifest parameters and the aliases above reach the job; other body fields are
+ignored. Reference images must first be uploaded through `POST /api/media/assets`; the
+generation request accepts only their content-addressed `ref_asset_ids`, never paths or
+URLs.
+
+The `200` response is OpenAI-shaped plus job identity and verified media metadata:
+
+```json
+{
+  "created": 1767000000,
+  "data": [{"url": "/api/media/artifacts/<job_id>"}],
+  "model": "REQUESTED_MODEL",
+  "job_id": "<job_id>",
+  "media_meta": {"width": 1344, "height": 768, "duration": 5.0, "audio_sample_rate": 32000}
+}
+```
+
+`created` is Unix seconds, `model` echoes the requested model name, and `data` has one
+entry. With `response_format: "b64_json"`, `data[0]` is `{"b64_json": "<base64>"}` (the
+artifact bytes) instead of a `url`. A `url` is relative to the Studio management origin:
+prefix it with that origin (for example `http://localhost:8080`); callers that need a
+self-contained response can request `b64_json`.
+
+The call is synchronous — it is not an SSE or polling API. It enqueues the job, waits for a
+terminal state, and returns; the wait is the handler's manifest timeout plus 60 s of
+headroom (3660 s for 1CatRT). Progress and logs remain visible in the Media workspace and
+through `GET /api/media/jobs/{job_id}`; the job is a normal row in the durable queue and may
+be cancelled there.
+
+Handler-path errors:
+
+| Status | Code | Meaning |
+| --- | --- | --- |
+| `400` | `media_task_invalid_request` | Invalid JSON/body, prompt, `response_format`, or non-positive/non-integer `n`. |
+| `400` | `media_task_n_unsupported` | Integer `n` is greater than 1. |
+| `422` | `media_task_invalid_request` | Manifest parameter or reference validation failed during job creation (for example an out-of-enum `size`, a bounds violation, an unknown reference asset, or references a preset does not accept). |
+| `502` | `media_task_failed` | The job failed or was cancelled, the artifact could not be read, or job creation failed; includes `job_id` whenever a job exists and the error text. |
+| `503` | `media_task_misconfigured` | The handler, kind, preset or GPU profile is stale/invalid for the model; `detail` carries `model_id`, `handler`, `kind` and `reason`. |
+| `503` | `media_task_unavailable` | The handler engine capability is not ready (for example 1CatRT 2.1.0 / ABI 20401 / healthy-doctor checks failed); `detail` carries the capability report. |
+| `504` | `media_task_timeout` | The job did not finish within the manifest timeout + 60 s; includes `job_id` and `detail: {status, timeout_seconds}`. |
+
+Handler errors keep the proxy's existing envelope, not OpenAI's nested `error` object:
+
+```json
+{
+  "error": "Media task handler is misconfigured for model 'MODEL_ID': ...",
+  "code": "media_task_misconfigured",
+  "detail": {"model_id": "MODEL_ID", "handler": "1catrt", "kind": "video", "reason": "..."}
+}
+```
+
+`detail` is omitted for simple validation messages and `job_id` is added whenever a job
+exists.
+
+**With no handler selected** (`media_task_handler` empty or absent), both paths take the
+native proxy's existing plain-forward path unchanged: the request is forwarded to the
+serving engine so native image/video generation endpoints (for example SGLang's) keep
+working, and no media job is created. The management-origin routes use the same handler.
+
+**Real-hardware check (2026-12-28, 4× V100 TP4, 1CatRT 2.1.0).** Management-origin image
+(`size: "1024x1024"`, `n: 1`, `response_format: "url"`) returned `200` in 34.75 s (PNG
+1,607,724 B); native-origin image (`url`) returned `200` in 33.79 s (2,023,547 B).
+Management-origin video (`seconds: 3`, `size: "864x480"`, `megapixels: 0.4`, `steps: 8`,
+`response_format: "b64_json"`) returned `200` in 67.66 s (valid MP4 1,999,490 B; 864×480,
+3.042 s, 24 fps, H.264 + AAC 32 kHz stereo). These are smoke results, not an exhaustive
+matrix; see the [validation boundary](media-job-runner-validation.md#real-hardware-validation-2026-12-28).
 
 ## Common management workflows
 
@@ -79,6 +188,38 @@ beside `engine` and `engines`; they apply regardless of the selected engine.
 Older rows that stored these fields inside engine sections are read from the
 active engine section and saved in the model-level shape on the next write.
 Legacy names inside submitted engine sections are accepted and hoisted.
+
+Three optional model-level fields configure one-shot media routing without changing the
+serving engine: `media_task_handler` (handler engine id; `""` or absent keeps plain
+forwarding of `/v1/images/generations` and `/v1/videos/generations` to the serving engine),
+and the optional `media_task_presets` / `media_task_gpu_profiles` maps keyed by kind. For
+example:
+
+```json
+{
+  "engine": "sglang",
+  "media_task_handler": "1catrt",
+  "media_task_presets": {
+    "image": "minimax_h3_image",
+    "video": "minimax_h3_ref2va_turbo8"
+  },
+  "media_task_gpu_profiles": {
+    "image": "v100_tp2",
+    "video": "v100_tp4"
+  }
+}
+```
+
+Only engines declaring `one_shot_jobs` can be selected as the handler (currently `1catrt`).
+The serving `engine`/`engines` selection stays independent, so a model can serve text on one
+engine and use 1CatRT for media; the handler runs the preset's server-side model path and
+does not require handler/serving-engine compatibility. See
+[OpenAI-style image and video generation](#openai-style-image-and-video-generation).
+
+Setting `media_task_handler` to `""` (or clearing it) returns the model to plain forwarding
+and removes the override maps. Changing to a different handler without supplying new maps
+drops the previous handler's maps; an explicit empty map clears one. Invalid handler, preset
+or GPU-profile selections are rejected when the configuration is saved.
 
 Save records desired model configuration. Engine launch changes use the runtime plan/apply flow. API aliases and request presets participate in live native routing. See [model identity and aliases](features.md#model-identity-and-aliases).
 
@@ -212,11 +353,12 @@ Submit to `POST /api/benchmarks/run` for a running compatible model. Read result
 
 ### Run a media job
 
-Media jobs are management-created, one-shot CLI runs on exclusively leased GPUs. For the
-current `1catrt` manifest they are `onecat video` and `onecat image`; there is no
-inference-style media endpoint. A job is durable: `queued → evicting_gpus → running →
-postprocessing → completed | failed | cancelled`. One job runs at a time; later submissions
-wait in `queued` and are claimed oldest-first.
+Media jobs are one-shot CLI runs on exclusively leased GPUs. They are created through this
+management API or the Media workspace, or by the OpenAI-style generation endpoints described
+above; for the current `1catrt` manifest they are `onecat video` and `onecat image`. A job
+is durable: `queued → evicting_gpus → running → postprocessing → completed | failed | cancelled`.
+One job runs at a time; later submissions wait in `queued` and are claimed
+oldest-first.
 
 1. `GET /api/media/presets[?refresh=true]` returns engine capability checks, presets,
    parameter descriptors and GPU profiles. `?refresh=true` re-probes after installing or
@@ -261,7 +403,7 @@ rejected, not ignored.
 | Object | Fields |
 | --- | --- |
 | top level | `ready` (true when any engine capability is ready), `capabilities[]`, `presets[]`, `gpu_profiles[]`, `generated_at` |
-| capability | `engine_id`, `engine_label`, `ready`, `probed_at`, `checks[{id, label, status, detail}]`, `binary_path`, `error` |
+| capability | `engine_id`, `engine_label`, `ready`, `probed_at`, `checks[{id, label, status, detail}]`, `binary_path`, `timeout`, `error` |
 | preset | `id`, `label`, `description`, `kind`, `kind_label`, `engine_id`, `engine_label`, `subcommand`, `defaults`, `params[]`, `allowed_gpu_profiles`, `max_reference_images`, `prompt{label, required, max_length, placeholder}`, `output{mode, artifact, mime_type, media_kind, pattern}`, `stages[{id, label}]` |
 | parameter | `key`, `label`, `type` (`enum`, `integer`, `number`, `boolean`, `string`), `default`, `choices`, `min`, `max`, `step`, `description`, `placeholder`, `unit` |
 | GPU profile | `id`, `label`, `engine_id`, `devices`, `flags`, `safety_floor_mib`, `evicts` (resident model ids this profile would stop), `leased` (an overlapping lease is active) |
@@ -364,10 +506,84 @@ This is separate from the media job API's own `503`: the job was already accepte
 running while the inference request is refused. Ordinary registry failures stay `502`, and
 VRAM admission stays `409` (`INSUFFICIENT_VRAM`).
 
+### Persist and browse audio results
+
+The **Media → Audio** tab saves completed audio outputs through the generic
+`/api/media/audio-results` endpoints; the **Media → Gallery** tab lists them together with
+completed visual jobs. Any audio-producing surface can use the same API: metadata is opaque
+caller-supplied text and the file format is detected from its bytes, so no engine is named
+here.
+
+1. Upload with `POST /api/media/audio-results` as multipart `file` plus optional metadata:
+
+```bash
+curl -X POST http://localhost:8080/api/media/audio-results \
+  -F file=@speech.wav \
+  -F label='Speech take 1' \
+  -F model_id=AUDIO_MODEL_ID -F model_label='Audio model' \
+  -F task=tts -F task_label='Text to speech' \
+  -F prompt='Hello from Studio' \
+  -F input_json='{"voice":"default"}' \
+  -F sample_rate=32000 -F channels=1
+```
+
+`201` returns the stored result; `url` is `/api/media/audio-results/<id>/audio`.
+
+2. `GET /api/media/audio-results?limit=50&offset=0` lists results newest first as
+   `{items, total, limit, offset}` (`limit` 1–100, default 50; `offset` ≥ 0).
+3. `GET /api/media/audio-results/{audio_id}` returns metadata. `GET` or
+   `HEAD /api/media/audio-results/{audio_id}/audio` returns inline audio with its canonical
+   MIME type and `Content-Disposition` filename; it is a `FileResponse`, so Range requests
+   receive `206 Partial Content` for playback and scrubbing.
+4. `DELETE /api/media/audio-results/{audio_id}` removes the row and audio file and returns
+   `204`.
+
+Result fields (metadata, list items and upload response):
+
+| Field | Meaning |
+| --- | --- |
+| `id` | 32-char lowercase UUID hex. |
+| `kind` | Always `"audio"`. |
+| `label` | Display label; default `Audio`. |
+| `filename` | Sanitized display/download basename with the canonical audio extension. |
+| `mime_type` | Canonical detected MIME (`audio/wav`, `audio/mpeg`, `audio/ogg`, `audio/flac`, `audio/mp4`, `audio/aac`, `audio/webm`, `audio/x-matroska`). |
+| `size` | File size in bytes. |
+| `duration_s` | Seconds parsed from a WAV header; `null` when unavailable. |
+| `model_id`, `model_label`, `task`, `task_label` | Opaque caller metadata (empty strings when omitted). |
+| `prompt` | Prompt text carried with the result (empty string when omitted). |
+| `input` | Parsed `input_json` object, or `null`. |
+| `sample_rate`, `channels` | From a WAV header when present, otherwise from the supplied form values or `null`. |
+| `created_at` | UTC ISO timestamp. |
+| `url` | `/api/media/audio-results/<id>/audio` (playback/download). |
+
+Upload form fields:
+
+| Field | Required | Notes |
+| --- | --- | --- |
+| `file` | yes | Audio bytes, ≤ 256 MiB inclusive. WAV, MP3, Ogg/Opus, FLAC, M4A/AAC and WebM/Matroska are recognized; magic bytes decide first, with a trusted `audio/*` content type plus safe audio extension used only as a fallback. |
+| `label` | no | Display label; default `Audio`; max 200 characters. |
+| `filename` | no | Display/download basename override; max 200 characters; sanitized and given the canonical detected extension. |
+| `model_id`, `model_label`, `task`, `task_label` | no | Opaque metadata strings; max 256 characters each. |
+| `prompt` | no | Max 200,000 characters. |
+| `input_json` | no | JSON object string; max 1 MiB serialized; invalid JSON or a non-object is `400`. |
+| `sample_rate`, `channels` | no | Positive integers; used as a fallback when the WAV header does not supply them. |
+
+Empty or unsupported audio is `400`; an upload over 256 MiB is `413`; overlong metadata,
+invalid numeric form fields or invalid `input_json` is `400`; a missing multipart `file` or
+invalid `limit`/`offset` is `422`. Unknown or malformed audio ids are `404` for metadata,
+audio and delete. Results are immutable (upload/list/get/audio/delete; no update endpoint).
+They are stored in `<media>/audio_results.sqlite3` (`media_audio_results` table) with files at
+`<media>/audio/<id>.<ext>`, separate from the media job database.
+
+Real-hardware check: a Media → Audio task on audio.cpp 0.9.9 PocketTTS produced a 4.56 s
+24 kHz mono WAV (218,924 B) that was saved automatically through this API and appeared in
+Gallery after a page reload.
+
 ## HTTP errors and operation outcomes
 
 | Status        | Typical meaning                                                                                                              |
 | ------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| `201`         | Created: a persisted audio result was uploaded.                                                                              |
 | `202`         | Accepted: a media job was created and queued.                                                                                |
 | `400`         | Invalid option, mode, key policy, or operation input.                                                                        |
 | `401` / `403` | Authentication, scope, model-access, or administrative permission failure.                                                   |
@@ -376,7 +592,9 @@ VRAM admission stays `409` (`INSUFFICIENT_VRAM`).
 | `413`         | Request/backup/upload size limit (including a media asset over 20 MiB).                                                      |
 | `422`         | Schema validation or model/runtime/manifest-parameter validation failure.                                                     |
 | `429`         | Queue, rate, concurrency, or quota rejection.                                                                                |
+| `502`         | Upstream/engine failure, or a media task job failed or was cancelled (`media_task_failed`).                                  |
 | `503`         | Media engine capability unavailable, or a resident-model inference start overlapping a held media GPU lease (`Retry-After: 30`). |
+| `504`         | Request or media task wait timeout (`media_task_timeout`).                                                                    |
 | `5xx`         | Persistence, proxy/upstream, installation/runtime, or service failure requiring the returned detail/outcome to be inspected. |
 
 Error shapes vary by endpoint: FastAPI validation errors use `detail`; service errors can also carry `code`, `error`, revision/state tokens, operation IDs, or persistence commitment information. A task cancellation acknowledgement and an uncertain persistence response require their corresponding state checks.
@@ -384,6 +602,8 @@ Error shapes vary by endpoint: FastAPI validation errors use `detail`; service e
 A proxy cold start refused by GPU admission returns `409` with `code: "INSUFFICIENT_VRAM"` and a detail object containing the model, decision, estimate source/confidence, per-device free/required/deficit values and remediation. Storage cleanup uses `400` for an unknown category, missing unit, report-only category or missing confirmation, and `409` for a stale plan, an oversized scope or a concurrent cleanup (`STORAGE_PLAN_STALE`, `STORAGE_SCOPE_TOO_LARGE`, `ACTION_IN_FLIGHT`).
 
 Media jobs use `202` for an accepted job, `409` when cancelling a `completed`/`failed` job or deleting a `queued`/active job, and `422` for manifest-derived prompt, parameter, preset, GPU-profile or reference validation. `POST /api/media/jobs` returns `503` with `detail.code: "MEDIA_ENGINE_UNAVAILABLE"` when the engine capability checks are not ready. While a media job holds a GPU lease, a resident-model start that would overlap it returns `503` with `code: "GPU_LEASE_BUSY"`, a structured detail body and `Retry-After: 30`; no engine is spawned. Artifact GET/HEAD uses `FileResponse` and supports Range/`206`; `404` means the job is unknown, not completed, or the artifact file is missing. See [Run a media job](#run-a-media-job).
+
+With a media task handler, `/v1/images/generations` and `/v1/videos/generations` return `400` (`media_task_invalid_request`; `media_task_n_unsupported` for integer `n` other than 1), `422` (`media_task_invalid_request` for manifest parameter/reference validation), `502` (`media_task_failed`, including `job_id` and the job error), `503` (`media_task_misconfigured` or `media_task_unavailable`) and `504` (`media_task_timeout`). With no handler selected, the endpoints keep the native proxy's ordinary forwarding status and error semantics. See [OpenAI-style image and video generation](#openai-style-image-and-video-generation).
 
 ## Management endpoint catalog
 
@@ -491,6 +711,13 @@ engines).
 | PUT    | `/api/engines/{engine_id}/versions/{version_id}/build-config` | Generic Engine Save Version Build Config | Body `{"build_config": {...}}`                                 |
 | GET    | `/api/engines/{engine_id}/audio/contract`                     | Audio Integration Contract          | audio.cpp only; composed contract for the active version             |
 
+Descriptors for engines that declare `one_shot_jobs` also carry `media_task_handler: true`
+and `media_task_kinds` entries (`id`, `label`, `endpoint`, `presets` as `[{id, label}]`,
+`gpu_profiles` as `[{id, label}]`). The model-configuration UI uses these lists for its
+**Media task handler** selector and the per-kind preset and GPU-profile selectors; an engine
+without the section is not offered as a handler. See
+[OpenAI-style image and video generation](#openai-style-image-and-video-generation).
+
 ### engine-versions
 
 Canonical cross-engine version list. Engine-scoped reads and mutations live
@@ -551,6 +778,12 @@ with that module.
 | DELETE | `/api/media/jobs/{job_id}`         | Delete Media Job        | `job_id` path required                                              | —                                                          | 204                |
 | GET    | `/api/media/artifacts/{job_id}`    | Get Media Artifact      | `job_id` path required                                              | —                                                          | 200: any           |
 | HEAD   | `/api/media/artifacts/{job_id}`    | Head Media Artifact     | `job_id` path required                                              | —                                                          | 200: any           |
+| POST   | `/api/media/audio-results`         | Create Audio Result     | —                                                                   | Body_create_audio_result_api_media_audio_results_post (multipart/form-data) | 201: AudioResultResponse |
+| GET    | `/api/media/audio-results`         | List Audio Results      | `limit` query optional; `offset` query optional                     | —                                                          | 200: AudioResultListResponse |
+| GET    | `/api/media/audio-results/{audio_id}` | Get Audio Result     | `audio_id` path required                                            | —                                                          | 200: AudioResultResponse |
+| GET    | `/api/media/audio-results/{audio_id}/audio` | Get Audio Result Audio | `audio_id` path required                                       | —                                                          | 200: any           |
+| HEAD   | `/api/media/audio-results/{audio_id}/audio` | Head Audio Result Audio | `audio_id` path required                                      | —                                                          | 200: any           |
+| DELETE | `/api/media/audio-results/{audio_id}` | Delete Audio Result | `audio_id` path required                                            | —                                                          | 204                |
 
 Media routes are management-authorized under `/api/media`. `POST /api/media/jobs` returns
 `202`; `DELETE` requires a terminal job (`409` while queued/active); `POST .../cancel` returns
@@ -558,6 +791,25 @@ Media routes are management-authorized under `/api/media`. `POST /api/media/jobs
 serving. The SSE stream emits `snapshot`, `log`, `progress`, `status` (hub-defined) and
 `done`. See [Run a media job](#run-a-media-job) for payloads, the media-specific status table
 and the resident-model `503` + `Retry-After: 30` lease refusal.
+
+Persisted audio results use their own generic endpoints under `/api/media/audio-results`;
+`POST` returns `201`, listing is newest-first with `limit`/`offset`, playback/download is an
+inline `FileResponse` with Range/`206` and HEAD, and `DELETE` returns `204`. See
+[Persist and browse audio results](#persist-and-browse-audio-results).
+
+### media-openai-proxy
+
+| Method | Path                       | Operation                | Parameters | Request body | Success  |
+| ------ | -------------------------- | ------------------------ | ---------- | ------------ | -------- |
+| POST   | `/v1/images/generations`   | Proxy Image Generations  | —          | —            | 200: any |
+| POST   | `/v1/videos/generations`   | Proxy Video Generations  | —          | —            | 200: any |
+
+These management-origin routes pass through to the native inference proxy, which resolves the
+model and either enqueues a media task job or keeps the existing plain-forward path. Request
+and response fields, the model-level task-handler selection and the `400`/`422`/`502`/`503`/
+`504` errors are described in
+[OpenAI-style image and video generation](#openai-style-image-and-video-generation). The same
+paths are also native inference routes at `:2000`.
 
 ### metrics
 
@@ -735,6 +987,12 @@ Path, query, header, and cookie fields below use the current OpenAPI definitions
 | `GET /api/media/presets`                                          | `refresh`                  | query    | boolean         | no       | false       | —                               |
 | `HEAD /api/media/artifacts/{job_id}`                              | `job_id`                   | path     | string          | yes      | —           | —                               |
 | `POST /api/media/jobs/{job_id}/cancel`                            | `job_id`                   | path     | string          | yes      | —           | —                               |
+| `DELETE /api/media/audio-results/{audio_id}`                      | `audio_id`                 | path     | string          | yes      | —           | —                               |
+| `GET /api/media/audio-results`                                    | `limit`                    | query    | integer         | no       | 50          | minimum: 1; maximum: 100        |
+| `GET /api/media/audio-results`                                    | `offset`                   | query    | integer         | no       | 0           | minimum: 0                      |
+| `GET /api/media/audio-results/{audio_id}`                         | `audio_id`                 | path     | string          | yes      | —           | —                               |
+| `GET /api/media/audio-results/{audio_id}/audio`                   | `audio_id`                 | path     | string          | yes      | —           | —                               |
+| `HEAD /api/media/audio-results/{audio_id}/audio`                  | `audio_id`                 | path     | string          | yes      | —           | —                               |
 | `POST /api/model-catalog/tasks/{task_id}/cancel`                  | `task_id`                  | path     | string          | yes      | —           | —                               |
 | `DELETE /api/model-config-templates/{template_id}`                | `template_id`              | path     | string          | yes      | —           | —                               |
 | `PUT /api/model-config-templates/{template_id}`                   | `template_id`              | path     | string          | yes      | —           | —                               |
@@ -817,6 +1075,37 @@ Fields use OpenAPI types/constraints plus service-supported values for runtime m
 | `persist`         | boolean         | no       | false    | —                                                |
 | `template_id`     | string          | yes      | —        | —                                                |
 
+### AudioResultListResponse
+
+| Field    | Type                         | Required | Default | Constraints |
+| -------- | ---------------------------- | -------- | ------- | ----------- |
+| `items`  | array of AudioResultResponse | no       | —       | —           |
+| `limit`  | integer                      | no       | 50      | —           |
+| `offset` | integer                      | no       | 0       | —           |
+| `total`  | integer                      | no       | 0       | —           |
+
+### AudioResultResponse
+
+| Field         | Type           | Required | Default | Constraints |
+| ------------- | -------------- | -------- | ------- | ----------- |
+| `channels`    | integer or null| no       | —       | —           |
+| `created_at`  | string         | yes      | —       | —           |
+| `duration_s`  | number or null | no       | —       | —           |
+| `filename`    | string         | yes      | —       | —           |
+| `id`          | string         | yes      | —       | —           |
+| `input`       | object or null | no       | —       | —           |
+| `kind`        | `audio`        | no       | "audio" | —           |
+| `label`       | string         | yes      | —       | —           |
+| `mime_type`   | string         | yes      | —       | —           |
+| `model_id`    | string         | no       | ""      | —           |
+| `model_label` | string         | no       | ""      | —           |
+| `prompt`      | string         | no       | ""      | —           |
+| `sample_rate` | integer or null| no       | —       | —           |
+| `size`        | integer        | yes      | —       | —           |
+| `task`        | string         | no       | ""      | —           |
+| `task_label`  | string         | no       | ""      | —           |
+| `url`         | string         | yes      | —       | —           |
+
 ### BackupApplyResponse
 
 | Field     | Type   | Required | Default | Constraints |
@@ -886,6 +1175,22 @@ Fields use OpenAPI types/constraints plus service-supported values for runtime m
 | `prompt`     | string  | no       | "Reply with a short description of the sky." | minLength: 1; maxLength: 1000 |
 | `repeats`    | integer | no       | 1                                            | minimum: 1.0; maximum: 5.0    |
 | `warmup`     | integer | no       | 0                                            | minimum: 0.0; maximum: 3.0    |
+
+### Body_create_audio_result_api_media_audio_results_post
+
+| Field         | Type           | Required | Default | Constraints |
+| ------------- | -------------- | -------- | ------- | ----------- |
+| `channels`    | string or null | no       | —       | —           |
+| `file`        | string         | yes      | —       | —           |
+| `filename`    | string or null | no       | —       | —           |
+| `input_json`  | string or null | no       | —       | —           |
+| `label`       | string or null | no       | —       | —           |
+| `model_id`    | string or null | no       | —       | —           |
+| `model_label` | string or null | no       | —       | —           |
+| `prompt`      | string or null | no       | —       | —           |
+| `sample_rate` | string or null | no       | —       | —           |
+| `task`        | string or null | no       | —       | —           |
+| `task_label`  | string or null | no       | —       | —           |
 
 ### Body_upload_media_asset_api_media_assets_post
 
@@ -1289,4 +1594,7 @@ The progress parser may add `updated_at`; extra fields are preserved.
 - [Media job routes](../backend/media/routes.py), [service](../backend/media/service.py), [runner](../backend/media/runner.py)
 - [Media manifest projection](../backend/media/manifest.py), [capability probes](../backend/media/capabilities.py), [command builder](../backend/media/command.py)
 - [Media store](../backend/media/store.py), [assets](../backend/media/assets.py), [events](../backend/media/events.py), [artifact verification](../backend/media/ffprobe.py)
+- [Audio result store](../backend/media/audio_results.py), [audio result routes](../backend/media/audio_routes.py)
+- [OpenAI-style media task mapping and errors](../backend/media/openai_tasks.py), [management-origin passthrough](../backend/media/openai_proxy.py)
+- [Model-level media task fields](../backend/models/config.py), [engine task-handler metadata](../backend/routes/engines.py)
 - [Shared GPU lease coordinator](../backend/proxy/studio/leases.py), [1CatRT one-shot declaration](../backend/engines/definitions/1catrt.yaml)

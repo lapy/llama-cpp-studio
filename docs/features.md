@@ -10,8 +10,7 @@ This guide describes the implementation in the working tree. Engine-specific mod
 | ------------------- | --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
 | Models              | `/models`             | Browse installed models, filter and sort, inspect status and files, configure, connect, start, stop, warm, and delete.                      |
 | Search              | `/search`             | Search model providers and the normalized package catalog, inspect artifacts, choose quantizations and companions, and download or install. |
-| Audio               | `/audio`              | Select an audio model, edit request inputs, manage voice/reference choices, run supported tasks, and inspect outputs.                       |
-| Media               | `/media`              | Run one-shot `onecat video` / `onecat image` presets on exclusive V100 leases, watch stage/step/log progress, and inspect or reuse outputs. |
+| Media               | `/media`              | Unified hub: **Audio** (models, speech/transcription/generic tasks, voices, references), **Generate** (one-shot video/image jobs), and **Gallery** (persisted audio + visual results). |
 | Engines             | `/engines`            | Install, build, activate, scan, update, and remove inference engine versions; edit build and install settings.                              |
 | Proxy               | `/proxy`              | Observe traffic and processes, manage inference keys and policies, configure live routing, and control serving limits and lifecycle.        |
 | System              | `/system`             | Inspect diagnostics, hardware, CUDA installations, configuration backup, and configuration history.                                         |
@@ -20,6 +19,37 @@ This guide describes the implementation in the working tree. Engine-specific mod
 The header contains the Studio orbital mark, workspace navigator, proxy status, activity access, and theme switch. The navigator supports keyboard search. Desktop and mobile layouts expose the same workspaces. Page headings stay compact; the information control opens page guidance. Configuration fields use information tooltips for descriptions and inline text for engine defaults. Focusable controls, status announcements, unsaved-change prompts, and actionable error states support keyboard workflows.
 
 The footer shows compact application/service status and a link to System. Activity notifications carry progress for downloads, builds, installations, scans, and other background work. Views display freshness and connection state so a last observation is distinguishable from a verified live result.
+
+## Media workspace
+
+**Media** (`/media`) is the single workspace for audio, image, and video generation and their
+outputs. Three subtabs share one navigation entry, selected by `?view=audio`,
+`?view=generate` (default), or `?view=gallery`:
+
+| Tab | Behavior |
+| --- | --- |
+| **Audio** | Embeds the audio model/task UI: model selector, Speech/Transcribe and discovered generic task panels, voice and reference-audio controls, result playback and download. Completed audio clips are saved automatically to Gallery. |
+| **Generate** | Embeds the one-shot media composer and active-run view without an inline gallery: preset and GPU profile, prompt, reference images, advanced parameters, live stage/step/log and cancel. |
+| **Gallery** | Combines every completed output with **All** / **Audio** / **Images & video** filters. Audio results offer playback, Download, **Open audio** (when saved model/task context exists) and Delete; visual jobs offer preview, Download, **Reuse Params** and Delete. |
+
+**Open audio** on an audio card returns to the Audio tab with the saved `model` and `tab`
+query values. **Reuse Params** on a visual job switches to Generate prefilled with that
+job's preset, GPU profile, prompt, parameters and reference assets. Both sections load
+independently and have their own retry and load-more controls; **Refresh gallery** refreshes
+both. In **All**, an empty family is omitted for a compact view; selecting that family's
+filter still shows its empty state.
+
+Audio results are stored through the generic `/api/media/audio-results` endpoints:
+upload/list/metadata/audio/delete, with playback and download served inline with Range
+support. The list is newest-first and exposes `id`, `kind='audio'`, `label`, `filename`,
+`mime_type`, `size`, `duration_s`, `model_id`, `model_label`, `task`, `task_label`, `prompt`,
+`input`, `sample_rate`, `channels`, `created_at` and `url`. Audio uploads are limited to
+256 MiB and WAV/MP3/Ogg/FLAC/M4A/AAC/WebM audio; WAV headers supply duration, sample rate and
+channels when available. See [persist and browse audio results](api-reference.md#persist-and-browse-audio-results).
+
+`/audio` deep links redirect to `/media?view=audio`, preserving `model` and `tab`; a plain
+`/media` opens Generate. The workspace and audio gallery contain no engine-specific logic:
+labels and context come from API metadata and descriptors.
 
 ## Inference engines
 
@@ -62,7 +92,7 @@ ReVolta is a release-first V100/SM70 vLLM fork distributed as the `revolta` whee
 
 NInfer-All is a native CUDA engine for NVIDIA GPUs with its own `.ninfer` artifact format. Its definition declares a GitHub release-archive install (Linux x64 dual-CUDA 12.9/13.4 package, split zstd archive with SHA-256 verification) and a bundled manifest catalog provider. Catalog installs fetch the pinned `.ninfer` file plus any required n-gram/Engram table, base model, loop adapter and recommended launch config, verify size and digest, and record the model with `ninfer_all` configuration. Required companion files are passed through the profile's declared `companion_args`. When a model's `vision` setting is enabled, its compatibility capability metadata includes image input (Ollama `vision`, LM Studio `vlm`); otherwise it stays text-only. The upstream model/config snapshot is pinned in the repository; refreshing upstream additions is a deliberate catalog snapshot update. See [NInfer-All engine](ninfer-all-engine.md) for the contract and validation limits.
 
-1CatRT is the Rust 2024 / AOT CUDA SM70 rewrite of 1Cat-vLLM. The `1catrt` definition installs upstream's prebuilt `onecat` release archive (full bundle with bundled CUDA 12 runtime libraries, verified against the release `.sha256`) or builds it from source through the declared CMake SM70 + Cargo recipe under the shared native host and managed CUDA 12.8/Rust toolchain. It launches `onecat serve` with a local model path and the stable Studio proxy model id as `--served-name`, owns the loopback host and GPU-selected `--devices` arguments, and scans the clap-generated `serve --help` catalog. The definition also declares `one_shot_jobs` for `onecat video` and `onecat image` (MiniMax H3); those run through the Media workspace and GPU lease runner described in [Media generation](#media-generation). The v1 Python engine remains available as `1cat_vllm`; its source default is the archived `release/v1.6` branch and its release lookups are filtered to `v1.` tags, so the v2 Rust release is never selected by the Python installer. See [1CatRT engine](1catrt-engine.md) for the install/launch/usage contract and validation limits.
+1CatRT is the Rust 2024 / AOT CUDA SM70 rewrite of 1Cat-vLLM. The `1catrt` definition installs upstream's prebuilt `onecat` release archive (full bundle with bundled CUDA 12 runtime libraries, verified against the release `.sha256`) or builds it from source through the declared CMake SM70 + Cargo recipe under the shared native host and managed CUDA 12.8/Rust toolchain. It launches `onecat serve` with a local model path and the stable Studio proxy model id as `--served-name`, owns the loopback host and GPU-selected `--devices` arguments, and scans the clap-generated `serve --help` catalog. The definition also declares `one_shot_jobs` for `onecat video` and `onecat image` (MiniMax H3); those run through the Media workspace and GPU lease runner described in [Media generation](#media-generation), and 1CatRT can be selected as a model's **Media task handler** for the OpenAI-style image/video endpoints. The v1 Python engine remains available as `1cat_vllm`; its source default is the archived `release/v1.6` branch and its release lookups are filtered to `v1.` tags, so the v2 Rust release is never selected by the Python installer. See [1CatRT engine](1catrt-engine.md) for the install/launch/usage contract and validation limits.
 Project Maya is a source-built suite of native engines behind its own Python HTTP
 server. Studio creates a managed Python environment, runs Maya's noninteractive
 `maya.py --setup --yes --plain --no-start` with the operator's
@@ -161,6 +191,21 @@ Each model has a selected engine and a separate section for each configured engi
 
 Switching the selected engine retains the other engine sections. The UI displays the chosen engine's supported fields. Configuration screens separate runtime controls from launch/API settings; audio models also expose assets and request defaults.
 
+Beside the serving engine, a model can select a separate **Media task handler** for
+`/v1/images/generations` and `/v1/videos/generations`: an engine that declares one-shot media
+jobs (currently `1catrt`). Choosing **None** (or leaving `media_task_handler` empty) keeps
+those paths plain-forwarded to the serving engine, preserving native image/video generation
+routes. The **Overview** tab of model configuration adds a **Media tasks** area with a
+**Media task handler** selector (None = forward) and, for a selected handler, per-kind
+preset and GPU-profile selectors; defaults are the first declared preset for the kind and
+its first allowed profile. The serving `engine` choice and its engine sections are
+unchanged, and selecting 1CatRT for both serving and media is allowed. The corresponding
+model-level fields are
+`media_task_handler`, `media_task_presets` and `media_task_gpu_profiles`; `GET /api/engines`
+advertises selectable handlers and kinds. The handler runs the preset's server-side model
+path, so it does not need to be compatible with the model record's serving engine. Changes
+appear in **Review changes** under runtime/environment.
+
 An explicit save records configuration review. A downloaded model with generated/default settings can require review before its configuration is treated as user-reviewed.
 
 ### Reviewing changes before save
@@ -213,6 +258,8 @@ The **Templates** library is searchable and keeps the save form beside the saved
 | `routing`    | Copy only model-level `model_alias`, `swap_aliases`, and `set_params_by_id`.                              |
 
 Request presets are model-level and captured in every template snapshot; the routing-only scope includes them as well. **Apply settings** updates the working form; **Apply & save** persists immediately; **Routing only** changes aliases without touching engine parameters. Runtime application remains a separate decision.
+
+Templates also capture a model's media task handler selection (`media_task_handler` and its per-kind overrides) when present. Applying a template that declares a handler replaces the target's selection; a template without one leaves the target's current selection alone, and the routing-only scope never changes it.
 
 ![Configuration templates library](screenshots/config-templates.png)
 
@@ -372,6 +419,9 @@ The accounting database stores client usage, reservations, request metadata, and
 
 ## Audio models and workspace
 
+Audio is the **Media → Audio** tab. The model and task controls below live there; completed
+clips are saved to the unified **Media → Gallery** (see [Media workspace](#media-workspace)).
+
 ### Discovery and preparation
 
 Audio integration uses a composed engine contract, model specs, loader JSON, and model-aware inspection. Engine activation requires the structured loader interface. Catalog identity, tasks, typed load/session/request options, voice metadata, and instructions policy derive from these sources. Drift warnings describe contradictory observations. Missing metadata stays unknown or presents a scan requirement.
@@ -394,9 +444,9 @@ Request defaults are partial. Supplied known options validate against discovered
 
 ### Running tasks
 
-The Audio page offers Speech, Transcribe, and metadata-driven generic task panels. Supported tasks can include speech synthesis, transcription, VAD, diarization, separation, generation/music, voice conversion, speech-to-speech, alignment, speaker-related operations, and pipelines. The selected model's contract determines the available controls and request shape.
+The Audio tab offers Speech, Transcribe, and metadata-driven generic task panels. Supported tasks can include speech synthesis, transcription, VAD, diarization, separation, generation/music, voice conversion, speech-to-speech, alignment, speaker-related operations, and pipelines. The selected model's contract determines the available controls and request shape.
 
-Speech supports text and available voice choices. Transcription accepts an audio upload and supported transcription options. Generic panels render discovered top-level inputs and nested `options`; they expose an inspection requirement when the engine provides no usable input schema. Results use the operation's JSON, text, audio, or other advertised response form.
+Speech supports text and available voice choices. Transcription accepts an audio upload and supported transcription options. Generic panels render discovered top-level inputs and nested `options`; optional nested workspace fields collapse under an **Advanced options** disclosure (with a count), while top-level and required fields stay in the form. Preset-owned request values (for example a packaged voice id) are forwarded even when the engine schema does not declare that field. Panels expose an inspection requirement when the engine provides no usable input schema. Results use the operation's JSON, text, audio, or other advertised response form. Completed audio clips are also uploaded to the persisted gallery automatically; if saving a clip fails, playback and download remain in the result panel and a warning is shown.
 
 Packaged voices and model-associated reference clips provide voice inputs. Reference assets have their own upload/list/delete workflow and are separate from portable configuration export.
 
@@ -429,33 +479,43 @@ See [audio contract and discovery](audio-cpp-discovery.md) for the metadata and 
 
 ## Media generation
 
-**Media** (`/media`) runs one-shot MiniMax H3 generation through `onecat` on V100 GPUs:
+The **Media → Generate** tab runs one-shot MiniMax H3 generation through `onecat` on V100 GPUs:
 `onecat video` (Ref2VA, 3–15 s, 24 fps MP4 with 32 kHz stereo audio) and `onecat image`
-(PNG). Jobs are separate from Audio and from the inference proxy: each is durable, takes
+(PNG). Jobs are separate from the Audio tab and from the serving engine: each is durable, takes
 exclusive GPU leases, runs one CLI subcommand to completion, verifies its artifact, and
-releases the GPUs. Presets, GPU profiles, parameters, readiness probes, progress stages and
-output rules come from the `1catrt` definition's `one_shot_jobs` section, so the workspace is
-engine-neutral. See [Media job runner](media-job-runner.md).
+releases the GPUs. They can be started from Generate (or `/api/media/jobs`), or
+routed from OpenAI-style `/v1/images/generations` and `/v1/videos/generations` requests when
+a model selects a one-shot media task handler; with no handler those endpoints simply
+forward to the serving engine. Presets, GPU profiles, parameters, readiness probes, progress
+stages and output rules come from the `1catrt` definition's `one_shot_jobs` section, so the
+workspace is engine-neutral. No Python or frontend code for Media (including the OpenAI task
+path, gallery and task-handler selectors) names an engine, model, preset or flag; those
+details come only from definitions, CLI help scans and API descriptors. See
+[Media job runner](media-job-runner.md).
 
 ### Requirements and readiness
 
 Media requires an active **1CatRT 2.1.0** install whose `onecat --version` matches 2.1.x and
-whose `onecat doctor --json` reports C ABI **20400**, plus **V100 (SM70) GPUs**: 4× V100 TP4
-(`v100_tp4`) or 2× V100 TP2 with `--compact` (`v100_tp2`). V100 32 GB cards are the
-upstream-tested configuration. Preset weights are expected at `/models/MiniMax-H3-Ref2VA`,
-`/models/Minimax-h3-Turbo` and `/models/MiniMax-H3-Image`; video muxing and verification also
-need `ffmpeg`/`ffprobe` (included in the container image). Studio does not download weights
-for Media.
+whose `onecat doctor --json` reports C ABI **20401** and `healthy: true`, plus **V100 (SM70)
+GPUs**: 4× V100 TP4 (`v100_tp4`) or 2× V100 TP2 with `--compact` (`v100_tp2`). V100 32 GB
+cards are the upstream-tested configuration. The 1CatRT manifest's declared default preset
+paths are `/models/MiniMax-H3-Ref2VA` and `/models/MiniMax-H3-Image` (change them in the
+definition, not in code); the video preset's Turbo 8-step LoRA is auto-loaded from the model
+directory's `loras/`. Video muxing and verification also need `ffmpeg`/`ffprobe` (included in
+the container image). Studio does not download weights for Media.
 
 Before offering a preset, Studio probes the active executable, the declared version/ABI
-checks, and `<kind> --help`. Every manifest-bound flag, including the GPU profile's
-`--compact`, must be advertised or the capability is not ready. Failed checks and their
-details appear in the workspace and disable submission. Capability results are cached;
-refresh them after changing the active install.
+checks, and `<kind> --help`. Probes run with `CUDA_VISIBLE_DEVICES` set to the union of the
+manifest's GPU-profile devices so `doctor` evaluates the GPUs jobs can use (including on
+mixed-GPU hosts); this is probe visibility, not a GPU reservation. Every manifest-bound flag,
+including the GPU profile's `--compact`, must be advertised or the capability is not ready.
+Failed checks and their details appear in the workspace and disable submission. Capability
+results are cached; refresh them after changing the active install.
 
-Studio's manifest narrows the upstream CLI: video offers `16:9`, `9:16`, `1:1` and `21:9`
-(upstream also has `4:3`, `3:4`, `9:21`), reference **images** only (up to 9) and one prompt
-per job. Adding another upstream option is a manifest change, not a code change. See the
+The 1CatRT manifest exposes all seven upstream video aspect ratios (`21:9`, `16:9`, `4:3`,
+`1:1`, `3:4`, `9:16`, `9:21`), reference **images** only (up to 9) and one prompt per job;
+the Turbo LoRA auto-loads from the model directory, so no `--lora` is passed. Adding another
+upstream option is a manifest change, not a code change. See the
 [validation boundary](media-job-runner-validation.md).
 
 ### Composing, running, and outputs
@@ -475,15 +535,16 @@ per job. Adding another upstream option is a manifest change, not a code change.
   descriptor. Invalid values, an unknown preset/GPU profile, or an unresolvable reference
   image return `422`; creating a job returns `202`.
 - **Serialization:** one job runs at a time. Later submissions wait in `queued`, oldest
-  first. The workspace can cancel a queued job immediately or an active job through the
+  first. Generate can cancel a queued job immediately or an active job through the
   worker's SIGTERM → 5 s → SIGKILL process-group path. A job has a 3600 s engine timeout and
   always releases its GPUs when done.
 
 The active run panel shows the manifest stage label, step progress when the engine output
-reports it, elapsed time, cancel, and the collapsible merged log. Terminal jobs remain in the
-gallery. Actions: Download, Delete with confirmation (terminal jobs only; `409` while queued
-or active) and **Reuse Params** (preset, GPU profile, prompt, parameter values and reference
-asset ids). Deleting a job removes its row and folder, not uploaded assets.
+reports it, elapsed time, cancel, and the collapsible merged log. Terminal jobs appear in
+**Media → Gallery**, where their actions are Download, Delete with confirmation (terminal
+jobs only; `409` while queued or active) and **Reuse Params** (preset, GPU profile, prompt,
+parameter values and reference asset ids, which switches to Generate prefilled). Deleting a
+job removes its row and folder, not uploaded assets.
 
 ### GPU sharing with resident models
 
@@ -506,9 +567,59 @@ process groups. Queued jobs survive a restart. See the
 
 Media state is separate from configuration and portable backup: `<STUDIO_DATA_DIR>/media/`
 holds `media_jobs.sqlite3`, content-addressed reference assets (PNG/JPEG/WebP, ≤ 20 MiB
-each), and one folder per job with `request.json`, `run.log` and artifacts. There is no
-automatic retention or asset GC in this change. See
+each), one folder per job with `request.json`, `run.log` and artifacts, and the audio gallery
+store (`audio_results.sqlite3` plus `audio/<id>.<ext>`). There is no automatic retention or
+asset GC in this change. See
 [media job runner](media-job-runner.md#storage-and-state) for the layout and state machine.
+
+### OpenAI-style media generation
+
+A model's configuration can name a **Media task handler** engine for image and video
+generation, separately from its serving engine. Only engines that declare one-shot media
+jobs are offered (currently 1CatRT), and the regular serving-engine choice is unchanged.
+With **None** selected (or `media_task_handler` empty/absent),
+`POST /v1/images/generations` and `POST /v1/videos/generations` are plain-forwarded
+unchanged to the serving engine — native SGLang and other native image/video generation
+endpoints keep their existing behavior and no media job is created. When a handler is
+selected, those requests enqueue a normal media job for the model and wait for the artifact.
+
+- Handler candidates in `GET /api/engines` expose `media_task_handler: true` and
+  `media_task_kinds` (kind, endpoint, presets, GPU profiles). The model form shows a **Media
+  task handler** selector and optional per-kind preset and GPU-profile selectors. Defaults
+  are the first preset for the kind and its first allowed profile.
+- Request mapping: `prompt`; image manifest parameters `size`, `seed`, `literal_prompt`;
+  video `aspect_ratio`, `megapixels`, `duration`, `steps`, `sol_vae`. `seconds` aliases
+  `duration` on video, and a video `size` of `WxH` maps to the matching aspect ratio when
+  possible. Optional `ref_asset_ids` attach reference images; `n` must be 1;
+  `response_format` is `url` (default) or `b64_json`.
+- A successful call returns `{created, data, model, job_id, media_meta}` where `data` is
+  `[{url}]` or `[{b64_json}]`. `url` is `/api/media/artifacts/<job_id>` relative to the
+  Studio management origin; request `b64_json` for a self-contained response.
+- Both the inference origin (`:2000`) and the management origin (`:8080` / `:8081`, passed
+  through) expose the endpoints with normal model resolution and authorization.
+- The call is synchronous (not SSE or polling). Progress and logs remain available in the
+  Media workspace and `GET /api/media/jobs/{id}`, and the job can be cancelled there.
+  Errors: `400` invalid request or `media_task_n_unsupported` for `n` ≠ 1; `422` manifest
+  parameter/reference validation; `503` misconfigured or unavailable handler; `502` job
+  failed/cancelled (`media_task_failed`, with `job_id` and error); `504` wait timeout
+  (`media_task_timeout`). Errors use the proxy's `{error, code, detail?, job_id?}` envelope.
+
+Example with `media_task_handler: "1catrt"` configured on the model:
+
+```bash
+curl http://localhost:2000/v1/images/generations \
+  -H 'Content-Type: application/json' \
+  -d '{"model":"MODEL_ID","prompt":"A small red ceramic teapot on a wooden table.","size":"1344x768","seed":42}'
+```
+
+For video, send `duration` (or `seconds`), `aspect_ratio`, `megapixels`, `steps`, `sol_vae`
+and optional `ref_asset_ids`. See the
+[API reference](api-reference.md#openai-style-image-and-video-generation).
+
+On the 2026-12-28 real-hardware run (4× V100 TP4, 1CatRT 2.1.0), both origins returned
+completed image artifacts: management-origin image `url` in 34.75 s and native-origin image
+`url` in 33.79 s; management-origin video `b64_json` (3 s) returned in 67.66 s. See the
+[validation boundary](media-job-runner-validation.md#real-hardware-validation-2026-12-28).
 
 ## System workspace
 
@@ -568,6 +679,6 @@ SSE supplies task updates, stages, logs, and notifications. Connection errors su
 
 Local mode restricts management to trusted local/container-bridge peers. Remote mode requires the management token/session policy. `STUDIO_BIND_HOST` controls management binding, `STUDIO_PROXY_LISTEN` controls inference binding, and `proxy_port` controls the inference port. The client-facing public URL is a separate preference. TLS termination belongs at a configured reverse proxy.
 
-Software checks cover frontend logic, runtime compilation, persistence, operation recovery, native process supervision, real CPU fixture HTTP/SSE behavior, and browser navigation/layout/accessibility assertions. A specific model/engine/device combination requires the matching installed runtime, model artifacts, driver/toolkit environment, and a successful readiness/inference check. Build and test success alone does not measure GPU throughput or establish every engine route's compatibility. The Media runner's lease, queue, API and UI tests use fakes; real `onecat 2.1.0` (ABI 20400) runs on V100 remain a deployment check (see [media validation](media-job-runner-validation.md)).
+Software checks cover frontend logic, runtime compilation, persistence, operation recovery, native process supervision, real CPU fixture HTTP/SSE behavior, and browser navigation/layout/accessibility assertions. A specific model/engine/device combination requires the matching installed runtime, model artifacts, driver/toolkit environment, and a successful readiness/inference check. Build and test success alone does not measure GPU throughput or establish every engine route's compatibility. For Media, a real-hardware smoke run on an isolated Unraid dev container (2026-12-28; 4× V100-SXM2-32GB TP4, 1CatRT 2.1.0, audio.cpp 0.9.9; production untouched) completed real image and video jobs through both Media UI and OpenAI-style endpoints, and a real PocketTTS audio task persisted to Gallery. Readiness required ABI 20401/sm70 and `healthy: true`, with `CUDA_VISIBLE_DEVICES=0–3` because the host's RTX 3090 Ti is SM86. Recorded: UI image 34.156 s and video 67.974 s (864×480, 3.042 s, 24 fps, H.264 + AAC 32 kHz stereo); management-origin OpenAI image `url` 34.75 s and video `b64_json` 67.66 s; native-origin image `url` 33.79 s; audio 4.56 s / 24 kHz mono WAV. The real video CLI emitted no intermediate denoise/encode lines, so UI progress jumped loading → muxing → completed; do not claim real per-step video progress. Not established: TP2, exhaustive parameter/reference coverage, real eviction/`503`/cancel/recovery/timeout, plain-forward hardware, VRAM/throughput benchmarks, Firefox/WebKit and a manual screen-reader session. The Media-hub and model-config browser journeys (and their axe scans) are Chromium-only with fixture API/EventSource data. See [media validation](media-job-runner-validation.md).
 
 Use the [API reference](api-reference.md), [proxy operations guide](proxy-operations.md), and [engineering reference](current-engineering-status.md) for endpoint and implementation details.
