@@ -305,8 +305,8 @@ Covered by software/browser tests, not by a new real download or GPU run:
   `/app/data/models/MiniMax-H3-Ref2VA`, and registered
   `taskgen-1catrt-minimax_h3_ref2va_turbo8`. At that time readiness accepted only ABI 20401,
   so the installed official 2.1.0 release (ABI 20400) stayed unready; readiness now accepts
-  both 20400 and 20401. This is a deployment observation, not a GPU generation run. The
-  NVFP4 image recipe has not been downloaded or run in production yet.
+  both 20400 and 20401; the subsequent production smoke job is recorded below. The NVFP4
+  image recipe has not been downloaded or run in production yet.
 - **Task model configuration and defaults.** Model Config renders a Task generation section
   for `task_generation.managed` records: task kind/preset (limited to presets sharing the
   installed model directory), GPU profile, reference limit, OpenAI routing toggle and every
@@ -318,6 +318,28 @@ Covered by software/browser tests, not by a new real download or GPU run:
 - **Engine scan/activation.** Scanner and activation invalidate the catalog Search cache;
   scanning refreshes existing task-model records against the current manifest. Engine
   compatibility remains derived from the live manifest rather than a model allowlist.
+
+## Production official-release smoke (2026-12-28, after ABI acceptance)
+
+After readiness was fixed to accept the official release ABI, the production container
+(Unraid, official `v2.1.0` prebuilt: `onecat 2.1.0`, C ABI `20400`, sm70, 4× V100-SXM2-32GB)
+was refreshed and a real video job was run:
+
+- Before the fix, capabilities failed at `doctor — abi_version=20400 (expected 20401)` because
+  readiness accepted only the post-release main ABI 20401. The manifest still requires
+  `healthy: true`; `[20400, 20401]` are accepted, other ABIs still fail closed.
+- `GET /api/media/presets?refresh=true` returned `ready: true`; `1catrt` checks were `version`
+  ok, `doctor` ok, `help:video` ok and `help:image` ok.
+- `POST /api/media/jobs` used preset `minimax_h3_ref2va_turbo8`, GPU profile `v100_tp4`,
+  prompt *"A calm alpine lake at sunrise with gentle ripples."*, duration 3 s, aspect ratio
+  `16:9`, megapixels 0.5, steps 8, `sol_vae: true`.
+- Job `002cc2bef516457e9ae6f5a902196b60` completed: created `19:21:54Z`, finished
+  `19:23:08Z`, elapsed **74.015 s**, status `completed`, artifact `output.mp4`.
+  `ffprobe` metadata: **960×544, 3.042 s, 24 fps, H.264 + AAC 32 kHz stereo, 1,078,574 bytes**.
+  Progress went `loading` → `muxing` → `completed` (this CLI emits no per-step lines).
+- Scope: this is one TP4 video job on the official release (ABI 20400) confirming the
+  readiness fix and official-release compatibility for the validated Ref2VA recipe. It is
+  not a TP2/parameter matrix run, and NVFP4 image has not been downloaded or run on GPU.
 
 ## Remaining coverage and limits
 

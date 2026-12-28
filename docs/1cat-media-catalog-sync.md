@@ -127,7 +127,7 @@ exist in `backend/media/model_catalogs/1catrt.json`.
 
 | Kind | Catalog model id | Preset | Upstream model/recipe | Upstream 1CatRT CLI | Files / bytes | Status |
 | --- | --- | --- | --- | --- | --- | --- |
-| `video` | `minimax_h3_ref2va_turbo8` | `minimax_h3_ref2va_turbo8` | `h3_video.INT8_MODEL_ID` = `h3-video-int8`; Ref2VA INT8 ConvRot + Turbo 8-step LoRA | `onecat video` (Ref2VA) | 7 / 59,484,346,203 | Hardware-validated 2026-12-28 (source pin `f026ae75`, ABI 20401) |
+| `video` | `minimax_h3_ref2va_turbo8` | `minimax_h3_ref2va_turbo8` | `h3_video.INT8_MODEL_ID` = `h3-video-int8`; Ref2VA INT8 ConvRot + Turbo 8-step LoRA | `onecat video` (Ref2VA) | 7 / 59,484,346,203 | Hardware-validated 2026-12-28: source pin `f026ae75` (ABI 20401); production official-v2.1.0 ABI 20400 smoke also completed (3 s, 960×544, 74.015 s) |
 | `image` | `minimax_h3_image` | `minimax_h3_image` | `h3_image.INT8_MODEL_ID` = `h3-image-int8`; H3 Image INT8 ConvRot | `onecat image` | 4 / 49,296,194,669 | Hardware-validated 2026-12-28 (INT8 image set; see validation doc) |
 | `image` | `minimax_h3_image_nvfp4` | `minimax_h3_image_nvfp4` | `h3_image.NVFP4_MODEL_ID` = `h3-image-nvfp4`; NVFP4 diffusion + AWQ text encoder | `onecat image --nvfp4-dit --nvfp4-text` | 4 / 29,400,275,516 | **Software/recipe verified only**; no new GPU run |
 
@@ -409,6 +409,8 @@ both flags, so no help capture change was needed.
 
 - Video Ref2VA Turbo 8 and image INT8 were exercised in the recorded 2026-12-28 V100 run
   (see `docs/media-job-runner-validation.md`); that run predates the current catalog refresh.
+  A later production smoke on the official `v2.1.0` release (ABI 20400) completed a 3 s TP4
+  video job (960×544, 74.015 s), covering the video recipe on the release ABI.
 - NVFP4 image is new in this catalog revision: files and recipe pins are verified against
   upstream/HF metadata; parameter defaults/commands are covered by software tests; no NVFP4
   GPU run has been recorded. Treat its first production run as unverified hardware.

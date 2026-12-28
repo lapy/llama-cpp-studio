@@ -277,6 +277,8 @@ per-step video progress. TP2, exhaustive parameter/reference coverage, real
 eviction/`503`/cancel/recovery/timeout, plain-forward hardware, VRAM/throughput benchmarks,
 Firefox/WebKit and a manual screen-reader session remain unestablished; see the
 [validation boundary](docs/media-job-runner-validation.md#real-hardware-validation-2026-12-28).
+A later production smoke on the official `v2.1.0` release (ABI 20400) completed a 3 s TP4
+video job in 74.015 s (960×544); see the [production smoke record](docs/media-job-runner-validation.md#production-official-release-smoke-2026-12-28-after-abi-acceptance).
 
 ## Configuration and serving model
 

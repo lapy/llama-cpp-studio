@@ -233,6 +233,11 @@ only `load` and final JSON, so UI progress went loading → muxing → completed
 real per-step video progress. TP2 and an exhaustive parameter matrix were not run; see the
 [validation record](media-job-runner-validation.md#real-hardware-validation-2026-12-28).
 
+**Production release check (2026-12-28).** The official `v2.1.0` prebuilt reports ABI `20400`;
+readiness now accepts `[20400, 20401]`. After forcing a capability refresh, a production
+TP4 video job on that official release completed in 74.015 s (960×544, 3.042 s, 24 fps,
+H.264 + AAC 32 kHz); see the [production smoke record](media-job-runner-validation.md#production-official-release-smoke-2026-12-28-after-abi-acceptance).
+
 Running a media job evicts overlapping resident models and waits for VRAM to drain; while its
 lease is held, a resident `onecat` server start on overlapping GPUs is refused with HTTP 503
 and lease-aware `Retry-After`. Earlier 1CatRT installs (for example 2.0.x with ABI 20302) remain

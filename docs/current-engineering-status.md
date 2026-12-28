@@ -225,7 +225,9 @@ the RTX 3090 Ti is SM86); management-origin OpenAI image (`url`) 34.75 s and vid
 (`b64_json`) 67.66 s; Media UI image 34.156 s and video 67.974 s; audio.cpp 0.9.9 PocketTTS
 4.56 s / 24 kHz mono WAV persisted to Gallery; a later UI image run took 32.436 s and the
 final Gallery held 8 completed outputs (1 audio + 7 visual) in one newest-first grid.
-Production was untouched. Remaining gaps
+The original hardware run did not touch production; a later production smoke on the
+official v2.1.0 release (ABI 20400) completed a 3 s TP4 video job in 74.015 s after readiness
+accepted both ABIs (960×544, 3.042 s, H.264 + AAC 32 kHz). Remaining gaps
 (TP2, exhaustive parameter matrix, real eviction/`503`/cancel/recovery/timeout,
 plain-forward hardware, VRAM/throughput benchmarks, real per-step video progress) and the
 upstream v2.1.0 sources are in
