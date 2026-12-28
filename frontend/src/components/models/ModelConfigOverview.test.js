@@ -22,7 +22,7 @@ function mountOverview(engineOptions) {
         PageSection,
         Tag: { props: ['value'], template: '<span>{{ value }}</span>' },
         Button: { template: '<button><slot /></button>' },
-        Select: { template: '<select />' },
+        Select: { props: ['modelValue', 'options'], template: '<select />' },
       },
     },
   })

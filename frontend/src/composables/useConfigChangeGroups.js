@@ -2,6 +2,7 @@ import { computed } from 'vue'
 
 import { buildConfigChanges } from '@/utils/configChanges'
 import { modelNamesFromConfig } from '@/utils/modelConfigNames'
+import { mediaTaskConfigFromApi } from '@/utils/modelMediaTaskConfig'
 import { formatLabel } from '@/utils/modelPresentation'
 
 /**
@@ -41,6 +42,7 @@ export function useConfigChangeGroups({
         return {
           engine: source.engine,
           ...modelNamesFromConfig(source, source.engine),
+          ...mediaTaskConfigFromApi(source),
           engines,
         }
       }
