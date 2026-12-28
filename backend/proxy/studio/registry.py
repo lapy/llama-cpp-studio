@@ -23,7 +23,7 @@ from typing import Any, Awaitable, Callable, Mapping, Optional
 import httpx
 
 from backend.logging_config import get_logger
-from backend.proxy.launch_spec import LaunchSpec
+from backend.proxy.launch_spec import LaunchSpec, launch_device_selection
 from backend.proxy.studio.ring import EventRing
 
 logger = get_logger(__name__)
@@ -53,6 +53,25 @@ class RegistryError(RuntimeError):
             "queue_timeout" if status == 429 else "engine_unavailable"
         )
         return status, dict(payload), str(trace_code).lower()
+
+    @classmethod
+    def response_headers(cls, exc: BaseException) -> list[tuple[bytes, bytes]]:
+        """Extra HTTP headers for a failed start.
+
+        A GPU-lease refusal asks the caller to retry after the one-shot media
+        job has had time to finish (``Retry-After: 30``). Ordinary engine errors
+        add no headers, so their responses stay byte-compatible.
+        """
+        retry_after = getattr(exc, "retry_after", None)
+        if retry_after is None:
+            return []
+        try:
+            seconds = int(retry_after)
+        except (TypeError, ValueError):
+            return []
+        if seconds <= 0:
+            return []
+        return [(b"retry-after", str(seconds).encode("ascii"))]
 
 
 # Captured payloads are deliberately memory-only: they are never written to the
@@ -173,6 +192,10 @@ class Generation:
     # Opaque VRAM-admission reservation; released on terminate (and at ready
     # observation, when the probe already reflects the loaded model).
     admission_token: Optional[Any] = field(default=None, repr=False)
+    # CUDA selection this generation launched with: None for CPU, ("all",) for
+    # inherited visibility, else numeric indices/UUIDs in launch order. GPU
+    # leases use it to decide which resident generations overlap a media job.
+    gpu_selection: Optional[tuple[str, ...]] = None
     _partial_log: dict[str, int] = field(default_factory=dict, repr=False)
     _terminated: bool = False
     _terminate_lock: asyncio.Lock = field(default_factory=asyncio.Lock, repr=False)
@@ -200,6 +223,7 @@ class ProcessRegistry:
         per_model_concurrency: Optional[int] = None,
         queue_timeout: float = 30.0,
         admission: Optional[Any] = None,
+        lease_manager: Optional[Any] = None,
     ) -> None:
         self._launch_factory = launch_factory
         self.readiness_timeout = readiness_timeout
@@ -238,6 +262,18 @@ class ProcessRegistry:
             binder = getattr(admission, "bind_activity", None)
             if binder is not None:
                 binder(self._record_admission_activity)
+        # Resident starts and one-shot media jobs share GPU leases. Registration
+        # is weak, so the process-wide manager never keeps a closed registry
+        # alive; an explicit manager (tests or alternate coordinators) is
+        # supported with the same protocol.
+        if lease_manager is None:
+            from backend.proxy.studio.leases import get_gpu_lease_manager
+
+            lease_manager = get_gpu_lease_manager()
+        self._lease_manager = lease_manager
+        register = getattr(lease_manager, "register_registry", None)
+        if callable(register):
+            register(self)
 
     def set_launch_observer(
         self, observer: Optional[Callable[[LaunchSpec, str, int], None]]
@@ -345,6 +381,7 @@ class ProcessRegistry:
             "failure_reason": item.failure_reason,
             "log_truncated_bytes": item.log_truncated_bytes,
             "vram": item.vram,
+            "gpu_selection": (list(item.gpu_selection) if item.gpu_selection is not None else None),
             "loading_progress": item.loading_progress,
             "draining": item.draining,
             "inflight": item.inflight,
@@ -588,7 +625,10 @@ class ProcessRegistry:
                 if not asyncio.current_task().cancelling():
                     raise RegistryError("engine startup was stopped") from None
                 raise
-            if self._closed or generation.draining or generation.process.poll() is not None:
+            if self._closed:
+                raise RegistryError("engine is no longer available")
+            self._ensure_not_leased(model_id, generation.gpu_selection)
+            if generation.draining or generation.process.poll() is not None:
                 raise RegistryError("engine is no longer available")
             generation.inflight += 1
             generation._drained.clear()
@@ -619,13 +659,22 @@ class ProcessRegistry:
             # the first still owns the GPU.
             current = self.active(model_id)
             if current is not None and not current.draining:
+                self._ensure_not_leased(model_id, current.gpu_selection)
                 return current
             spec, revision, artifact_dir = await self._launch_factory(model_id)
+            gpu_selection = launch_device_selection(spec)
+            self._ensure_not_leased(model_id, gpu_selection)
             self._ensure_capacity(model_id)
             admission_token = await self._admit_launch(spec)
             try:
+                # A media lease may arrive while admission awaits its probe.
+                self._ensure_not_leased(model_id, gpu_selection)
                 replacement = await self._start(
-                    spec, revision, artifact_dir, admission_token=admission_token
+                    spec,
+                    revision,
+                    artifact_dir,
+                    admission_token=admission_token,
+                    gpu_selection=gpu_selection,
                 )
             except BaseException:
                 # A refusal raised by admission itself never reaches here; this
@@ -649,6 +698,53 @@ class ProcessRegistry:
             and len(live_models) >= self.max_loaded_models
         ):
             raise RegistryError(f"maximum loaded models reached ({self.max_loaded_models})")
+
+    def _ensure_not_leased(self, model_id: str, selection: Any) -> None:
+        """Refuse a resident start when a media job holds an overlapping GPU lease."""
+        manager = getattr(self, "_lease_manager", None)
+        if manager is None or selection is None:
+            return
+        check = getattr(manager, "conflict_for_selection", None)
+        if not callable(check):
+            return
+        lease = check(selection)
+        if lease is None:
+            return
+        from backend.proxy.studio.leases import GpuLeaseBusyError
+
+        raise GpuLeaseBusyError.for_conflict(model_id, lease, selection)
+
+    def overlapping_model_ids(self, selection: Any) -> list[str]:
+        """Resident model ids whose CUDA selection overlaps ``selection``.
+
+        Active (ready) and starting (loading) generations are the residents a
+        one-shot GPU lease must evict. Failed and stopped generations are not
+        included, and CPU generations never overlap a GPU lease.
+        """
+        manager = getattr(self, "_lease_manager", None)
+        overlaps = getattr(manager, "lease_overlaps_selection", None)
+        if not callable(overlaps):
+            return []
+        found: list[str] = []
+        for model_id, generation in list(self._active.items()):
+            if model_id not in found and overlaps(selection, generation.gpu_selection):
+                found.append(model_id)
+        for model_id, generation in list(self._starting.items()):
+            if model_id not in found and overlaps(selection, generation.gpu_selection):
+                found.append(model_id)
+        return found
+
+    async def evict_for_lease(self, lease: Any) -> list[str]:
+        """Stop overlapping active/starting generations for a GPU lease.
+
+        Returns the victim model ids. Stops go through the normal drain and
+        terminate path, so awaiting this method waits for those process groups
+        to exit; non-overlapping resident generations keep running.
+        """
+        victims = self.overlapping_model_ids(lease)
+        for model_id in victims:
+            await self.stop(model_id)
+        return victims
 
     def release(self, generation: Generation) -> None:
         generation.inflight = max(0, generation.inflight - 1)
@@ -709,6 +805,7 @@ class ProcessRegistry:
         artifact_dir: Optional[str],
         *,
         admission_token: Optional[Any] = None,
+        gpu_selection: Optional[tuple[str, ...]] = None,
     ) -> Generation:
         port = _free_loopback_port()
         argv = [_resolve_arg(item, port, artifact_dir) for item in spec.argv]
@@ -726,6 +823,8 @@ class ProcessRegistry:
             bufsize=1,
             start_new_session=True,
         )
+        if gpu_selection is None:
+            gpu_selection = launch_device_selection(spec)
         generation = Generation(
             spec.model_id,
             revision,
@@ -734,6 +833,7 @@ class ProcessRegistry:
             spec.engine_id,
             engine_install_id=getattr(spec, "engine_install_id", "") or "",
             admission_token=admission_token,
+            gpu_selection=gpu_selection,
         )
         # A restarted build may expose a different optional counting route than
         # the previous process under the same nominal revision. Re-probe once.
