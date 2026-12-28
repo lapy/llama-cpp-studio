@@ -372,6 +372,20 @@ class MediaService:
             raise HTTPException(status_code=404, detail=f"Media job not found: {job_id}")
         return self.serialize_job(job)
 
+    async def wait_for_job(self, job_id: str, timeout: float = 30.0) -> Optional[dict[str, Any]]:
+        """Wait until a job reaches a terminal state or ``timeout`` seconds elapse.
+
+        Polls the durable store (not in-memory state), so a job completed by the
+        worker or recovered after a restart is observed.  Returns the latest
+        serialized job, or ``None`` when the job does not exist.  The returned
+        job may still be active when the timeout expires; callers decide whether
+        to report a wait timeout.
+        """
+        row = await self._wait_terminal(job_id, timeout=timeout)
+        if row is None:
+            return None
+        return self.serialize_job(row)
+
     async def list_jobs(
         self,
         *,

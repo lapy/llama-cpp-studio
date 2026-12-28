@@ -9,6 +9,8 @@ from backend.engines.registry import (
     engine_registry_payload,
 )
 from backend.feature_flags import audio_cpp_enabled
+from backend.media.manifest import default_manifest_registry
+from backend.media.openai_tasks import media_task_descriptor
 from backend.routes.engine_versions import LIFECYCLE, generic_verb_names
 
 
@@ -33,6 +35,7 @@ async def list_engine_descriptors():
 def _engine_descriptors_payload():
     store = get_store()
     payload = engine_registry_payload()
+    media_manifests = default_manifest_registry()
     for descriptor in payload["engines"]:
         engine_id = descriptor["id"]
         active = store.get_active_engine_version(engine_id)
@@ -68,4 +71,7 @@ def _engine_descriptors_payload():
             backend = str(build_config.get("backend") or "cpu")
             descriptor["available_runtime_backends"] = list(dict.fromkeys(["cpu", backend]))
             descriptor["active_source_commit"] = active.get("source_commit")
+        media_signal = media_task_descriptor(media_manifests.engine(engine_id))
+        if media_signal is not None:
+            descriptor.update(media_signal)
     return payload

@@ -37,7 +37,9 @@ from backend.routes import (
     storage,
 )
 from backend.engines.audio_cpp import service as audio_cpp_service
+from backend.media import openai_proxy as media_openai_proxy
 from backend.media import routes as media_routes
+from backend.models.config import MediaTaskConfigError
 from backend.models.hub import set_huggingface_token
 from backend.logging_config import describe_error, get_logger, log_api_error, setup_logging
 from backend.operations.action_recovery import ActionAdmissionError
@@ -412,6 +414,12 @@ async def persistence_write_failed(request: Request, exc: StoreDurabilityError):
     return JSONResponse(status_code=status, content=body)
 
 
+@app.exception_handler(MediaTaskConfigError)
+async def media_task_config_rejected(request: Request, exc: MediaTaskConfigError):
+    log_api_error(logger, request, exc)
+    return JSONResponse(status_code=422, content={"detail": str(exc)})
+
+
 @app.exception_handler(Exception)
 async def logged_unhandled_exception(request: Request, exc: Exception):
     if isinstance(exc, ClientDisconnect):
@@ -540,6 +548,11 @@ app.include_router(
     tags=["audio-task-admin-proxy"],
 )
 app.include_router(audio_openai_proxy.batches_router, prefix="/v1", tags=["audio-batches-proxy"])
+app.include_router(
+    media_openai_proxy.router,
+    prefix="/v1",
+    tags=["media-openai-proxy"],
+)
 
 from backend.access_policy import access_status, establish_session
 from backend.schemas.tasks import SessionLogin
