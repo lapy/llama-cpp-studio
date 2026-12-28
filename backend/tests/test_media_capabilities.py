@@ -34,6 +34,9 @@ def _preset(kind: str):
 def _binary(tmp_path: Path) -> str:
     path = tmp_path / "onecat"
     path.write_bytes(b"fake binary")
+    # Capability probes reuse the launch resolver, which requires an executable
+    # file on POSIX hosts (Windows ignores the permission bits).
+    path.chmod(0o755)
     return str(path)
 
 
