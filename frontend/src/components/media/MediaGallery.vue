@@ -111,7 +111,7 @@
                   severity="secondary"
                   outlined
                   type="button"
-                  :aria-label="`Reuse parameters from ${cardTitle(job)} (job ${shortId(job)})`"
+                  :aria-label="`Reuse Params from ${cardTitle(job)} (job ${shortId(job)})`"
                   :disabled="isDeleting(job)"
                   data-testid="gallery-reuse"
                   @click="$emit('reuse', job)"

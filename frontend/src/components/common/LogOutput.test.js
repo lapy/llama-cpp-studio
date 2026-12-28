@@ -29,7 +29,7 @@ describe('LogOutput', () => {
     )
     expect(wrapper.findAll('.ansi-bold').length).toBeGreaterThan(0)
     expect(wrapper.find('.log-search input').exists()).toBe(true)
-    expect(wrapper.find('button[aria-label="Follow log output"]').exists()).toBe(true)
+    expect(wrapper.find('button[aria-label="Following log output"]').exists()).toBe(true)
     expect(wrapper.find('button[aria-label="Copy"]').exists()).toBe(true)
     wrapper.unmount()
   })

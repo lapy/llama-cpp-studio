@@ -996,14 +996,14 @@ describe('MediaWorkspace', () => {
     const textarea = promptField.element
     textarea.focus()
     textarea.setSelectionRange(1, 1)
-    await wrapper.get('button[aria-label="Insert Picture 1 at prompt cursor"]').trigger('click')
+    await wrapper.get('button[aria-label="Picture 1 insert at prompt cursor"]').trigger('click')
     await flushPromises()
     expect(textarea.value).toBe('A<Picture 1>B')
     expect(document.activeElement).toBe(textarea)
     expect(textarea.selectionStart).toBe(1 + '<Picture 1>'.length)
 
     // Inserting Picture 2 goes at the current caret (now after the first token).
-    await wrapper.get('button[aria-label="Insert Picture 2 at prompt cursor"]').trigger('click')
+    await wrapper.get('button[aria-label="Picture 2 insert at prompt cursor"]').trigger('click')
     await flushPromises()
     expect(textarea.value).toBe('A<Picture 1><Picture 2>B')
 

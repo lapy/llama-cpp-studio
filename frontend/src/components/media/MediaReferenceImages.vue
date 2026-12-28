@@ -94,18 +94,13 @@
         <button
           type="button"
           class="media-ref__insert"
-          :aria-label="`Insert Picture ${index + 1} at prompt cursor`"
+          :aria-label="`Picture ${index + 1} insert at prompt cursor`"
           :disabled="disabled"
           @click="insert(index)"
         >
-          <img
-            class="media-ref__thumb"
-            :src="thumbUrl(reference)"
-            :alt="`Picture ${index + 1}`"
-            :title="reference.filename || `Picture ${index + 1}`"
-          />
+          <img class="media-ref__thumb" :src="thumbUrl(reference)" alt="" />
           <span class="media-ref__label">Picture {{ index + 1 }}</span>
-          <span class="media-ref__hint">Insert</span>
+          <span class="media-ref__hint"> Insert</span>
         </button>
         <div class="media-ref__actions">
           <Button
