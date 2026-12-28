@@ -67,6 +67,8 @@ def test_metrics_route_returns_prometheus_text_from_cached_services(client, monk
             "p95_latency_ms": 120.25,
             "p50_ttft_ms": 10.0,
             "p95_ttft_ms": 30.0,
+            "p50_engine_start_to_ready_ms": 2400.0,
+            "p95_engine_start_to_ready_ms": 4100.0,
             "unknown_usage": 3,
         },
         disk={"total": 1000, "used": 400, "free": 600},
@@ -86,6 +88,8 @@ def test_metrics_route_returns_prometheus_text_from_cached_services(client, monk
     assert "studio_proxy_requests_total 12" in text
     assert "studio_proxy_requests_queued 2" in text
     assert "studio_proxy_latency_p95_ms 120.25" in text
+    assert "studio_proxy_engine_start_to_ready_p50_ms 2400" in text
+    assert "studio_proxy_engine_start_to_ready_p95_ms 4100" in text
     assert "studio_models_loaded 1" in text
     assert "studio_models_starting 2" in text
     assert "studio_models_managed 3" in text

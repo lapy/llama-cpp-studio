@@ -116,6 +116,25 @@ describe('RequestInspectorPanel', () => {
     wrapper.unmount()
   })
 
+  it('shows engine start-to-ready separately from regular latency and TTFT', () => {
+    const wrapper = mountPanel(
+      request({
+        latency_ms: 5000,
+        latency_excluding_startup_ms: 2000,
+        ttft_ms: 4000,
+        ttft_excluding_startup_ms: 1000,
+        engine_start_to_ready_ms: 3000,
+      }),
+    )
+    expect(detailValue(wrapper, 'Engine start to ready')).toBe('3000.0 ms')
+    expect(detailValue(wrapper, 'Latency excluding startup')).toBe('2000.0 ms')
+    expect(detailValue(wrapper, 'TTFT excluding startup')).toBe('1000.0 ms')
+    // Raw end-to-end values stay available in the same view.
+    expect(detailValue(wrapper, 'Total duration')).toBe('5000.0 ms')
+    expect(detailValue(wrapper, 'Proxy TTFT')).toBe('4000.0 ms')
+    wrapper.unmount()
+  })
+
   it('renders booleans and missing values consistently', () => {
     const wrapper = mountPanel(
       request({ nonstream_response: false, usage_source: '', response_transport: null }),

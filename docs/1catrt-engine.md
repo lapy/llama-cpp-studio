@@ -180,6 +180,13 @@ one prompt per job. See
 [Generic one-shot media job runner](media-job-runner.md) and its
 [validation boundary](media-job-runner-validation.md).
 
+**Reproduction pin.** The validated binary was a source build of the upstream `main`
+snapshot at `f026ae75` (`onecat 2.1.0`, ABI `20401`). The upstream `v2.1.0` release tag
+points at a different tree and declares ABI `20400`, while Studio's Media readiness expects
+`20401`; a plain v2.1.0 release install may therefore show Media disabled. Build and
+activate a source snapshot that reports ABI `20401`, or change the manifest and re-verify
+only if you have confirmed the binary is compatible.
+
 **Real-hardware check (2026-12-28).** On an isolated Unraid dev container with a 1CatRT 2.1.0
 source build, 4× V100-SXM2-32GB and an additional SM86 RTX 3090 Ti: `onecat --version` was
 `onecat 2.1.0`, and doctor reported ABI 20401 with an sm70 backend. All five GPUs visible
@@ -195,7 +202,7 @@ real per-step video progress. TP2 and an exhaustive parameter matrix were not ru
 
 Running a media job evicts overlapping resident models and waits for VRAM to drain; while its
 lease is held, a resident `onecat` server start on overlapping GPUs is refused with HTTP 503
-and `Retry-After: 30`. Earlier 1CatRT installs (for example 2.0.x with ABI 20302) remain
+and lease-aware `Retry-After`. Earlier 1CatRT installs (for example 2.0.x with ABI 20302) remain
 usable for `serve` but fail the media readiness checks.
 
 ## Managed caches

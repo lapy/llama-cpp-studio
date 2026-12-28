@@ -11,10 +11,11 @@ historical rows remain readable as legacy observations.
 
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass, field
 from typing import Any, Iterable, Mapping
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 
 PROTOCOL_UNKNOWN = "unknown"
 PROTOCOL_OPENAI_CHAT = "openai.chat"
@@ -39,6 +40,21 @@ METRIC_SEMANTICS: dict[str, dict[str, str]] = {
         "definition": "Request start to first recognized generated-output event, including Studio overhead.",
         "origin": "proxy event observation; approximate",
     },
+    "engine_start_to_ready_ms": {
+        "label": "Engine start → ready",
+        "definition": "Process spawn to verified readiness for the cold-started engine generation this request waited on; separate from request latency.",
+        "origin": "proxy process and readiness observation; null when no cold start was paid",
+    },
+    "latency_excluding_startup_ms": {
+        "label": "Latency excluding startup",
+        "definition": "Total request latency minus the cold-start engine_start_to_ready_ms when one was paid.",
+        "origin": "derived from proxy wall clock and engine readiness observation",
+    },
+    "ttft_excluding_startup_ms": {
+        "label": "TTFT excluding startup",
+        "definition": "Proxy TTFT minus the cold-start engine_start_to_ready_ms when one was paid.",
+        "origin": "derived from proxy event observation and engine readiness observation",
+    },
     "time_to_first_visible_text_ms": {
         "label": "Time to first visible text",
         "definition": "Request start to first non-empty user-visible text delta.",
@@ -56,8 +72,8 @@ METRIC_SEMANTICS: dict[str, dict[str, str]] = {
     },
     "request_effective_tokens_per_second": {
         "label": "Effective request throughput",
-        "definition": "Output tokens / complete request duration, including TTFT.",
-        "origin": "proxy wall clock",
+        "definition": "Output tokens / request duration excluding cold-start engine startup; still includes prefill and decode.",
+        "origin": "proxy wall clock and engine readiness observation",
     },
     "lifetime_output_tokens_per_second": {
         "label": "Lifetime wall-clock throughput",
@@ -392,6 +408,7 @@ def finalize_observation(
     ttft_ms: float | None = None,
     first_byte_ms: float | None = None,
     latency_ms: float | None = None,
+    engine_start_to_ready_ms: float | None = None,
     output_event_count: int = 0,
     bundled_output_events: bool = False,
     sequence_scope: str = "single",
@@ -505,11 +522,28 @@ def finalize_observation(
     ):
         quality.append(decode_quality)
 
-    effective_rate = None
-    if output_tokens is not None and latency_ms is not None and latency_ms > 0:
-        effective_rate = _rate(output_tokens, latency_ms / 1000)
-
     generation_ms = output_interval_ms
+    startup_ms = (
+        float(engine_start_to_ready_ms)
+        if isinstance(engine_start_to_ready_ms, (int, float))
+        and math.isfinite(engine_start_to_ready_ms)
+        and engine_start_to_ready_ms >= 0
+        else None
+    )
+    latency_excluding_startup_ms = None
+    if latency_ms is not None:
+        latency_excluding_startup_ms = max(0.0, float(latency_ms) - (startup_ms or 0.0))
+    ttft_excluding_startup_ms = None
+    if ttft_ms is not None:
+        ttft_excluding_startup_ms = max(0.0, float(ttft_ms) - (startup_ms or 0.0))
+    effective_rate = None
+    if (
+        output_tokens is not None
+        and latency_excluding_startup_ms is not None
+        and latency_excluding_startup_ms > 0
+    ):
+        effective_rate = _rate(output_tokens, latency_excluding_startup_ms / 1000)
+
     return {
         "schema_version": SCHEMA_VERSION,
         "engine": engine,
@@ -552,6 +586,9 @@ def finalize_observation(
         "terminal_kind": terminal_kind,
         "first_byte_ms": first_byte_ms,
         "ttft_ms": ttft_ms,
+        "ttft_excluding_startup_ms": ttft_excluding_startup_ms,
+        "engine_start_to_ready_ms": startup_ms,
+        "latency_excluding_startup_ms": latency_excluding_startup_ms,
         "first_output_ms": first_output_ms,
         "last_output_ms": last_output_ms,
         "first_visible_text_ms": first_visible_text_ms,
@@ -571,6 +608,15 @@ def finalize_observation(
         "incremental_output": incremental_output,
         "nonstream_response": nonstream_response,
     }
+
+
+def cold_start_ms_for_request(generation: Any, loading_started: float) -> float | None:
+    """The engine's own spawn-to-ready time when this request waited on that start."""
+    ready_at = getattr(generation, "ready_monotonic", None)
+    startup_ms = getattr(generation, "engine_start_to_ready_ms", None)
+    if ready_at is not None and ready_at >= loading_started and startup_ms is not None:
+        return float(startup_ms)
+    return None
 
 
 def summarize_cache(rows: Iterable[Mapping[str, Any]]) -> dict[str, Any]:

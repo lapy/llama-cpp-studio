@@ -33,6 +33,7 @@ from backend.media.contracts import (
     utc_now,
 )
 from backend.media.events import MediaEventHub
+from backend.media.lease_retry import MediaLeaseRetryEstimator
 from backend.media.manifest import (
     JobManifestRegistry,
     ManifestError,
@@ -120,6 +121,8 @@ class MediaService:
                 runner._serialize_job = self.serialize_job
             except Exception:  # noqa: BLE001 - a custom runner may be immutable
                 pass
+        self.retry_estimator = MediaLeaseRetryEstimator(self.store, self.manifests)
+        self._retry_hints_registered = False
         self._started = False
         self._warm_task: Optional[asyncio.Task[None]] = None
 
@@ -129,6 +132,7 @@ class MediaService:
         if self._started:
             return
         self._started = True
+        self._register_retry_hints()
         try:
             interrupted = await run_blocking(self.store.mark_interrupted_on_startup)
         except Exception:  # noqa: BLE001 - startup should not crash the whole app for media
@@ -177,6 +181,34 @@ class MediaService:
             await self.runner.stop()
         except Exception:  # noqa: BLE001
             logger.exception("Could not stop media worker cleanly")
+        self._clear_retry_hints()
+
+    # -- inference retry hints --------------------------------------------
+
+    def retry_hint_for_lease(self, lease: Any) -> dict[str, Any]:
+        """Estimate how long an active media lease may block a model start."""
+        return self.retry_estimator.hint_for_lease(lease)
+
+    def _register_retry_hints(self) -> None:
+        setter = getattr(self.lease_manager(), "set_busy_hint_provider", None)
+        if not callable(setter):
+            return
+        try:
+            setter(self.retry_hint_for_lease)
+            self._retry_hints_registered = True
+        except Exception:  # noqa: BLE001 - retry hints are advisory
+            logger.debug("Could not register media lease retry hints", exc_info=True)
+
+    def _clear_retry_hints(self) -> None:
+        if not self._retry_hints_registered:
+            return
+        clear = getattr(self.lease_manager(), "clear_busy_hint_provider", None)
+        if callable(clear):
+            try:
+                clear(self.retry_hint_for_lease)
+            except Exception:  # noqa: BLE001 - shutdown must continue
+                logger.debug("Could not clear media lease retry hints", exc_info=True)
+        self._retry_hints_registered = False
 
     # -- serialization -----------------------------------------------------
 

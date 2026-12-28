@@ -5,7 +5,10 @@ GPUs, so they share one coordinator. A job acquires an exclusive lease for its
 target CUDA selection, evicts overlapping resident generations, and waits for
 every target device to report enough free memory before it spawns its engine.
 While a lease is active, :class:`ProcessRegistry` refuses overlapping resident
-starts with :class:`GpuLeaseBusyError` (HTTP 503 + ``Retry-After: 30``).
+starts with :class:`GpuLeaseBusyError` (HTTP 503 + a ``Retry-After`` hint).
+The hint defaults to 30 seconds and may be refined by a registered provider
+from the lease owner's job state and queue; clients should always treat it as
+an estimate and re-read it on retry.
 
 Lease state is protected by a short synchronous lock. The lock is never held
 across awaits, GPU probes, eviction, or the drain poll; the default probe
@@ -16,6 +19,7 @@ on the shared blocking pool.
 from __future__ import annotations
 
 import asyncio
+import math
 import threading
 import time
 import uuid
@@ -32,11 +36,35 @@ DRAIN_POLL_INTERVAL_SECONDS = 0.25
 DRAIN_TIMEOUT_SECONDS = 10.0
 PROBE_TIMEOUT_SECONDS = 10.0
 GPU_LEASE_RETRY_AFTER_SECONDS = 30
+MIN_GPU_LEASE_RETRY_AFTER_SECONDS = 2
+MAX_GPU_LEASE_RETRY_AFTER_SECONDS = 120
 GPU_LEASE_BUSY = "GPU_LEASE_BUSY"
 GPU_LEASE_DRAIN_FAILED = "GPU_LEASE_DRAIN_FAILED"
 
+#: Extra, JSON-safe context a retry-hint provider may attach to a busy 503.
+_BUSY_HINT_FIELDS = (
+    "job_id",
+    "job_status",
+    "lease_state",
+    "elapsed_s",
+    "eta_s",
+    "engine_start_to_ready_ms",
+    "queue_depth",
+    "queue_eta_s",
+)
+
 Probe = Callable[[], Awaitable[Mapping[str, Any]]]
 Inventory = Callable[[], Iterable[Mapping[str, Any]]]
+
+
+def _finite_number(value: Any) -> Optional[float]:
+    if value is None or isinstance(value, bool):
+        return None
+    try:
+        number = float(value)
+    except (TypeError, ValueError):
+        return None
+    return number if math.isfinite(number) else None
 
 
 def normalize_gpu_selection(devices: Any) -> Tuple[str, ...]:
@@ -215,17 +243,37 @@ class GpuLeaseBusyError(RegistryError):
         model_id: str = "",
         devices: Iterable[int] = (),
         selection: Iterable[str] = (),
+        retry_after: Optional[int] = None,
+        retry_hint: Optional[Mapping[str, Any]] = None,
     ) -> None:
         self.lease_id = lease_id
         self.owner = owner
         self.model_id = model_id
         self.devices = tuple(devices)
         self.selection = tuple(selection)
+        hint = dict(retry_hint or {})
+        resolved = retry_after
+        if resolved is None and isinstance(hint.get("retry_after"), (int, float, str)):
+            try:
+                resolved = int(hint["retry_after"])
+            except (TypeError, ValueError):
+                resolved = None
+        if resolved is None or resolved <= 0:
+            resolved = self.retry_after
+        self.retry_after = int(resolved)
+        self.retry_hint = {
+            key: hint[key] for key in _BUSY_HINT_FIELDS if key in hint and hint[key] is not None
+        }
         super().__init__(message)
 
     @classmethod
     def for_conflict(
-        cls, model_id: str, lease: GpuLease, selection: Any = None
+        cls,
+        model_id: str,
+        lease: GpuLease,
+        selection: Any = None,
+        *,
+        retry_hint: Optional[Mapping[str, Any]] = None,
     ) -> "GpuLeaseBusyError":
         """Build the refusal for a resident model overlapping ``lease``."""
         owner_text = repr(lease.owner) if lease.owner else "an active media job"
@@ -242,21 +290,25 @@ class GpuLeaseBusyError(RegistryError):
             model_id=model_id,
             devices=lease.devices,
             selection=requested,
+            retry_hint=retry_hint,
         )
 
     def payload(self) -> Dict[str, Any]:
+        detail = {
+            "message": str(self),
+            "model": self.model_id,
+            "lease_id": self.lease_id,
+            "owner": self.owner,
+            "devices": list(self.devices),
+            "selection": list(self.selection),
+            "retry_after": self.retry_after,
+        }
+        detail.update(self.retry_hint)
+        detail["retry_after"] = self.retry_after
         return {
             "error": str(self),
             "code": self.code,
-            "detail": {
-                "message": str(self),
-                "model": self.model_id,
-                "lease_id": self.lease_id,
-                "owner": self.owner,
-                "devices": list(self.devices),
-                "selection": list(self.selection),
-                "retry_after": self.retry_after,
-            },
+            "detail": detail,
         }
 
 
@@ -344,6 +396,7 @@ class GpuLeaseManager:
         self._changed: Optional[asyncio.Event] = None
         self._registries: "weakref.WeakSet[Any]" = weakref.WeakSet()
         self._probe_cache: List[Dict[str, Any]] = []
+        self._busy_hint_provider: Optional[Callable[[GpuLease], Mapping[str, Any]]] = None
 
     # -- registry registration -------------------------------------------
 
@@ -364,6 +417,73 @@ class GpuLeaseManager:
     def registry_count(self) -> int:
         with self._lock:
             return len(self._registries)
+
+    # -- busy retry hints -------------------------------------------------
+
+    def set_busy_hint_provider(
+        self, provider: Optional[Callable[[GpuLease], Mapping[str, Any]]]
+    ) -> None:
+        """Install the state/history estimator used for ``Retry-After`` hints.
+
+        The provider is advisory: exceptions, invalid values, and non-mapping
+        results are ignored and the generic 30 s fallback still applies.
+        """
+        with self._lock:
+            self._busy_hint_provider = provider if callable(provider) else None
+
+    def clear_busy_hint_provider(
+        self, provider: Optional[Callable[[GpuLease], Mapping[str, Any]]] = None
+    ) -> None:
+        """Remove the provider, or only remove it when it is still ``provider``."""
+        with self._lock:
+            if provider is None or self._busy_hint_provider == provider:
+                self._busy_hint_provider = None
+
+    def busy_hint_for_lease(self, lease: GpuLease) -> Dict[str, Any]:
+        """Return the sanitized retry hint for a busy lease (empty = use default)."""
+        with self._lock:
+            provider = self._busy_hint_provider
+        if provider is None:
+            return {}
+        try:
+            raw = provider(lease)
+        except Exception:  # noqa: BLE001 - hint enrichment must never replace the 503
+            logger.warning("GPU lease retry-hint provider failed; using fallback", exc_info=True)
+            return {}
+        if not isinstance(raw, Mapping):
+            return {}
+        hint: Dict[str, Any] = {}
+        for key in _BUSY_HINT_FIELDS:
+            value = raw.get(key)
+            if value is None:
+                continue
+            if key in {"elapsed_s", "eta_s", "queue_eta_s", "engine_start_to_ready_ms"}:
+                number = _finite_number(value)
+                if number is not None and number >= 0:
+                    hint[key] = round(number, 1)
+            elif key == "queue_depth":
+                try:
+                    depth = int(value)
+                except (TypeError, ValueError):
+                    continue
+                if depth >= 0:
+                    hint[key] = depth
+            elif key in {"job_id", "job_status", "lease_state"}:
+                text = str(value).strip()
+                if text:
+                    hint[key] = text[:64]
+        seconds = _finite_number(raw.get("retry_after"))
+        if seconds is not None and seconds > 0:
+            hint["retry_after"] = int(
+                max(
+                    MIN_GPU_LEASE_RETRY_AFTER_SECONDS,
+                    min(MAX_GPU_LEASE_RETRY_AFTER_SECONDS, math.ceil(seconds)),
+                )
+            )
+        lease_state = str(getattr(lease, "state", "") or "").strip()
+        if lease_state:
+            hint.setdefault("lease_state", lease_state[:64])
+        return hint
 
     # -- inventory and overlap -------------------------------------------
 
@@ -838,6 +958,7 @@ class GpuLeaseManager:
             self._waiters.clear()
             self._changed = None
             self._probe_cache = []
+            self._busy_hint_provider = None
 
 
 _manager: Optional[GpuLeaseManager] = None
@@ -876,6 +997,8 @@ __all__ = [
     "GPU_LEASE_BUSY",
     "GPU_LEASE_DRAIN_FAILED",
     "GPU_LEASE_RETRY_AFTER_SECONDS",
+    "MAX_GPU_LEASE_RETRY_AFTER_SECONDS",
+    "MIN_GPU_LEASE_RETRY_AFTER_SECONDS",
     "PROBE_TIMEOUT_SECONDS",
     "GpuDeviceSet",
     "GpuLease",

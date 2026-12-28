@@ -59,6 +59,7 @@ scrape_configs:
 | `studio_proxy_requests_streaming` | gauge | proxy accounting summary | Responses streaming now. |
 | `studio_proxy_latency_p50_ms` / `p95` | gauge | proxy accounting summary | Completed-request latency in the stats window. |
 | `studio_proxy_ttft_p50_ms` / `p95` | gauge | proxy accounting summary | Time-to-first-token in the stats window. |
+| `studio_proxy_engine_start_to_ready_p50_ms` / `p95` | gauge | proxy accounting summary | Engine process-spawn-to-ready duration for cold starts in the stats window; separate from request latency, TTFT and token rates. |
 | `studio_proxy_usage_unknown_total` | counter | proxy accounting summary | Requests whose usage was unknown or only reserved in the stats window. |
 | `studio_proxy_stats_since_timestamp_seconds` | gauge | proxy accounting summary | Start of the statistics window (reset changes it). |
 | `studio_models_loaded` | gauge | proxy registry snapshot | Generations ready to serve now. |
