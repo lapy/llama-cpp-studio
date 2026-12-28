@@ -2,7 +2,7 @@
   <nav class="layout-nav" aria-label="Main">
     <div class="nav-content">
       <template v-for="(item, index) in items" :key="item.name">
-        <span v-if="index === 0 || index === 3" class="nav-section-label">{{
+        <span v-if="index === 0 || index === 4" class="nav-section-label">{{
           index === 0 ? 'Workspace' : 'Operations'
         }}</span>
         <RouterLink
@@ -33,6 +33,7 @@ function isCurrent(item) {
 const items = [
   { name: 'models', to: '/models', label: 'Models', iconClass: 'pi-database' },
   { name: 'audio', to: '/audio', label: 'Audio', iconClass: 'pi-volume-up' },
+  { name: 'media', to: '/media', label: 'Media', iconClass: 'pi-images' },
   {
     name: 'search',
     to: '/search',

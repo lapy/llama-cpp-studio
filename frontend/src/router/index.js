@@ -26,6 +26,12 @@ const routes = [
     component: () => import('@/views/AudioWorkspace.vue'),
   },
   {
+    path: '/media',
+    name: 'media',
+    meta: { title: 'Media' },
+    component: () => import('@/views/MediaWorkspace.vue'),
+  },
+  {
     path: '/search',
     name: 'search',
     meta: { title: 'Search models' },

@@ -105,6 +105,13 @@ const destinations = [
     keywords: 'tts asr voice',
   },
   {
+    label: 'Media',
+    description: 'Generate images and video with one-shot GPU jobs',
+    icon: 'pi-images',
+    to: '/media',
+    keywords: 'video image gallery render one-shot',
+  },
+  {
     label: 'Search models',
     description: 'Discover and download models',
     icon: 'pi-search',
