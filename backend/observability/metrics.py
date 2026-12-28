@@ -148,6 +148,16 @@ _PROXY_GAUGES: tuple[tuple[str, str, str], ...] = (
         "p95_ttft_ms",
         "95th-percentile time to first token in the proxy stats window.",
     ),
+    (
+        "studio_proxy_engine_start_to_ready_p50_ms",
+        "p50_engine_start_to_ready_ms",
+        "Median engine process-spawn-to-ready duration for cold starts in the stats window.",
+    ),
+    (
+        "studio_proxy_engine_start_to_ready_p95_ms",
+        "p95_engine_start_to_ready_ms",
+        "95th-percentile engine process-spawn-to-ready duration for cold starts in the stats window.",
+    ),
 )
 
 

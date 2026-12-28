@@ -379,9 +379,11 @@ Add `Authorization: Bearer YOUR_INFERENCE_KEY` when inference access requires a 
 
 ### Overview, requests, and events
 
-Overview shows gateway health, running engines, recent traffic, HTTP outcomes, latency/usage metrics, and network binding. Requests provides live/retained metadata with pagination and filters for model, key, state, HTTP status/outcome, and metadata search. Events shows lifecycle activity. Engine details expose process identity, running revision, port, in-flight work, counters, logs, and management links.
+Overview shows gateway health, running engines, recent traffic, HTTP outcomes, latency/usage metrics, network binding, and a separate **Engine start to ready** p50/p95 series. Requests provides live/retained metadata with pagination and filters for model, key, state, HTTP status/outcome, and metadata search. Events shows lifecycle activity. Engine details expose process identity, running revision, port, in-flight work, counters, logs, and management links.
 
-Request details can include queue wait, model load time, first response byte, first recognizable content token, stream/generation duration, total duration, bytes, reported tokens, reservations, and failure reason. Missing measurements appear as unavailable. A buffered (non-streaming) response has no first-token measurement before its complete body, so the request list labels it `non-stream` instead of presenting total duration as TTFT; the detail view shows the client's `stream` intent and the actual response transport. A successful response-header status can coexist with a later stream failure; the detail view preserves both delivered status and final outcome.
+Request details can include queue wait, model load time, engine start-to-ready, first response byte, first recognizable content token, stream/generation duration, total duration, bytes, reported tokens, reservations, and failure reason. Missing measurements appear as unavailable. A buffered (non-streaming) response has no first-token measurement before its complete body, so the request list labels it `non-stream` instead of presenting total duration as TTFT; the detail view shows the client's `stream` intent and the actual response transport. A successful response-header status can coexist with a later stream failure; the detail view preserves both delivered status and final outcome.
+
+Engine start-to-ready is measured from process spawn to the first verified readiness response, separately from request latency. When a request waited through that cold start, regular latency and TTFT p50/p95, effective request throughput, and generation throughput windows exclude the startup duration (raw total values remain in request history alongside startup-excluded fields). The dedicated startup series stays its own data point.
 
 ### Serving settings
 
@@ -573,7 +575,7 @@ launching. The composer's GPU-profile options show which models the choice would
 whether an overlapping lease is currently held.
 
 While a Media job holds its lease, an inference request that would start an overlapping
-resident model returns **HTTP 503** with **`Retry-After: 30`** and no engine process is
+resident model returns **HTTP 503** with a lease-aware **`Retry-After`** and no engine process is
 spawned. Non-overlapping resident GPUs are unaffected. A graceful shutdown fails the active
 job (`Studio shut down during execution`) and terminates its process group; after a crash,
 startup marks active jobs failed (`Gateway restarted during execution`) and reaps recorded

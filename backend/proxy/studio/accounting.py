@@ -886,6 +886,9 @@ class Accounting:
                         json_extract(payload,'$.output_tokens'),
                         json_extract(payload,'$.latency_ms'),
                         json_extract(payload,'$.ttft_ms'),
+                        json_extract(payload,'$.latency_excluding_startup_ms'),
+                        json_extract(payload,'$.ttft_excluding_startup_ms'),
+                        json_extract(payload,'$.engine_start_to_ready_ms'),
                         json_extract(payload,'$.proxy_decode_tokens_per_second'),
                         json_extract(payload,'$.input_tokens_total'),
                         json_extract(payload,'$.input_tokens_cached'),
@@ -896,7 +899,7 @@ class Accounting:
 
         if rows is not None:
             counts = [0] * 12
-            latencies, ttft_values, decode_values = [], [], []
+            latencies, ttft_values, decode_values, startup_values = [], [], [], []
             cache_total_known = 0
             for (
                 status,
@@ -905,6 +908,9 @@ class Accounting:
                 output_tokens,
                 latency_ms,
                 ttft_ms,
+                latency_excluding_startup_ms,
+                ttft_excluding_startup_ms,
+                engine_start_to_ready_ms,
                 decode_rate,
                 input_total,
                 input_cached,
@@ -930,15 +936,26 @@ class Accounting:
                 counts[11] += cache_known
                 if cache_known:
                     cache_total_known += input_total
-                if latency_ms is not None:
-                    latencies.append(latency_ms)
-                if ttft_ms is not None:
-                    ttft_values.append(ttft_ms)
+                effective_latency = (
+                    latency_excluding_startup_ms
+                    if latency_excluding_startup_ms is not None
+                    else latency_ms
+                )
+                if effective_latency is not None:
+                    latencies.append(effective_latency)
+                effective_ttft = (
+                    ttft_excluding_startup_ms if ttft_excluding_startup_ms is not None else ttft_ms
+                )
+                if effective_ttft is not None:
+                    ttft_values.append(effective_ttft)
+                if engine_start_to_ready_ms is not None:
+                    startup_values.append(engine_start_to_ready_ms)
                 if decode_rate is not None:
                     decode_values.append(decode_rate)
             latencies.sort()
             ttft_values.sort()
             decode_values.sort()
+            startup_values.sort()
 
             def percentile(q, values):
                 import math
@@ -961,6 +978,9 @@ class Accounting:
                 "p95_latency_ms": percentile(0.95, latencies),
                 "p50_ttft_ms": percentile(0.5, ttft_values),
                 "p95_ttft_ms": percentile(0.95, ttft_values),
+                "p50_engine_start_to_ready_ms": percentile(0.5, startup_values),
+                "p95_engine_start_to_ready_ms": percentile(0.95, startup_values),
+                "engine_start_to_ready_samples": len(startup_values),
                 "p50_decode_tokens_per_second": percentile(0.5, decode_values),
                 "p95_decode_tokens_per_second": percentile(0.95, decode_values),
                 "unknown_usage": counts[2],

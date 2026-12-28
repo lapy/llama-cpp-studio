@@ -36,12 +36,14 @@ from backend.proxy.studio.compat import (
 )
 from backend.proxy.studio.usage import UsageObserver, UsageContentDecoder
 from backend.proxy.studio.observation import (
-    PROTOCOL_NATIVE_AUDIO,
-    PROTOCOL_NATIVE_SGLANG,
     PROTOCOL_UNKNOWN,
     SCHEMA_VERSION,
+    cold_start_ms_for_request as _paid_startup_ms,
     finalize_observation,
-    protocol_for_path,
+)
+from backend.proxy.studio.request_labels import (
+    engine_build_label as _engine_build_label,
+    protocol_for_request as _protocol_for_request,
 )
 from backend.engines.capabilities import VLLM_FAMILY, SGLANG_FAMILY, capabilities_for
 from backend.proxy.studio.transport import UpstreamTransport
@@ -447,6 +449,7 @@ class StudioDataPlane:
                 ttft_ms=trace.get("ttft_ms"),
                 first_byte_ms=trace.get("first_byte_ms"),
                 latency_ms=trace["latency_ms"],
+                engine_start_to_ready_ms=trace.get("engine_start_to_ready_ms"),
                 output_event_count=int(trace.get("output_event_count") or 0),
                 bundled_output_events=bool(trace.get("bundled_output_events")),
                 sequence_scope=str(trace.get("sequence_scope") or "single"),
@@ -952,6 +955,7 @@ class StudioDataPlane:
             trace["phase_started_at"] = time.time()
             generation = await self.registry.acquire(resolved.model_id)
             scope["studio.generation"] = generation
+            trace["engine_start_to_ready_ms"] = _paid_startup_ms(generation, loading_started)
             trace.update(
                 loading_ms=(time.monotonic() - loading_started) * 1000,
                 engine=getattr(generation, "engine_id", ""),
@@ -1845,29 +1849,3 @@ def _touch_output_timing(
         trace["bundled_output_events"] = True
     if observer.saw_text and trace.get("first_visible_text_ms") is None:
         trace["first_visible_text_ms"] = elapsed_ms
-
-
-def _protocol_for_request(path: str, engine: str | None) -> str:
-    capabilities = capabilities_for(engine)
-    if capabilities.audio:
-        return PROTOCOL_NATIVE_AUDIO
-    if path.endswith("/generate") or "/generate" in path:
-        return PROTOCOL_NATIVE_SGLANG
-    return protocol_for_path(path)
-
-
-def _engine_build_label(raw: str | None) -> str:
-    """Compact request metadata label; full identity stays in launch manifests."""
-    if not raw:
-        return ""
-    try:
-        identity = json.loads(raw)
-    except (TypeError, ValueError):
-        return str(raw)[:160]
-    if not isinstance(identity, dict):
-        return str(raw)[:160]
-    version = str(identity.get("version") or "").strip()
-    commit = str(identity.get("source_commit") or identity.get("commit") or "").strip()
-    if version and commit:
-        return f"{version}@{commit[:12]}"
-    return version or (f"commit {commit[:12]}" if commit else str(raw)[:160])

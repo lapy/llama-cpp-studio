@@ -475,7 +475,7 @@ id is `404`.
 | `409` | Cancel a `completed`/`failed` job, or delete a `queued`/active job. |
 | `413` | Asset upload exceeds 20 MiB. |
 | `422` | Invalid create body, unknown preset, disallowed GPU profile, prompt/parameter/reference validation failure, or invalid list filter/limit/offset. |
-| `503` | `POST /api/media/jobs` when the engine capability is not ready (`code: "MEDIA_ENGINE_UNAVAILABLE"`), or a resident-model inference start overlapping a held media lease (`code: "GPU_LEASE_BUSY"` with `Retry-After: 30`, below). |
+| `503` | `POST /api/media/jobs` when the engine capability is not ready (`code: "MEDIA_ENGINE_UNAVAILABLE"`), or a resident-model inference start overlapping a held media lease (`code: "GPU_LEASE_BUSY"` with a lease-aware `Retry-After`, below). |
 
 Cancelling an already-cancelled job returns it with `200`; creating a job while another is
 running still returns `202` and queues it. Parameter validation errors are `422` with
@@ -484,7 +484,7 @@ running still returns `202` and queues it. Parameter validation errors are `422`
 
 **Resident-model 503 during a lease.** On the inference proxy, a resident start that
 overlaps an active media GPU lease is refused before any process is spawned. The response is
-HTTP `503` with `Retry-After: 30` and:
+HTTP `503` with a lease-aware `Retry-After` and:
 
 ```json
 {
@@ -594,7 +594,7 @@ Gallery after a page reload.
 | `422`         | Schema validation or model/runtime/manifest-parameter validation failure.                                                     |
 | `429`         | Queue, rate, concurrency, or quota rejection.                                                                                |
 | `502`         | Upstream/engine failure, or a media task job failed or was cancelled (`media_task_failed`).                                  |
-| `503`         | Media engine capability unavailable, or a resident-model inference start overlapping a held media GPU lease (`Retry-After: 30`). |
+| `503`         | Media engine capability unavailable, or a resident-model inference start overlapping a held media GPU lease (lease-aware `Retry-After`). |
 | `504`         | Request or media task wait timeout (`media_task_timeout`).                                                                    |
 | `5xx`         | Persistence, proxy/upstream, installation/runtime, or service failure requiring the returned detail/outcome to be inspected. |
 
@@ -602,7 +602,7 @@ Error shapes vary by endpoint: FastAPI validation errors use `detail`; service e
 
 A proxy cold start refused by GPU admission returns `409` with `code: "INSUFFICIENT_VRAM"` and a detail object containing the model, decision, estimate source/confidence, per-device free/required/deficit values and remediation. Storage cleanup uses `400` for an unknown category, missing unit, report-only category or missing confirmation, and `409` for a stale plan, an oversized scope or a concurrent cleanup (`STORAGE_PLAN_STALE`, `STORAGE_SCOPE_TOO_LARGE`, `ACTION_IN_FLIGHT`).
 
-Media jobs use `202` for an accepted job, `409` when cancelling a `completed`/`failed` job or deleting a `queued`/active job, and `422` for manifest-derived prompt, parameter, preset, GPU-profile or reference validation. `POST /api/media/jobs` returns `503` with `detail.code: "MEDIA_ENGINE_UNAVAILABLE"` when the engine capability checks are not ready. While a media job holds a GPU lease, a resident-model start that would overlap it returns `503` with `code: "GPU_LEASE_BUSY"`, a structured detail body and `Retry-After: 30`; no engine is spawned. Artifact GET/HEAD uses `FileResponse` and supports Range/`206`; `404` means the job is unknown, not completed, or the artifact file is missing. See [Run a media job](#run-a-media-job).
+Media jobs use `202` for an accepted job, `409` when cancelling a `completed`/`failed` job or deleting a `queued`/active job, and `422` for manifest-derived prompt, parameter, preset, GPU-profile or reference validation. `POST /api/media/jobs` returns `503` with `detail.code: "MEDIA_ENGINE_UNAVAILABLE"` when the engine capability checks are not ready. While a media job holds a GPU lease, a resident-model start that would overlap it returns `503` with `code: "GPU_LEASE_BUSY"`, a structured detail body and lease-aware `Retry-After`; no engine is spawned. Artifact GET/HEAD uses `FileResponse` and supports Range/`206`; `404` means the job is unknown, not completed, or the artifact file is missing. See [Run a media job](#run-a-media-job).
 
 With a media task handler, `/v1/images/generations` and `/v1/videos/generations` return `400` (`media_task_invalid_request`; `media_task_n_unsupported` for integer `n` other than 1), `422` (`media_task_invalid_request` for manifest parameter/reference validation), `502` (`media_task_failed`, including `job_id` and the job error), `503` (`media_task_misconfigured` or `media_task_unavailable`) and `504` (`media_task_timeout`). With no handler selected, the endpoints keep the native proxy's ordinary forwarding status and error semantics. See [OpenAI-style image and video generation](#openai-style-image-and-video-generation).
 
@@ -791,7 +791,7 @@ Media routes are management-authorized under `/api/media`. `POST /api/media/jobs
 `409` for `completed`/`failed` jobs. Artifact GET/HEAD uses `FileResponse` Range/`206`
 serving. The SSE stream emits `snapshot`, `log`, `progress`, `status` (hub-defined) and
 `done`. See [Run a media job](#run-a-media-job) for payloads, the media-specific status table
-and the resident-model `503` + `Retry-After: 30` lease refusal.
+and the resident-model `503` + lease-aware `Retry-After` lease refusal.
 
 Persisted audio results use their own generic endpoints under `/api/media/audio-results`;
 `POST` returns `201`, listing is newest-first with `limit`/`offset`, playback/download is an

@@ -188,10 +188,19 @@ Requirements:
 Jobs are serialized: one runs at a time and later submissions wait as `queued`. Before a
 run, Studio evicts resident models on the target GPUs and waits for VRAM to drain. While the
 job holds its lease, an inference request that would start an overlapping resident model
-returns **HTTP 503** with **`Retry-After: 30`** instead of launching a competing process. The
+returns **HTTP 503** with a lease-aware **`Retry-After`** instead of launching a competing process. The
 lease is released after the process group ends (success, failure, timeout, cancellation, or
 shutdown). Startup fails interrupted jobs and reaps their recorded process group; queued
 jobs resume.
+
+`Retry-After` is a per-request estimate, not a fixed 30 s sleep: Studio derives it from the
+active job phase and elapsed time, the p90 of completed same-preset/same-profile jobs scaled
+by the target video's work, the overlapping queued jobs, and (when a model has history) its
+separately measured p90 engine start-to-ready time. Hints are bounded to 2-120 s and
+recomputed on every retry. The dedicated **Engine start to ready** data point measures
+process spawn to verified readiness independently; regular latency p50/p95, TTFT p50/p95
+and request token rates exclude cold-start time, and the request inspector shows both raw
+and startup-excluded values.
 
 **OpenAI-style image and video endpoints.** A model can select a **Media task handler** in
 its configuration, separately from its serving engine, to route `POST /v1/images/generations`
@@ -576,7 +585,7 @@ ownership, recovery boundaries, and environment-dependent checks.
 | HTTP 429                                             | Inspect the policy/queue reason, reservations, limits, and Retry-After value in Proxy request details.                                                                          |
 | Audio task is unavailable                            | Inspect the selected task/family contract and model profile; rescan the engine/model metadata when required.                                                                    |
 | Media preset is unavailable                          | Check the active 1CatRT install is 2.1.0, `onecat --version` matches 2.1.x, `onecat doctor --json` reports ABI `20401` and `healthy: true` for the manifest's GPU devices, and the installed CLI advertises the manifest flags; refresh or reinstall. On a mixed-GPU host, check `doctor` with `CUDA_VISIBLE_DEVICES=0,1,2,3`: SM86 cards visible beside SM70 make it unhealthy, and Studio's probe restricts visibility to the manifest's GPU-profile devices. |
-| Inference returns 503 with `Retry-After: 30`         | A Media job holds the overlapping GPU lease. Wait for it to finish or cancel it, then retry; a competing resident model is not started while the lease is held.              |
+| Inference returns 503 with a lease-aware `Retry-After`         | A Media job holds the overlapping GPU lease. Wait for it to finish or cancel it, then retry; a competing resident model is not started while the lease is held.              |
 | OpenAI image/video request fails                     | Check the model's Media task handler selection and handler readiness. `503` = misconfigured/unavailable handler, `502` = job failed/cancelled (inspect the returned `job_id`), `504` = wait timeout. With no handler, the request is forwarded to the serving engine. |
 | Media job fails or produces no artifact              | Inspect the job error and `data/media/jobs/<id>/run.log`; check preset model/LoRA paths, GPU memory and lease drain, `ffprobe` availability, and engine output.               |
 | Video run jumps from loading to muxing/completed     | The current 1CatRT video CLI emits only `load` and final JSON in `run.log`; it has no intermediate denoise/encode lines. The image CLI emits loading → encoding → saving. Missing video step lines are engine output, not Studio progress loss. |

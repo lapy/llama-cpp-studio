@@ -37,7 +37,7 @@ for the results and limits.
 | Piece | Module | Responsibility |
 | --- | --- | --- |
 | Shared GPU lease coordinator | `backend/proxy/studio/leases.py` | `GpuLeaseManager`, exclusive device leases, overlap/conflict queries, resident eviction, VRAM-drain admission and drain errors. |
-| Proxy lease integration | `backend/proxy/studio/registry.py`, `dataplane.py`, `backend/proxy/launch_spec.py` | Registers `ProcessRegistry` with the coordinator; records each generation's CUDA selection; refuses overlapping resident starts with HTTP 503 + `Retry-After: 30`; evicts through the normal stop path. |
+| Proxy lease integration | `backend/proxy/studio/registry.py`, `dataplane.py`, `backend/proxy/launch_spec.py` | Registers `ProcessRegistry` with the coordinator; records each generation's CUDA selection; refuses overlapping resident starts with HTTP 503 + lease-aware `Retry-After`; evicts through the normal stop path. |
 | `one_shot_jobs` schema | `backend/engines/definitions/schema_jobs.py` | Strict validation of the definition section and its cross-references (presets ↔ GPU profiles ↔ parameters ↔ stages). |
 | Generic clap help scan | `backend/engines/scan/clap_help.py` | Parses `<kind> --help` output and reports required flags the CLI does not advertise. |
 | Manifest projection | `backend/media/manifest.py` | Projects validated definitions into presets, parameter/GPU-profile descriptors, stage labels and output contracts. |
@@ -266,14 +266,46 @@ active overlapping lease. `snapshot()` exposes active leases, waiters and draini
 leases before spawning and before returning an existing generation. An overlapping resident
 start raises `GpuLeaseBusyError`:
 
-- HTTP `503` through the native proxy with header **`Retry-After: 30`**;
-- body `{"error": "<message>", "code": "GPU_LEASE_BUSY", "detail": {"message", "model", "lease_id", "owner", "devices", "selection", "retry_after": 30}}`;
+- HTTP `503` through the native proxy with a **lease-aware `Retry-After`** header (seconds);
+- body `{"error": "<message>", "code": "GPU_LEASE_BUSY", "detail": {"message", "model", "lease_id", "owner", "devices", "selection", "retry_after": <seconds>, ...}}`;
 - example message: `GPU lease held by 'media:<job id>' on devices [0, 1]; refusing to start resident model 'MODEL_ID'.`
+
+The `Retry-After` value is a per-request estimate, recomputed on every 503; it is not a fixed
+constant. `backend/media/lease_retry.py` reads the active media job and the queued jobs that
+overlap the leased devices and estimates:
+
+- **evicting / draining / postprocessing**: a short probe (5 s) so the next retry gets a
+  fresh, useful phase estimate;
+- **running**: p90 of completed same-preset/same-profile jobs, scaled by the target's video
+  work units (duration x megapixels x steps) minus elapsed time, plus the p90 total of
+  overlapping queued jobs;
+- **unknown history / overrun**: the 30 s fallback; an estimate that ran past its p90 does
+  not hot-loop at 5 s;
+- **bounds**: 2-120 s. The 120 s ceiling matches common client safety budgets (for example
+  Hermes Agent's auto-recovery ladder honours `Retry-After` up to 120 s per cycle); a long
+  queue produces repeated bounded hints rather than one multi-minute sleep.
+
+The detail adds `retry_after`, `job_id`, `job_status`, `lease_state`, `elapsed_s`, `eta_s`,
+`queue_depth`, `queue_eta_s` and `engine_start_to_ready_ms` when known. The proxy separately
+measures each resident engine's **start-to-ready** duration (process spawn to the first
+successful `/health` readiness): per-model p50/p90/p95 samples are exposed on proxy engine
+snapshots as `p50_engine_start_to_ready_ms`, `p90_engine_start_to_ready_ms`,
+`p95_engine_start_to_ready_ms` and `engine_start_to_ready_samples`. For a non-transition
+busy hint, the model's measured p90 startup is added to the lease estimate so a retry is
+not sent while the engine would still be starting. The value appears as
+`detail.engine_start_to_ready_ms`. A cold-start request also records
+`engine_start_to_ready_ms` once (p50/p95 `engine_start_to_ready_*` in the proxy summary);
+regular `latency_ms` p50/p95, `ttft_ms` p50/p95 (via `latency_excluding_startup_ms` /
+`ttft_excluding_startup_ms`) and effective request throughput exclude that startup, and
+generation lifetime/rolling throughput windows begin at readiness. Raw `latency_ms` and
+`ttft_ms` remain available in request history.
 
 No engine process is spawned or auto-loaded while the overlapping lease is held. Requests to
 a model that is already loaded on non-overlapping GPUs are unaffected. Ordinary registry
 failures remain `502`; VRAM admission remains `409`. After the job releases the lease, a
 later request may start the model normally — subject to the usual VRAM admission.
+The client-facing contract is retry-on-503 with the returned `Retry-After`; the hint is an
+estimate, not an ETA guarantee, and each retry must re-read it.
 
 ### Recovery and orphan sweep
 
@@ -492,7 +524,7 @@ names/live regions, keyboard operation, responsive reflow, reduced motion).
 ## Validation
 
 Software/fixture tests cover lease exclusivity, overlap and eviction, fake-probe VRAM drain
-admission, the `503` + `Retry-After: 30` resident refusal, `one_shot_jobs` schema rejection,
+admission, the `503` + lease-aware `Retry-After` resident refusal, `one_shot_jobs` schema rejection,
 clap help scanning against checked-in `onecat` help fixtures, command argv/path safety, store
 transitions and restart sweep, process-group cancellation escalation with fake processes,
 artifact Range serving, upload validation/deduplication, SSE replay/live events, persisted

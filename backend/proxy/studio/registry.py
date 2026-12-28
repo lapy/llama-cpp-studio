@@ -146,6 +146,7 @@ def _capture_body_text(body: Any) -> tuple[Optional[str], bool]:
 # serves /health that reports load completion, so this set is deliberately
 # empty; add an engine id only after verifying it has no health endpoint.
 ENGINES_WITHOUT_HEALTH_ROUTE: frozenset[str] = frozenset()
+ENGINE_START_SAMPLE_LIMIT = 50
 
 
 @dataclass
@@ -158,6 +159,13 @@ class Generation:
     engine_install_id: str = ""
     created_at: float = field(default_factory=time.time)
     stats_since: float = field(default_factory=time.time)
+    # Carried by a generation's own start and stamped when /health proves it
+    # ready.  Kept separate from request latency and from the duration of any
+    # request that happens to wait on this generation.
+    started_monotonic: Optional[float] = None
+    ready_monotonic: Optional[float] = None
+    ready_wall: Optional[float] = None
+    engine_start_to_ready_ms: Optional[float] = None
     ready: bool = False
     loading_progress: Optional[float] = None
     draining: bool = False
@@ -245,6 +253,9 @@ class ProcessRegistry:
         # Includes draining generations, not only the currently routed one.
         # Shutdown must never leave a replaced process group behind.
         self._generations: dict[int, Generation] = {}
+        # Measured cold-start durations per model, newest last.  Bounded because
+        # this is a scheduling hint, not an unbounded telemetry store.
+        self._engine_ready_samples: dict[str, deque[float]] = {}
         self.activities: EventRing[dict[str, Any]] = EventRing(1000)
         self.requests: EventRing[dict[str, Any]] = EventRing(100)
         # Request-id -> captured method/path/headers/body for replay/export.
@@ -329,6 +340,16 @@ class ProcessRegistry:
         for model_id, item in self._failed.items():
             if model_id not in self._active and model_id not in self._starting:
                 rows.append(self.describe(item))
+        for row in rows:
+            stats = self.engine_start_to_ready_stats(str(row.get("model") or ""))
+            row.update(
+                {
+                    "engine_start_to_ready_samples": stats["samples"],
+                    "p50_engine_start_to_ready_ms": stats["p50_ms"],
+                    "p90_engine_start_to_ready_ms": stats["p90_ms"],
+                    "p95_engine_start_to_ready_ms": stats["p95_ms"],
+                }
+            )
         return rows
 
     @staticmethod
@@ -363,9 +384,12 @@ class ProcessRegistry:
             item.output_events.popleft()
 
         def rolling_rate(seconds: float) -> Optional[float]:
-            cutoff = now_wall - seconds
+            # Startup precedes readiness; only ready-to-now time is the rate
+            # denominator, matching the dedicated engine-start measurement.
+            cutoff = max(now_wall - seconds, item.stats_since)
+            active_seconds = max(0.0, now_wall - cutoff)
             tokens = sum(count for timestamp, count in item.output_events if timestamp >= cutoff)
-            return tokens / seconds
+            return tokens / active_seconds if active_seconds > 0 else 0.0
 
         lifetime_rate = item.output_tokens / max(0.001, now_wall - item.stats_since)
         return {
@@ -383,6 +407,7 @@ class ProcessRegistry:
             "vram": item.vram,
             "gpu_selection": (list(item.gpu_selection) if item.gpu_selection is not None else None),
             "loading_progress": item.loading_progress,
+            "engine_start_to_ready_ms": item.engine_start_to_ready_ms,
             "draining": item.draining,
             "inflight": item.inflight,
             "created_at": item.created_at,
@@ -500,6 +525,12 @@ class ProcessRegistry:
             record["output_tokens"] = output_tokens
         timestamp = time.time()
         request_id = record.get("id") or uuid.uuid4().hex
+        # Regular latency statistics and request throughput exclude the
+        # dedicated cold-start measurement.  The raw latency stays on the
+        # persisted request row; only the derived value is aggregated here.
+        effective_latency = record.get("latency_excluding_startup_ms")
+        if not isinstance(effective_latency, (int, float)) or effective_latency < 0:
+            effective_latency = latency_ms
         self.requests.append(
             {
                 "id": request_id,
@@ -509,7 +540,7 @@ class ProcessRegistry:
                 "method": method,
                 "path": path,
                 "status": status,
-                "latency_ms": latency_ms,
+                "latency_ms": effective_latency,
                 "input_bytes": input_bytes,
                 "output_bytes": output_bytes,
                 "input_tokens": record.get("input_tokens"),
@@ -535,8 +566,8 @@ class ProcessRegistry:
         generation.server_error_count += int(status >= 500)
         generation.input_bytes += max(0, input_bytes)
         generation.output_bytes += max(0, output_bytes)
-        generation.latency_total_ms += max(0.0, latency_ms)
-        generation.latency_samples.append(max(0.0, latency_ms))
+        generation.latency_total_ms += max(0.0, effective_latency)
+        generation.latency_samples.append(max(0.0, effective_latency))
         # Only confirmed/finalized counts are attributed to committed totals
         # and rolling windows. A retained reservation is not measured output.
         confirmed_output = record.get("output_tokens")
@@ -557,12 +588,47 @@ class ProcessRegistry:
             generation.confirmed_requests += 1
         elif record.get("usage_status") in ("partial", "missing"):
             generation.partial_requests += 1
-        ttft = record.get("ttft_ms")
+        ttft = record.get("ttft_excluding_startup_ms")
+        if not isinstance(ttft, (int, float)) or ttft < 0:
+            ttft = record.get("ttft_ms")
         if isinstance(ttft, (int, float)) and ttft >= 0:
             generation.ttft_samples.append(float(ttft))
         decode_rate = record.get("proxy_decode_tokens_per_second")
         if isinstance(decode_rate, (int, float)) and decode_rate > 0:
             generation.decode_samples.append(float(decode_rate))
+
+    def _record_engine_start_to_ready(self, model_id: str, duration_ms: float) -> None:
+        if not isinstance(model_id, str) or not model_id:
+            return
+        if not isinstance(duration_ms, (int, float)) or not math.isfinite(duration_ms):
+            return
+        if duration_ms < 0:
+            return
+        samples = self._engine_ready_samples.setdefault(
+            model_id, deque(maxlen=ENGINE_START_SAMPLE_LIMIT)
+        )
+        samples.append(float(duration_ms))
+
+    def engine_start_to_ready_stats(self, model_id: str) -> dict[str, Any]:
+        """Measured cold-start distribution for one model, independent of requests."""
+        samples = sorted(self._engine_ready_samples.get(model_id) or ())
+
+        def percentile(fraction: float) -> Optional[float]:
+            if not samples:
+                return None
+            index = max(0, math.ceil(len(samples) * fraction) - 1)
+            return round(samples[index], 1)
+
+        return {
+            "samples": len(samples),
+            "p50_ms": percentile(0.5),
+            "p90_ms": percentile(0.9),
+            "p95_ms": percentile(0.95),
+        }
+
+    def engine_start_to_ready_estimate_ms(self, model_id: str) -> Optional[float]:
+        """Conservative startup estimate used when composing a busy retry hint."""
+        return self.engine_start_to_ready_stats(model_id)["p90_ms"]
 
     def reset_stats(self) -> None:
         for generation in self._generations.values():
@@ -588,6 +654,7 @@ class ProcessRegistry:
             generation.decode_samples.clear()
             generation.output_events.clear()
             generation.stats_since = time.time()
+        self._engine_ready_samples.clear()
 
     async def acquire(self, model_id: str) -> Generation:
         """Share one process-owned start; cancelling a waiter does not cancel peers.
@@ -710,9 +777,46 @@ class ProcessRegistry:
         lease = check(selection)
         if lease is None:
             return
-        from backend.proxy.studio.leases import GpuLeaseBusyError
+        from backend.proxy.studio.leases import (
+            GPU_LEASE_RETRY_AFTER_SECONDS,
+            MAX_GPU_LEASE_RETRY_AFTER_SECONDS,
+            MIN_GPU_LEASE_RETRY_AFTER_SECONDS,
+            GpuLeaseBusyError,
+        )
 
-        raise GpuLeaseBusyError.for_conflict(model_id, lease, selection)
+        hint: dict[str, Any] = {}
+        hint_for_lease = getattr(manager, "busy_hint_for_lease", None)
+        if callable(hint_for_lease):
+            try:
+                hint = hint_for_lease(lease) or {}
+            except Exception:  # noqa: BLE001 - enrichment never replaces the 503
+                logger.debug("Could not compute GPU lease retry hint", exc_info=True)
+        # Once the lease's own work is nearly done, a retry that waits only for
+        # lease release may still pay a cold start.  Include this model's
+        # separately measured start-to-ready time in the regular back-off hint.
+        # Short eviction/drain probes intentionally stay short and refresh.
+        transitioning = hint.get("job_status") not in (None, "running") or hint.get(
+            "lease_state"
+        ) in ("acquired", "evicting", "draining")
+        startup_ms = self.engine_start_to_ready_estimate_ms(model_id)
+        if startup_ms is not None and not transitioning:
+            base_retry = hint.get("retry_after")
+            if not isinstance(base_retry, (int, float)) or base_retry <= 0:
+                base_retry = GPU_LEASE_RETRY_AFTER_SECONDS
+            base_eta = hint.get("eta_s")
+            if not isinstance(base_eta, (int, float)) or base_eta < 0:
+                base_eta = base_retry
+            startup_s = float(startup_ms) / 1000.0
+            total = float(base_eta) + startup_s
+            hint["engine_start_to_ready_ms"] = round(float(startup_ms), 1)
+            hint["eta_s"] = round(total, 1)
+            hint["retry_after"] = int(
+                max(
+                    MIN_GPU_LEASE_RETRY_AFTER_SECONDS,
+                    min(MAX_GPU_LEASE_RETRY_AFTER_SECONDS, math.ceil(total)),
+                )
+            )
+        raise GpuLeaseBusyError.for_conflict(model_id, lease, selection, retry_hint=hint)
 
     def overlapping_model_ids(self, selection: Any) -> list[str]:
         """Resident model ids whose CUDA selection overlaps ``selection``.
@@ -813,6 +917,7 @@ class ProcessRegistry:
         env.update({key: str(value) for key, value in spec.env.set.items()})
         for key in spec.env.unset:
             env.pop(key, None)
+        spawn_started = time.monotonic()
         process = subprocess.Popen(
             [spec.executable, *argv],
             cwd=spec.cwd or None,
@@ -832,6 +937,7 @@ class ProcessRegistry:
             process,
             spec.engine_id,
             engine_install_id=getattr(spec, "engine_install_id", "") or "",
+            started_monotonic=spawn_started,
             admission_token=admission_token,
             gpu_selection=gpu_selection,
         )
@@ -879,6 +985,16 @@ class ProcessRegistry:
             raise
         generation.ready = True
         generation.last_used = time.monotonic()
+        generation.ready_monotonic = generation.last_used
+        generation.ready_wall = time.time()
+        # The dedicated startup data point: process spawn -> verified /health.
+        generation.engine_start_to_ready_ms = round(
+            max(0.0, (generation.ready_monotonic - spawn_started) * 1000.0), 1
+        )
+        # Throughput windows begin when the engine is actually ready, so
+        # startup does not dilute lifetime or rolling token rates.
+        generation.stats_since = generation.ready_wall
+        self._record_engine_start_to_ready(spec.model_id, generation.engine_start_to_ready_ms)
         self._starting.pop(spec.model_id, None)
         self._emit("ready", generation)
         self._observe_admission(generation)

@@ -40,6 +40,17 @@
           </dd>
         </div>
         <div class="summary-tile">
+          <dt><i class="pi pi-play-circle" aria-hidden="true" />Engine start to ready</dt>
+          <dd class="summary-latency">
+            {{ metric(summary.p50_engine_start_to_ready_ms) }}
+            <span>/ {{ metric(summary.p95_engine_start_to_ready_ms) }}</span>
+          </dd>
+          <dd class="summary-caption">
+            {{ number(summary.engine_start_to_ready_samples) }} cold starts; excluded from latency
+            and token rates
+          </dd>
+        </div>
+        <div class="summary-tile">
           <dt><i class="pi pi-exclamation-circle" aria-hidden="true" />HTTP 4xx / 5xx</dt>
           <dd>
             <button
@@ -220,6 +231,13 @@
             <div>
               <dt>Latency p50 / p95</dt>
               <dd>{{ metric(item.p50_latency_ms) }} · {{ metric(item.p95_latency_ms) }}</dd>
+            </div>
+            <div v-if="item.engine_start_to_ready_samples">
+              <dt>Start to ready p50 / p95</dt>
+              <dd>
+                {{ metric(item.p50_engine_start_to_ready_ms) }} /
+                {{ metric(item.p95_engine_start_to_ready_ms) }}
+              </dd>
             </div>
             <div>
               <dt>
@@ -481,7 +499,7 @@ function modelLocation(proxyId) {
 
 .proxy-summary {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr));
   gap: 0.65rem;
   padding: 0;
   margin: 0;

@@ -78,14 +78,15 @@ The UI can explain why two rates differ because each metric has one definition:
 
 | Metric | Definition |
 | --- | --- |
-| Proxy TTFT | Request start to first recognized generated-output event. Includes Studio overhead; event-observed approximation. |
+| Proxy TTFT | Raw request start to first recognized generated-output event. Includes queue/model acquisition/startup and Studio overhead; event-observed approximation. |
 | Time to first visible text | Request start to first non-empty user-visible text delta. Can follow reasoning/tool output. |
 | Proxy output interval | First to last generated-output event. Excludes TTFT and terminal cleanup. |
 | Proxy decode rate | `(output tokens - 1) / output interval` for a verified single sequence. Approximate when events bundle or omit tokens. |
-| Effective request throughput | Output tokens / complete request duration. Includes TTFT. |
+| Engine start to ready | Process spawn to the first verified readiness response for the cold-started engine generation. Separate metric; never folded into request latency, TTFT or token rates. |
+| Effective request throughput | Output tokens / request duration excluding cold-start engine startup; still includes prefill and decode. |
 | Engine decode rate | Engine-reported/adapter-derived value with its original numerator and timing semantics. |
-| Lifetime wall-clock throughput | Output tokens / wall time since the generation stats window began. Includes idle time by design. |
-| Rolling 10 s / 60 s throughput | Completion-attributed output tokens over the explicit trailing window. |
+| Lifetime wall-clock throughput | Output tokens / wall time since the generation became ready. Idle time after readiness counts; startup time does not. |
+| Rolling 10 s / 60 s throughput | Completion-attributed output tokens over the explicit trailing window, measured only after the generation became ready. |
 | Input cache hit ratio | `sum(cached input) / sum(total input)` over the cache-known cohort, with coverage shown. |
 
 A delayed terminal event or EOF does not change the decode measurement. Missing
@@ -93,6 +94,14 @@ or incompatible coverage suppresses a rate instead of manufacturing one from a
 tiny denominator. Ratios never treat unknown cache reporting as zero. Engine and
 proxy rates remain side by side; their difference is not automatically proxy
 overhead.
+
+The summary's **Latency p50 / p95** and **TTFT p50 / p95** use `latency_excluding_startup_ms`
+and `ttft_excluding_startup_ms`: when a request waited through an engine cold start, the
+measured start-to-ready duration is removed (floored at zero). Request history keeps the raw
+`latency_ms`/`ttft_ms` and adds `engine_start_to_ready_ms` plus both derived fields; the
+inspector shows them separately. **Engine start to ready** is its own p50/p95 series
+(`p50_engine_start_to_ready_ms`, `p95_engine_start_to_ready_ms`,
+`engine_start_to_ready_samples`), with per-engine history on the engine fleet cards.
 
 Studio also owns the engine flags that make metrics trustworthy. When the
 active build's scanned parameter catalog proves support, Studio adds

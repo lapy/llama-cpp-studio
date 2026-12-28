@@ -30,7 +30,7 @@ The change adds automated coverage for:
 
 - **GPU leases** — exclusive acquisition and overlap waiting, resident-generation eviction,
   VRAM-drain safety floor/timeouts against a fake memory probe, resident-model admission
-  rejected while a lease is held (HTTP 503 with `Retry-After: 30`), release in error/cancel
+  rejected while a lease is held (HTTP 503 with a lease-aware `Retry-After`), release in error/cancel
   paths, and the preset conflict snapshot.
 - **Manifest and CLI scanning** — `one_shot_jobs` schema acceptance/rejection, required
   binding/parameter flags matched against the checked-in annotated `onecat video --help` /
@@ -145,6 +145,14 @@ the definition, not universal paths. At `/models/MiniMax-H3-Ref2VA`:
 text-encoder and VAE files; the INT8 image set is about 46 GiB). No weights are downloaded
 or committed by Studio.
 
+The validated files came from pinned public repositories: video weights from
+`Comfy-Org/MiniMax-H3` at `7361244d1a5a44bb6d1b3e72b9b2fe3d7bba968e`, the Turbo 8-step LoRA
+from `lightx2v/Minimax-h3-Turbo` at `ff0edf44b7a96e1b1b4a0c84287dfe9f6a7d133e`, image weights
+from `Comfy-Org/MiniMax-H3-Image` at `bacff39403ac8e4a4cb6e34d5a130455b3da3bf2`, and the
+shared tokenizer from the `MiniMaxAI/MiniMax-H3-Image` snapshot. The full Model Library
+repositories are much larger and are not needed; Studio's Media UI has no weight downloader
+for these preset directories. Stage the exact files under the two manifest paths.
+
 **Readiness.** `onecat --version` reported `onecat 2.1.0`; `onecat doctor --json` reported
 ABI 20401 and an sm70 backend. With all five GPUs visible, doctor was unhealthy because the
 RTX 3090 Ti is SM86, not SM70; with `CUDA_VISIBLE_DEVICES=0,1,2,3` it reported
@@ -226,6 +234,28 @@ inline **Result** preview and **Download result** directly below it (latest UI i
 32.436 s, 1024×1024, 3 stages). This pass is covered by the recaptured eight Chromium Media
 journeys and the model-config journey.
 
+## Retry timing and engine-start metric (software-only, after hardware run)
+
+These additions landed after the 2026-12-28 hardware session, so they are covered by
+software tests rather than a new live GPU run:
+
+- Lease-busy `Retry-After` is now state-based, not fixed: `backend/media/lease_retry.py`
+  combines job phase/elapsed, p90 same-preset/profile history (video work-scaled by
+  duration x megapixels x steps), overlapping queued jobs, a short transition probe, a 30 s
+  fallback and a 2-120 s clamp. `test_media_lease_retry.py` covers each rule, payload/header
+  propagation and service provider registration (12 tests).
+- The proxy records process-spawn-to-ready per engine generation as its own data point:
+  per-model p50/p90/p95 history on `registry.snapshot()`, `engine_start_to_ready_ms` in
+  cold-start request history, summary p50/p95 plus `engine_start_to_ready_samples`, and
+  Prometheus gauges. Regular latency/TTFT percentiles and effective throughput exclude
+  startup (`latency_excluding_startup_ms`, `ttft_excluding_startup_ms`); raw values remain.
+  The busy-hint path adds the requested model's p90 startup once the lease is no longer in
+  a short eviction/drain probe. `test_engine_startup_metric.py` covers measurement,
+  attribution/derivation, summary aggregation and busy-hint composition (5 tests); proxy
+  observation/accounting/lease/Prometheus suites remain green on Linux.
+- Not hardware-established: real eviction/lease contention and 503 timing, and real
+  cold-start durations for a specific engine/model (the UI now measures them when it runs).
+
 ## Remaining coverage and limits
 
 This was a live smoke/acceptance run, not a benchmark or exhaustive matrix. Not established:
@@ -234,7 +264,7 @@ This was a live smoke/acceptance run, not a benchmark or exhaustive matrix. Not 
 - All seven aspect ratios, 3 s/15 s duration bounds, 0/1/9 reference images, other image
   sizes and other seeds/parameters were not exhaustively exercised; recorded image runs used
   1024×1024 and recorded video runs used 3 s at 864×480.
-- Real GPU eviction/lease contention, the resident `503` + `Retry-After: 30` refusal,
+- Real GPU eviction/lease contention, the resident `503` + lease-aware `Retry-After` refusal,
   cancellation, queue serialization, restart/recovery and timeout were not run on hardware;
   they remain software/fixture coverage.
 - Real VRAM drain/safety floor and throughput/peak-memory measurements were not taken.
