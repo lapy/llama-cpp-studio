@@ -48,6 +48,10 @@ feature overview.
   state, OpenAI-style `/v1/images/generations` and `/v1/videos/generations` routing via a
   model's media task handler, the 4× V100 TP4 real-hardware results, and the
   [validation boundary](media-job-runner-validation.md).
+- [1Cat media catalog sync](1cat-media-catalog-sync.md): curated task/model catalog scope
+  (video Ref2VA, image INT8, image NVFP4), upstream recipe/profile storage map, pinned
+  provenance, step-by-step upstream sync runbook, exclusions (FL2VA/FastH3/Z-Image) and
+  hardware-validation boundaries.
 - [Project Maya engine](project-maya-engine.md): source setup and required model settings,
   generated JSON config import, the direct Python HTTP launch profile, discovery and
   validation limits.

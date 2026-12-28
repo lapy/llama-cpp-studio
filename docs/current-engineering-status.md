@@ -39,8 +39,11 @@ Media stays engine-neutral: generic runner mechanics (executable, readiness prob
 profiles) come from validated `one_shot_jobs` definitions, while task kinds, CLI bindings,
 presets, model paths and progress rules come from data-only media model catalog profiles
 merged into that manifest; scanned CLI help and API descriptors remain derived views. The
-generic runner, OpenAI task routing, gallery and Media workspace code contain no
-engine-specific branches or hardcoded presets/flags.
+curated catalog covers the full 1CatRT one-shot surface (video Ref2VA Turbo 8, image INT8,
+image NVFP4); see [1Cat media catalog sync](1cat-media-catalog-sync.md) for provenance, the
+supported/excluded matrix and the upstream sync runbook. The generic runner, OpenAI task
+routing, gallery and Media workspace code contain no engine-specific branches or hardcoded
+presets/flags.
 
 ## Configuration persistence
 

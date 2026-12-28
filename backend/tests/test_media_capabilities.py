@@ -348,7 +348,40 @@ def test_build_command_image_uses_directory_output_and_declared_defaults(tmp_pat
     assert cmd.output_mode == "directory"
     assert cmd.artifact_path == str(tmp_path / "output.png")
     assert (tmp_path / "_output").is_dir()
-    assert not any(flag in argv for flag in ("--ref-image", "--compact", "--sol-vae"))
+    assert not any(
+        flag in argv
+        for flag in ("--ref-image", "--compact", "--sol-vae", "--nvfp4-dit", "--nvfp4-text")
+    )
+
+
+def test_build_command_image_nvfp4_emits_variant_flags(tmp_path):
+    selection = next(
+        item
+        for item in default_manifest_registry().all_presets()
+        if item.preset_id == "minimax_h3_image_nvfp4"
+    )
+    resolved, prompt = validate_job_request(
+        selection, prompt="A cat", supplied_params={}, ref_asset_ids=[]
+    )
+    assert resolved["nvfp4_dit"] is True
+    assert resolved["nvfp4_text"] is True
+    assert selection.model_path.endswith("MiniMax-H3-Image-NVFP4")
+    cmd = build_job_command(
+        selection,
+        gpu_profile=selection.engine.gpu_profile("v100_tp4"),
+        resolved_params={"prompt": prompt, **resolved},
+        ref_paths=[],
+        job_dir=str(tmp_path),
+        executable="/opt/onecat",
+        scan_sections=_section_map()["image"],
+    )
+    argv = cmd.argv
+    assert argv[:2] == ["/opt/onecat", "image"]
+    assert "--nvfp4-dit" in argv
+    assert "--nvfp4-text" in argv
+    assert argv[argv.index("--size") + 1] == "1024x1024"
+    assert argv[argv.index("--out") + 1] == str(tmp_path / "_output")
+    assert "--literal-prompt" not in argv
 
 
 def test_missing_manifest_flag_is_reported_before_build(tmp_path):

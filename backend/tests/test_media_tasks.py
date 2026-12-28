@@ -961,7 +961,10 @@ def test_engines_api_adds_signal_only_for_engines_with_one_shot_jobs():
     assert kinds["video"]["presets"] == [
         {"id": "minimax_h3_ref2va_turbo8", "label": "MiniMax H3 Ref2VA · Turbo 8"}
     ]
-    assert kinds["image"]["presets"] == [{"id": "minimax_h3_image", "label": "MiniMax H3 Image"}]
+    assert kinds["image"]["presets"] == [
+        {"id": "minimax_h3_image", "label": "MiniMax H3 Image"},
+        {"id": "minimax_h3_image_nvfp4", "label": "MiniMax H3 Image · NVFP4"},
+    ]
     assert kinds["video"]["gpu_profiles"] == [
         {"id": "v100_tp4", "label": "4× V100 TP4"},
         {"id": "v100_tp2", "label": "2× V100 TP2"},

@@ -272,31 +272,41 @@ The task-model acquisition and config changes landed after the 2026-12-28 hardwa
 Covered by software/browser tests, not by a new real download or GPU run:
 
 - **Catalog data, not engine YAML.** `backend/media/model_catalogs/1catrt.json` defines
-  reusable H3 components, two recipes, task kinds and model `preset_profile`s. `1catrt.yaml`
-  has no H3 kinds, presets, parameters, progress rules or model paths — only generic runner
-  mechanics and GPU profiles. The test suite verifies shared tokenizer/Qwen3-VL components,
-  pinned revisions, sizes and SHA-256, rejects unsafe paths/missing components, merges user
+  reusable H3 components, **three recipes** (video Ref2VA Turbo 8, image INT8, image NVFP4),
+  task kinds and model `preset_profile`s. `1catrt.yaml` has no H3 kinds, presets, parameters,
+  progress rules or model paths — only generic runner mechanics and GPU profiles. The test
+  suite verifies shared tokenizer/Qwen3-VL/image-VAE components, pinned revisions, sizes and
+  SHA-256, the NVFP4 recipe and flags, rejects unsafe paths/missing components, merges user
   and engine-provided `media-models.json` sources, adds a new task profile from user catalog
   data without touching YAML, merges catalog profiles into the manifest registry, drops
   recipes whose preset is not in the effective manifest, and checks Search provider
   metadata/facets (`media_weights`, `media_bundle`, `text-to-video`, `text-to-image`, output
   modalities). This follows upstream 1Cat Studio's data-only `creative/components.json` +
-  `presets.py` recipe pattern.
+  `presets.py` recipe pattern, curated and HF-pinned by Studio. Provenance, the supported and
+  excluded model matrix, and the repeatable sync procedure are in
+  [1Cat media catalog sync](1cat-media-catalog-sync.md). The NVFP4 image recipe is verified
+  by source/HF hashes and CLI/profile/software tests only; it has no GPU run.
 - **Installer.** `weight_install.py` downloads pinned URLs into SHA-256-addressed blobs, skips
   already valid blobs/targets, reuses shared content across models, verifies pre-existing
   files, refuses mismatches, materializes symlinks (with hardlink/copy fallback), records
   progress and registers one task-generation model record. Tests inject a fake downloader:
-  both recipes install, the shared blob downloads once, model records are created and the
-  install route dispatches. The real ~81.6 GB transfer was not performed; disk-space
-  preflight/retry tuning and throughput were not measured.
+  synthetic recipes install, a shared blob downloads once, model records are created and the
+  install route dispatches. The three real recipes represent ~138.2 GB nominal / ~109.9 GB
+  unique blobs; tests do not perform that transfer. Production verification is separate: see
+  the data-root bullet below.
 - **Data-root targets (production permission fix).** Production containers mount only the
   Studio data root (`/app/data`) and do not provide `/models`; the first production H3
   attempt failed with `PermissionError: [Errno 13] Permission denied: '/models'`. Presets now
   default to `{data_dir}/models/...`, resolved at runtime to the writable data root
   (`/app/data/models/...` in the container), while absolute overrides such as `/models/...`
   remain supported. Tests cover token resolution and that an unwritable target fails before
-  any download starts. The pre-fix failure and the corrected production retry are deployment
-  observations, not a new GPU generation run.
+  any download starts. After deploying the fix, the production retry downloaded the 7-file
+  Ref2VA Turbo 8 video recipe, materialized all files under
+  `/app/data/models/MiniMax-H3-Ref2VA`, and registered
+  `taskgen-1catrt-minimax_h3_ref2va_turbo8`; no generation was run because the installed
+  engine reports ABI 20400 while Media readiness expects 20401. This is a deployment
+  observation, not a new GPU generation run. The NVFP4 image recipe has not been downloaded
+  or run in production yet.
 - **Task model configuration and defaults.** Model Config renders a Task generation section
   for `task_generation.managed` records: task kind/preset (limited to presets sharing the
   installed model directory), GPU profile, reference limit, OpenAI routing toggle and every
@@ -314,6 +324,9 @@ Covered by software/browser tests, not by a new real download or GPU run:
 This was a live smoke/acceptance run, not a benchmark or exhaustive matrix. Not established:
 
 - TP2 (`v100_tp2` / `--compact`): recorded jobs used TP4 only.
+- **NVFP4 image** (`minimax_h3_image_nvfp4`, NVFP4 diffusion + AWQ text encoder): added to
+  the catalog after the recorded hardware run. File pins, recipe mapping, flags and task
+  config are software-verified; no GPU generation run has been recorded.
 - All seven aspect ratios, 3 s/15 s duration bounds, 0/1/9 reference images, other image
   sizes and other seeds/parameters were not exhaustively exercised; recorded image runs used
   1024×1024 and recorded video runs used 3 s at 864×480.
@@ -347,9 +360,10 @@ run with an installed 1CatRT 2.1.0 on Unraid:
 The `1catrt` manifest exposes this subset and these overrides of the upstream CLI. All of it
 is catalog/manifest data, not engine-ID code: changing it requires no code change. Model paths
 are catalog profile defaults (`{data_dir}/models/MiniMax-H3-Ref2VA`,
-`{data_dir}/models/MiniMax-H3-Image`; `/app/data/models/...` in the container, with
-`/models/...` above as an explicit override used by the historical hardware run) and can be
-changed in the catalog `preset_profile`.
+`{data_dir}/models/MiniMax-H3-Image`, `{data_dir}/models/MiniMax-H3-Image-NVFP4`;
+`/app/data/models/...` in the container, with `/models/...` above as an explicit override
+used by the historical hardware run) and can be changed in the catalog `preset_profile`.
+Provenance and the sync procedure are in [1Cat media catalog sync](1cat-media-catalog-sync.md).
 
 - All seven upstream video aspect ratios are offered: `21:9`, `16:9`, `4:3`, `1:1`, `3:4`,
   `9:16`, `9:21` (default `16:9`).
@@ -361,9 +375,11 @@ changed in the catalog `preset_profile`.
   `--no-lora`. No preset sets `lora_path`, so Studio does not pass `--lora`; the Turbo 8-step
   LoRA auto-loads from the model directory's `loras/`.
 - Studio submits one prompt per job, so the upstream image command's repeatable `--prompt`
-  is sent once. Upstream `--repeat`, `--min-generation-area`, `--nvfp4-dit`, `--nvfp4-text`,
-  and `--low-vram` are not part of the image preset; `--low-vram` is likewise not exposed by
-  the GPU profiles.
+  is sent once. `nvfp4_dit`/`nvfp4_text` map to `--nvfp4-dit`/`--nvfp4-text`; both default
+  false at kind level and are both true in the `minimax_h3_image_nvfp4` preset. Upstream
+  `--repeat`, `--min-generation-area` and `--low-vram` remain unexposed; `--low-vram` is
+  likewise not exposed by the GPU profiles. The image `size` enum is a curated five-size
+  subset of upstream's wider canvas table (the CLI accepts more sizes).
 - `sol_vae` defaults to true in Studio and is emitted as a bare `--sol-vae` flag. Upstream's
   bare flag defaults off; the checked-in help fixture is annotated with
   `[default: true]` to match the manifest default. Its seven aspect-ratio choices now mirror

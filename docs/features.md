@@ -156,7 +156,7 @@ Search integrates Hugging Face discovery with a normalized model/package catalog
 
 GGUF repositories expose quantizations and relevant companion choices. safetensors repositories use logical bundles with model metadata and weight shards. Audio package discovery uses the active engine's package declarations, loader metadata, and model specs. Gated downloads use the configured Hugging Face credential and remain subject to provider access permissions.
 
-**Media weights.** Search also exposes media task-generation recipes through the `Media weights` provider, with the same filters (engine, task, input/output modality, feature, provider, install method, artifact format). For 1CatRT these are **MiniMax H3 Ref2VA · Turbo 8** (video, `text-to-video`) and **MiniMax H3 Image** (`text-to-image`). A task model is a data-only media model catalog profile (task kind, parameters, preset + components + pinned recipe), separate from the engine definition; engine install/scan reloads profiles, refreshes compatibility and discovers engine-provided `media-models.json` manifests. **Download** fetches only the pinned components, verifies size/SHA-256, reuses shared components (the H3 text encoder and tokenizer are downloaded once), and registers a task-generation model. **Configure** opens the normal Model Config page. Search is the only acquisition surface; Media does not download weights.
+**Media weights.** Search also exposes media task-generation recipes through the `Media weights` provider, with the same filters (engine, task, input/output modality, feature, provider, install method, artifact format). For 1CatRT these are **MiniMax H3 Ref2VA · Turbo 8** (video, `text-to-video`), **MiniMax H3 Image** (INT8, `text-to-image`) and **MiniMax H3 Image · NVFP4** (`text-to-image`). A task model is a data-only media model catalog profile (task kind, parameters, preset + components + pinned recipe), separate from the engine definition; engine install/scan reloads profiles, refreshes compatibility and discovers engine-provided `media-models.json` manifests. Only recipes executable by the 1CatRT one-shot CLI are included (currently video Ref2VA Turbo 8, image INT8, image NVFP4); provenance and the upstream sync runbook are in [1Cat media catalog sync](1cat-media-catalog-sync.md). **Download** fetches only the pinned components, verifies size/SHA-256, reuses shared components (the H3 text encoder and tokenizer are downloaded once), and registers a task-generation model. **Configure** opens the normal Model Config page. Search is the only acquisition surface; Media does not download weights.
 
 ![Media weights in Model Search](screenshots/search-media-weights.png)
 
@@ -519,8 +519,9 @@ Media requires an active **1CatRT 2.1.0** install whose `onecat --version` match
 whose `onecat doctor --json` reports C ABI **20401** and `healthy: true`, plus **V100 (SM70)
 GPUs**: 4× V100 TP4 (`v100_tp4`) or 2× V100 TP2 with `--compact` (`v100_tp2`). V100 32 GB
 cards are the upstream-tested configuration. The 1CatRT manifest's declared default preset
-paths resolve `{data_dir}/models/MiniMax-H3-Ref2VA` and `{data_dir}/models/MiniMax-H3-Image`
-under Studio's writable data root (`/app/data/models/...` in the container); an absolute
+paths resolve `{data_dir}/models/MiniMax-H3-Ref2VA`, `{data_dir}/models/MiniMax-H3-Image`
+and `{data_dir}/models/MiniMax-H3-Image-NVFP4` under Studio's writable data root
+(`/app/data/models/...` in the container); an absolute
 override such as `/models/...` can be set in the catalog `preset_profile`, not in code; the
 video preset's Turbo 8-step LoRA is auto-loaded from the model directory's `loras/`. Video muxing and verification also need `ffmpeg`/`ffprobe` (included in
 the container image). Media weights are acquired from the **Media weights** entries in Model Search: pinned components are downloaded into the preset paths, SHA-256 verified, and registered as a task-generation model. The Media workspace itself does not download weights.
@@ -547,10 +548,13 @@ upstream option is catalog/manifest data, not a code change. See the
   The job writes `output.mp4` (24 fps, 32 kHz stereo audio) plus the engine's `output.wav`
   sidecar; `ffprobe` metadata supplies the gallery's duration, audio-rate, dimension and
   wall-time badges.
-- **Image:** preset **MiniMax H3 Image**; parameters are size (one of five presets), seed and
-  literal-prompt mode. The engine writes numbered PNGs to its output directory; the first
-  match becomes the promoted `output.png`, and its dimensions are read from the file header.
-  There are no reference inputs for image.
+- **Image:** presets **MiniMax H3 Image** (INT8) and **MiniMax H3 Image · NVFP4**; parameters
+  are size (one of five presets), seed, literal-prompt mode and the `nvfp4_dit`/`nvfp4_text`
+  variant selectors (both false for INT8, both true for the NVFP4 preset). The engine writes
+  numbered PNGs to its output directory; the first match becomes the promoted `output.png`,
+  and its dimensions are read from the file header. There are no reference inputs for image.
+  The NVFP4 recipe is software-verified only; see the
+  [validation boundary](media-job-runner-validation.md).
 - **Parameters:** values are typed and bounded by the manifest, defaulted per kind/preset,
   and resolved before enqueue. Advanced fields are rendered from the preset's `params`
   descriptor. Invalid values, an unknown preset/GPU profile, or an unresolvable reference

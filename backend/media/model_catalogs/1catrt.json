@@ -100,6 +100,25 @@
           "sha256": "d80e9c2e5cfc9844869961ff5a58c9a9e52182df6bfb30b26018dd7f348721af"
         }
       ]
+    },
+    "h3-image-nvfp4": {
+      "label": "H3 Image NVFP4 weights",
+      "files": [
+        {
+          "repository": "Comfy-Org/MiniMax-H3-Image",
+          "revision": "bacff39403ac8e4a4cb6e34d5a130455b3da3bf2",
+          "path": "diffusion_models/minimax_h3_image_pruned_nvfp4.safetensors",
+          "size": 12537595250,
+          "sha256": "62006e3974873e34e6f80f8fffad67e28843afe9d62a2aa93403bbf530797506"
+        },
+        {
+          "repository": "Comfy-Org/MiniMax-H3-Image",
+          "revision": "bacff39403ac8e4a4cb6e34d5a130455b3da3bf2",
+          "path": "text_encoders/qwen3vl_32b_minimax_h3_nvfp4_awq.safetensors",
+          "size": 15687142551,
+          "sha256": "35a88d51044231fe332301d7a62aa81e3f2cba62febeb446e2c1e3e0ef76f2c6"
+        }
+      ]
     }
   },
   "models": {
@@ -149,6 +168,32 @@
           "v100_tp2"
         ]
       }
+    },
+    "minimax_h3_image_nvfp4": {
+      "label": "MiniMax H3 Image · NVFP4",
+      "description": "Image generation task model using the NVFP4 variant. Downloads the 4 pinned files this recipe needs (about 27.4 GiB): NVFP4 diffusion weights, Qwen3-VL NVFP4 AWQ text encoder, the shared image VAE and tokenizer. Files are SHA-256 verified; shared files are not downloaded twice. Select this model (or preset) to use NVFP4; the standard MiniMax H3 Image recipe is INT8.",
+      "kind": "image",
+      "preset": "minimax_h3_image_nvfp4",
+      "preset_profile": {
+        "label": "MiniMax H3 Image · NVFP4",
+        "description": "NVFP4 H3 image generation with the NVFP4 diffusion checkpoint and AWQ text encoder, on 4-GPU TP4 or 2-GPU compact TP2.",
+        "model_path": "{data_dir}/models/MiniMax-H3-Image-NVFP4",
+        "allowed_gpu_profiles": [
+          "v100_tp4",
+          "v100_tp2"
+        ],
+        "defaults": {
+          "nvfp4_dit": true,
+          "nvfp4_text": true
+        }
+      },
+      "task": "text-to-image",
+      "homepage": "https://huggingface.co/Comfy-Org/MiniMax-H3-Image",
+      "components": [
+        "h3-tokenizer",
+        "h3-image-vae",
+        "h3-image-nvfp4"
+      ]
     }
   },
   "task_kinds": {
@@ -334,6 +379,18 @@
         },
         "literal_prompt": {
           "label": "Literal prompt",
+          "type": "boolean",
+          "default": false
+        },
+        "nvfp4_dit": {
+          "label": "NVFP4 diffusion checkpoint",
+          "description": "Select the NVFP4 diffusion checkpoint (experimental). Leave off for the INT8 model directory.",
+          "type": "boolean",
+          "default": false
+        },
+        "nvfp4_text": {
+          "label": "NVFP4 AWQ text encoder",
+          "description": "Select the NVFP4 AWQ text encoder (experimental). Leave off for the INT8 model directory.",
           "type": "boolean",
           "default": false
         }

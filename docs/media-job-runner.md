@@ -41,7 +41,9 @@ profiles; legacy engines may still declare kinds inline). Task kinds, CLI bindin
 parameter schemas, stage/progress grammar, presets and weight recipes live in the same
 versioned, data-only **media model catalog**:
 
-- `backend/media/model_catalogs/<engine-id>.json` is the bundled seed;
+- `backend/media/model_catalogs/<engine-id>.json` is the bundled, curated seed. Provenance is
+  recorded in the catalog and the full sync runbook lives in
+  [1Cat media catalog: curation and upstream sync](1cat-media-catalog-sync.md);
 - `<data>/media/model_catalogs/<engine-id>.json` adds or overrides entries without a Studio
   release;
 - an installed engine can ship `media-models.json` (or `model-catalog/media-models.json`)
@@ -52,12 +54,26 @@ The catalog has `task_kinds` (label, description, subcommand, scan argv, prompt/
 bindings, parameter schemas, stages, progress rules), `components` (id, label, pinned files)
 and `models` (label, description, kind, preset id, `preset_profile` with label/model path/
 allowed GPU profiles, task, component ids). Files carry repository, full pinned revision,
-source path, destination, byte size and SHA-256. H3 uses seven reusable components:
+source path, destination, byte size and SHA-256. H3 uses eight reusable components:
 tokenizer, Qwen3-VL INT8 text encoder, Ref2VA INT8 diffusion weights, three video/Sol/audio
-VAEs, Turbo 8-step LoRA, Image INT8 diffusion weights and the Image VAE. MiniMax H3 Ref2VA ·
-Turbo 8 references 7 files (~59.5 GB) and MiniMax H3 Image 4 files (~49.3 GB); the tokenizer
-and text encoder are shared, so both together transfer about 81.6 GB once. This mirrors
-upstream 1Cat Studio's data-only `creative/components.json` + `presets.py` recipes rather
+VAEs, Turbo 8-step LoRA, Image INT8 diffusion weights, the shared image VAE and the Image
+NVFP4 weights. The curated catalog carries all models supported by our 1CatRT one-shot
+adapter:
+
+| Kind | Model / preset | Variant | Files | Size | Hardware status |
+| --- | --- | --- | --- | --- | --- |
+| Video | `minimax_h3_ref2va_turbo8` — MiniMax H3 Ref2VA · Turbo 8 | Ref2VA INT8 + Turbo 8-step LoRA | 7 | 59,484,346,203 B (~59.5 GB) | Hardware-validated 2026-12-28 |
+| Image | `minimax_h3_image` — MiniMax H3 Image | H3 Image INT8 ConvRot | 4 | 49,296,194,669 B (~49.3 GB) | Hardware-validated 2026-12-28 |
+| Image | `minimax_h3_image_nvfp4` — MiniMax H3 Image · NVFP4 | NVFP4 diffusion + AWQ text encoder | 4 | 29,400,275,516 B (~29.4 GB) | Software/recipe verified only; no new GPU run |
+
+The tokenizer is shared by all three; video and INT8 image share the Qwen3-VL INT8 text
+encoder; INT8 and NVFP4 image share the image VAE. The union is 11 unique blobs /
+109,856,904,118 bytes (~109.9 GB, 102.3 GiB); the tokenizer, text encoder and image VAE are
+downloaded once. Upstream 1Cat Studio's `h3_video.py`/`h3_image.py` recipes and
+`components.json` are the inspection sources, not runtime imports; the upstream recipes use
+`master` revisions and a different file set, so Studio pins each file to a verified HF commit
+and SHA-256 (see the [sync runbook](1cat-media-catalog-sync.md)). The catalog mirrors
+upstream 1Cat Studio's data-only `creative/components.json` + `presets.py` approach rather
 than putting model lists in the engine or parsing prose docs.
 
 **Profiles load the same way as recipes.** `load_manifest_registry()` reads bundled, user
@@ -82,14 +98,17 @@ pinned files into content-addressed blobs under
 preset's `model_path` (hardlink/copy fallback). Existing files are SHA-256 checked: valid
 manual staging is accepted, a mismatch is refused rather than overwritten. Shared components
 are never downloaded twice. Allow roughly weight size plus 2 GiB for the engine `.1cw` pack
-cache; ~160–200 GB free is prudent for both H3 tasks.
+cache; ~200–250 GB free is prudent for all three H3 models. All supported upstream recipes
+are listed in the [sync runbook's support matrix](1cat-media-catalog-sync.md#supported-tasks-and-models-in-studio);
+FL2VA/keyframe/FastH3/Z-Image tasks are deliberately excluded because the one-shot CLI does
+not execute them.
 
 **Preset targets are deployment-relative by default.** `model_path` accepts an absolute
 server-side path or a `{data_dir}/...` token resolved at runtime to Studio's writable data
 root (`/app/data` in the container). The 1CatRT presets use
-`{data_dir}/models/MiniMax-H3-Ref2VA` and `{data_dir}/models/MiniMax-H3-Image`, so a
-production container that mounts only its data root (no `/models`) receives
-`/app/data/models/...` without extra mounts. Deployments that already mount weights at
+`{data_dir}/models/MiniMax-H3-Ref2VA`, `{data_dir}/models/MiniMax-H3-Image` and
+`{data_dir}/models/MiniMax-H3-Image-NVFP4`, so a production container that mounts only its
+data root (no `/models`) receives `/app/data/models/...` without extra mounts. Deployments that already mount weights at
 `/models/...` can keep an explicit absolute override in the catalog `preset_profile`. Before
 starting any transfer the installer creates and checks the target directory, and reports an
 actionable error if this process cannot write there.
@@ -101,7 +120,8 @@ config carries:
 
 - `media_task_handler` / `media_task_presets` / `media_task_gpu_profiles` — task routing;
 - `media_task_defaults` — editable defaults for every declared preset parameter (H3 video:
-  aspect ratio, megapixels, duration, steps, Sol VAE; image: size, seed, literal prompt);
+  aspect ratio, megapixels, duration, steps, Sol VAE; image: size, seed, literal prompt, and
+  the NVFP4 diffusion/AWQ text-encoder selectors);
 - `media_task_reference_limit` — per-model reference-image cap (0–preset maximum).
 
 ![Media weights in Model Search](screenshots/search-media-weights.png)
@@ -143,7 +163,7 @@ explicit before those values are used.
 | Service and routes | `backend/media/service.py`, `backend/media/routes.py`, `backend/media/contracts.py` | API orchestration, capability gating, uploads, queue/cancel/delete, SSE, artifact Range serving, Pydantic contracts. |
 | OpenAI-style task routing | `backend/media/openai_tasks.py`, `backend/media/openai_proxy.py`, dispatch in `backend/proxy/studio/dataplane.py` | Resolves a model's media task handler, maps `/v1/images/generations` and `/v1/videos/generations` to a media job, waits for the result and returns the OpenAI-style payload; leaves plain forwarding untouched when no handler is configured; management-origin passthrough. |
 | Model media-task selection | `backend/models/config.py`, `backend/model_config_templates.py`, `backend/media/openai_tasks.py` | Model-level `media_task_handler` / `media_task_presets` / `media_task_gpu_profiles` fields, save-time validation and template carry-over; `GET /api/engines` handler metadata. |
-| Media model catalog | `backend/media/model_catalog.py`, `backend/media/model_catalogs/`, `backend/media/task_models.py`, `backend/media/weight_provider.py` | Data-only task kinds + model profiles + components + recipes, catalog-source merge (bundled/user/engine manifests), Search provider, task-generation model records and config defaults. |
+| Media model catalog | `backend/media/model_catalog.py`, `backend/media/model_catalogs/`, `backend/media/task_models.py`, `backend/media/weight_provider.py` | Curated data-only task kinds + model profiles + components + recipes (H3 Ref2VA video, image INT8 and NVFP4), catalog-source merge (bundled/user/engine manifests), Search provider, task-generation model records and config defaults. Provenance/sync: [1cat-media-catalog-sync.md](1cat-media-catalog-sync.md). |
 | Media weights download | `backend/media/weight_install.py` | Cancellable pinned-install task; SHA-256 content-addressed blobs, shared-component reuse, verified symlink materialization and model registration. |
 | Task model UI | `frontend/src/components/models/TaskGenerationConfig.vue`, `frontend/src/utils/catalogSearchMetadata.js`, `frontend/src/components/models/ModelConfigOverview.vue`, `ModelCardActions.vue` | Search provider/task filters, Download -> Configure -> Model Config task section; defaults, GPU profile, reference limit and OpenAI routing. |
 | Persisted audio results | `backend/media/audio_results.py`, `backend/media/audio_routes.py` | Generic upload/list/metadata/audio/delete store for the Audio tab's saved clips and the unified Gallery. |
@@ -325,7 +345,8 @@ unavailable engine with `503` and `code: "MEDIA_ENGINE_UNAVAILABLE"`.
 | Kind | Preset id and label | Model path (manifest default) | GPU profiles |
 | --- | --- | --- | --- |
 | Video | `minimax_h3_ref2va_turbo8` — MiniMax H3 Ref2VA · Turbo 8 | `{data_dir}/models/MiniMax-H3-Ref2VA` | `v100_tp4`, `v100_tp2` |
-| Image | `minimax_h3_image` — MiniMax H3 Image | `{data_dir}/models/MiniMax-H3-Image` | `v100_tp4`, `v100_tp2` |
+| Image (INT8) | `minimax_h3_image` — MiniMax H3 Image | `{data_dir}/models/MiniMax-H3-Image` | `v100_tp4`, `v100_tp2` |
+| Image (NVFP4) | `minimax_h3_image_nvfp4` — MiniMax H3 Image · NVFP4 | `{data_dir}/models/MiniMax-H3-Image-NVFP4` | `v100_tp4`, `v100_tp2` |
 
 - GPU profiles (engine YAML; referenced by catalog `preset_profile`): `v100_tp4` = 4 GPUs
   `[0,1,2,3]`, no extra flag, TP4; `v100_tp2` = 2 GPUs `[0,1]` with `--compact`, TP2. Both
@@ -336,8 +357,14 @@ unavailable engine with `503` and `code: "MEDIA_ENGINE_UNAVAILABLE"`.
   reference images, exposed as `<Picture N>`. The Turbo 8-step LoRA auto-loads from
   `<model_path>/loras/`; no `lora_path` is set and `--lora` is not passed.
 - Image parameters: `size` ∈ `1024x1024 | 1344x768 | 768x1344 | 1280x720 | 1920x1080` (default
-  `1024x1024`), `seed` 0–4294967295 (default 42), `literal_prompt` boolean (default false).
-  No reference binding. Prompt max 4000 characters.
+  `1024x1024`), `seed` 0–4294967295 (default 42), `literal_prompt` boolean (default false),
+  `nvfp4_dit` and `nvfp4_text` booleans (default false; both true in the
+  `minimax_h3_image_nvfp4` preset). The NVFP4 flags select the variant's diffusion and AWQ
+  text-encoder files; do not enable them with the INT8 model directory. No reference binding.
+  Prompt max 4000 characters.
+- Full upstream CLI coverage is intentionally curated: `--min-generation-area`, `--repeat`,
+  `--low-vram`, video shifts/seed/`--size` and `--dit`/`--no-lora` are not exposed yet.
+  Adding one is a profile/schema change covered by the sync runbook, not a new model.
 - `1catrt` timeout is 3600 s. The timer starts when the CLI is spawned, after lease acquire
   and VRAM drain; waiting to acquire a lease is not counted.
 
