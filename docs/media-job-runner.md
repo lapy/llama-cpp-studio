@@ -8,13 +8,14 @@ Studio serves two kinds of inference work through one GPU admission layer:
 
 The runner, its API, the OpenAI media task path, the unified gallery and the `/media`
 workspace are engine-neutral. No Python or frontend code for this feature names an engine,
-model, preset, GPU profile or CLI flag: engine names, subcommands, GPU profiles, preset
-model paths, tunable parameters, defaults, bounds, flag bindings, readiness probes,
-progress patterns and output rules live only in the owning engine's YAML definition
-(`one_shot_jobs`), CLI help scanned from the installed binary, and the API descriptors those
-produce. The `1catrt` values in this document are the current data those generic mechanisms
-consume, not code branches. No engine ID may be branched on in `backend/media/`,
-`backend/proxy/` or `frontend/` for this feature.
+model, preset, GPU profile or CLI flag. Generic runner mechanics (`executable`, readiness
+probes, GPU profiles) live in the owning engine's YAML definition. Task kinds, subcommands,
+CLI bindings, preset model paths, tunable parameters, defaults, bounds, progress patterns and
+output rules live in data-only media model catalog profiles; CLI help scanned from the
+installed binary and the API descriptors those produce stay derived views. The `1catrt`
+values in this document are the current data those generic mechanisms consume, not code
+branches. No engine ID may be branched on in `backend/media/`, `backend/proxy/` or
+`frontend/` for this feature.
 
 The first consumer is the `1catrt` definition: `onecat video` (MiniMax-H3 Ref2VA) and
 `onecat image` (MiniMax-H3 Image). The runner is not a model-serving API: it has no
@@ -34,9 +35,11 @@ for the results and limits.
 
 ## Media model catalog and task-generation models
 
-Model weights are **not** declared in an engine definition. `one_shot_jobs` stays
-engine-level (kinds, presets, GPU profiles, parameter schemas); weight recipes and reusable
-components live in a versioned, data-only **media model catalog**:
+Model profiles and weights are **not** declared in an engine definition. `one_shot_jobs`
+stays engine-level for generic runner mechanics only (executable, readiness probes, GPU
+profiles; legacy engines may still declare kinds inline). Task kinds, CLI bindings,
+parameter schemas, stage/progress grammar, presets and weight recipes live in the same
+versioned, data-only **media model catalog**:
 
 - `backend/media/model_catalogs/<engine-id>.json` is the bundled seed;
 - `<data>/media/model_catalogs/<engine-id>.json` adds or overrides entries without a Studio
@@ -45,21 +48,29 @@ components live in a versioned, data-only **media model catalog**:
   under its install, source, checkout, workspace or binary directory; those manifests are
   discovered automatically.
 
-The catalog has `components` (id, label, pinned files) and `models` (label, description,
-preset, task, component ids). Files carry repository, full pinned revision, source path,
-destination, byte size and SHA-256. H3 uses seven reusable components: tokenizer, Qwen3-VL
-INT8 text encoder, Ref2VA INT8 diffusion weights, three video/Sol/audio VAEs, Turbo 8-step
-LoRA, Image INT8 diffusion weights and the Image VAE. MiniMax H3 Ref2VA · Turbo 8 references
-7 files (~59.5 GB) and MiniMax H3 Image 4 files (~49.3 GB); the tokenizer and text encoder
-are shared, so both together transfer about 81.6 GB once. This mirrors upstream 1Cat Studio's
-data-only `creative/components.json` + recipe approach rather than putting model lists in the
-engine or parsing prose docs.
+The catalog has `task_kinds` (label, description, subcommand, scan argv, prompt/model/IO
+bindings, parameter schemas, stages, progress rules), `components` (id, label, pinned files)
+and `models` (label, description, kind, preset id, `preset_profile` with label/model path/
+allowed GPU profiles, task, component ids). Files carry repository, full pinned revision,
+source path, destination, byte size and SHA-256. H3 uses seven reusable components:
+tokenizer, Qwen3-VL INT8 text encoder, Ref2VA INT8 diffusion weights, three video/Sol/audio
+VAEs, Turbo 8-step LoRA, Image INT8 diffusion weights and the Image VAE. MiniMax H3 Ref2VA ·
+Turbo 8 references 7 files (~59.5 GB) and MiniMax H3 Image 4 files (~49.3 GB); the tokenizer
+and text encoder are shared, so both together transfer about 81.6 GB once. This mirrors
+upstream 1Cat Studio's data-only `creative/components.json` + `presets.py` recipes rather
+than putting model lists in the engine or parsing prose docs.
 
-**Support is inferred from the engine scan.** At catalog load, an entry is exposed only when
-the currently scanned manifest declares its `preset`/kind and the entry belongs to that
-engine; a recipe for a removed or unknown preset simply disappears. Engine parameter
-scan/activation invalidates the catalog Search cache and refreshes existing task-model
-records, so a new engine scan immediately re-evaluates support.
+**Profiles load the same way as recipes.** `load_manifest_registry()` reads bundled, user
+and engine-provided catalogs, merges `task_kinds` and model profiles by id, and validates
+the resulting kinds with the same strict schema used for inline declarations. `1catrt.yaml`
+therefore contains no H3 kinds, presets, parameters, progress grammar or model paths:
+adding or overriding a task model is catalog data, and a user/engine catalog can add a new
+kind/preset without editing YAML. A later model override that omits `preset_profile` keeps
+the earlier profile (for example a Search label override). Invalid catalog profiles are
+logged and skipped rather than breaking startup. Engine parameter scan/activation reloads
+the manifest registry in place, invalidates the catalog Search cache and refreshes existing
+task-model records; a Search entry is still exposed only when that effective manifest
+declares its `preset` and kind. A recipe for a removed or unknown preset disappears.
 
 **Search is the only acquisition surface.** The `Media weights` provider feeds the normal
 Model Search result list, with engine, task (`text-to-video` / `text-to-image`), provider,
@@ -79,9 +90,9 @@ root (`/app/data` in the container). The 1CatRT presets use
 `{data_dir}/models/MiniMax-H3-Ref2VA` and `{data_dir}/models/MiniMax-H3-Image`, so a
 production container that mounts only its data root (no `/models`) receives
 `/app/data/models/...` without extra mounts. Deployments that already mount weights at
-`/models/...` can keep an explicit absolute override in the definition. Before starting any
-transfer the installer creates and checks the target directory, and reports an actionable
-error if this process cannot write there.
+`/models/...` can keep an explicit absolute override in the catalog `preset_profile`. Before
+starting any transfer the installer creates and checks the target directory, and reports an
+actionable error if this process cannot write there.
 
 A completed download registers one managed **task-generation model** per recipe
 (`taskgen-<engine-id>-<recipe-id>`) in the ordinary model library. Its model record carries
@@ -119,9 +130,9 @@ explicit before those values are used.
 | --- | --- | --- |
 | Shared GPU lease coordinator | `backend/proxy/studio/leases.py` | `GpuLeaseManager`, exclusive device leases, overlap/conflict queries, resident eviction, VRAM-drain admission and drain errors. |
 | Proxy lease integration | `backend/proxy/studio/registry.py`, `dataplane.py`, `backend/proxy/launch_spec.py` | Registers `ProcessRegistry` with the coordinator; records each generation's CUDA selection; refuses overlapping resident starts with HTTP 503 + lease-aware `Retry-After`; evicts through the normal stop path. |
-| `one_shot_jobs` schema | `backend/engines/definitions/schema_jobs.py` | Strict validation of the definition section and its cross-references (presets ↔ GPU profiles ↔ parameters ↔ stages). |
+| `one_shot_jobs` schema | `backend/engines/definitions/schema_jobs.py` | Strict validation of generic runner mechanics, merged catalog task kinds/presets and their cross-references (presets ↔ GPU profiles ↔ parameters ↔ stages). |
 | Generic clap help scan | `backend/engines/scan/clap_help.py` | Parses `<kind> --help` output and reports required flags the CLI does not advertise. |
-| Manifest projection | `backend/media/manifest.py` | Projects validated definitions into presets, parameter/GPU-profile descriptors, stage labels and output contracts. |
+| Manifest projection | `backend/media/manifest.py`, `backend/media/model_catalog.py` | Merges catalog `task_kinds` + model `preset_profile` data into the engine's `one_shot_jobs` (`load_media_task_kinds`, in-place registry refresh) and projects presets, parameter/GPU-profile descriptors, stage labels and output contracts. |
 | Capability probes | `backend/media/capabilities.py` | Resolves the active executable, runs declared probes and kind help scans, caches per-engine readiness and check details off the event loop. |
 | Command builder | `backend/media/command.py` | Validates resolved parameters against the manifest, contains asset paths, and builds explicit argv and environment. Never uses a shell. |
 | Progress and artifact checks | `backend/media/progress.py`, `backend/media/ffprobe.py` | Ordered regex progress rules; `ffprobe` JSON metadata for video; PNG/JPEG/WebP header dimensions for image. |
@@ -132,7 +143,7 @@ explicit before those values are used.
 | Service and routes | `backend/media/service.py`, `backend/media/routes.py`, `backend/media/contracts.py` | API orchestration, capability gating, uploads, queue/cancel/delete, SSE, artifact Range serving, Pydantic contracts. |
 | OpenAI-style task routing | `backend/media/openai_tasks.py`, `backend/media/openai_proxy.py`, dispatch in `backend/proxy/studio/dataplane.py` | Resolves a model's media task handler, maps `/v1/images/generations` and `/v1/videos/generations` to a media job, waits for the result and returns the OpenAI-style payload; leaves plain forwarding untouched when no handler is configured; management-origin passthrough. |
 | Model media-task selection | `backend/models/config.py`, `backend/model_config_templates.py`, `backend/media/openai_tasks.py` | Model-level `media_task_handler` / `media_task_presets` / `media_task_gpu_profiles` fields, save-time validation and template carry-over; `GET /api/engines` handler metadata. |
-| Media model catalog | `backend/media/model_catalog.py`, `backend/media/model_catalogs/`, `backend/media/task_models.py`, `backend/media/weight_provider.py` | Data-only components + recipes, engine-scan compatibility filtering, Search provider, task-generation model records and config defaults. |
+| Media model catalog | `backend/media/model_catalog.py`, `backend/media/model_catalogs/`, `backend/media/task_models.py`, `backend/media/weight_provider.py` | Data-only task kinds + model profiles + components + recipes, catalog-source merge (bundled/user/engine manifests), Search provider, task-generation model records and config defaults. |
 | Media weights download | `backend/media/weight_install.py` | Cancellable pinned-install task; SHA-256 content-addressed blobs, shared-component reuse, verified symlink materialization and model registration. |
 | Task model UI | `frontend/src/components/models/TaskGenerationConfig.vue`, `frontend/src/utils/catalogSearchMetadata.js`, `frontend/src/components/models/ModelConfigOverview.vue`, `ModelCardActions.vue` | Search provider/task filters, Download -> Configure -> Model Config task section; defaults, GPU profile, reference limit and OpenAI routing. |
 | Persisted audio results | `backend/media/audio_results.py`, `backend/media/audio_routes.py` | Generic upload/list/metadata/audio/delete store for the Audio tab's saved clips and the unified Gallery. |
@@ -143,14 +154,17 @@ registry, fake binary/probe, asset store and process launcher.
 
 ## Engine declaration and CLI scanning
 
-`one_shot_jobs` is an optional schema-v2 engine-definition section. Unknown keys are rejected
-at every level, and cross-references are checked at definition load: preset GPU profiles must
-exist, preset `defaults` must name declared parameters with valid values, parameter flags and
-bindings must not collide, `lora_path` requires a LoRA binding, and progress-rule stages must
-be declared (or be `postprocessing`). Definitions without the section simply do not appear in
-Media.
+`one_shot_jobs` is an optional schema-v2 engine-definition section. In the engine definition
+it declares generic runner mechanics; `kinds` may be empty or omitted because task kinds and
+presets are merged from catalog profiles at manifest load. The effective manifest is
+validated with the same strict vocabulary: unknown keys are rejected at every level, and
+cross-references are checked: preset GPU profiles must exist, preset `defaults` must name
+declared parameters with valid values, parameter flags and bindings must not collide,
+`lora_path` requires a LoRA binding, and progress-rule stages must be declared (or be
+`postprocessing`). Definitions without the section, or with no kinds from either source, do
+not appear in Media.
 
-A compact excerpt of the `1catrt` declaration:
+A compact excerpt of the `1catrt` generic runner declaration:
 
 ```yaml
 one_shot_jobs:
@@ -163,44 +177,63 @@ one_shot_jobs:
   gpu_profiles:
     v100_tp4: {label: 4× V100 TP4, devices: [0, 1, 2, 3], flags: [], safety_floor_mib: 1024}
     v100_tp2: {label: 2× V100 TP2, devices: [0, 1], flags: [--compact], safety_floor_mib: 1024}
-  kinds:
-    video:
-      subcommand: [video]
-      scan: {argv: [video, --help]}
-      prompt_binding: {flag: --prompt, label: Prompt, max_length: 4000}
-      bindings:
-        model: {flag: --model, source: model_path, required: true}
-        lora: {flag: --lora, source: lora_path, optional: true}
-        output: {flag: --out, mode: file, artifact: output.mp4}
-        references: {flag: --ref-image, max: 9}
-      parameters:
-        aspect_ratio: {type: enum, choices: ['21:9', '16:9', '4:3', '1:1', '3:4', '9:16', '9:21'], default: '16:9'}
-        duration: {type: integer, min: 3, max: 15, default: 5}
-        # ... megapixels, steps, sol_vae
-      stages:
-        loading: Loading model
-        # ... sol_vae_decode, muxing
-        postprocessing: Verifying output
-      progress: {rules: [...]}
-      presets:
-        minimax_h3_ref2va_turbo8:
-          model_path: '{data_dir}/models/MiniMax-H3-Ref2VA'
-          allowed_gpu_profiles: [v100_tp4, v100_tp2]
+  # No kinds, presets, parameters or model paths here: the media model catalog
+  # profiles supply them.
 ```
 
-The optional `lora` binding in the excerpt is not used by the current 1CatRT presets: no
-`lora_path` is set, so `--lora` is not passed. The Turbo 8-step LoRA auto-loads from the
-model directory's `loras/`; the preset's `model_path` is the 1CatRT manifest's declared
-default and can be changed in the definition. `{data_dir}` resolves to Studio's writable
-data root (`/app/data` in the container), so defaults land under `<data>/models/...` instead
-of assuming a writable `/models` mount. An absolute path such as `/models/...` remains valid
-for deployments that mount weights there.
+A compact sketch of the matching catalog entry
+(`backend/media/model_catalogs/1catrt.json`):
+
+```json
+{
+  "task_kinds": {
+    "video": {
+      "label": "Video",
+      "description": "MiniMax-H3 Ref2VA 8-step Turbo video with native 32 kHz stereo audio.",
+      "subcommand": ["video"],
+      "scan": {"argv": ["video", "--help"]},
+      "prompt_binding": {"flag": "--prompt", "label": "Prompt", "max_length": 4000},
+      "bindings": {
+        "model": {"flag": "--model", "source": "model_path", "required": true},
+        "output": {"flag": "--out", "mode": "file", "artifact": "output.mp4"}
+      },
+      "parameters": {"duration": {"type": "integer", "min": 3, "max": 15, "default": 5}},
+      "stages": {"loading": "Loading model", "postprocessing": "Verifying output"},
+      "progress": {"rules": []}
+    }
+  },
+  "models": {
+    "minimax_h3_ref2va_turbo8": {
+      "label": "MiniMax H3 Ref2VA · Turbo 8",
+      "task": "text-to-video",
+      "kind": "video",
+      "preset": "minimax_h3_ref2va_turbo8",
+      "preset_profile": {
+        "label": "MiniMax H3 Ref2VA · Turbo 8",
+        "description": "Ref2VA video with the Turbo 8-step LoRA, on 4-GPU TP4 or 2-GPU compact TP2.",
+        "model_path": "{data_dir}/models/MiniMax-H3-Ref2VA",
+        "allowed_gpu_profiles": ["v100_tp4", "v100_tp2"]
+      },
+      "components": ["h3-tokenizer", "h3-qwen3vl-int8"]
+    }
+  }
+}
+```
+
+The optional `lora` binding in the full video kind is not used by the current 1CatRT presets:
+no `lora_path` is set, so `--lora` is not passed. The Turbo 8-step LoRA auto-loads from the
+model directory's `loras/`. The preset's `model_path` is catalog profile data and can be
+changed there (or overridden by a user/engine catalog without editing the engine YAML).
+`{data_dir}` resolves to Studio's writable data root (`/app/data` in the container), so
+defaults land under `<data>/models/...` instead of assuming a writable `/models` mount. An
+absolute path such as `/models/...` remains valid for deployments that mount weights there.
 
 The validator accepts these shapes:
 
 - **Top level:** `timeout_seconds` (default 3600), `executable` (same executable shape as
-  runtime profiles), `readiness.probes`, `gpu_profiles` and `kinds`. All except the timeout
-  are required.
+  runtime profiles), `readiness.probes`, `gpu_profiles` and optional `kinds`. All except
+  timeout and `kinds` are required at the engine-definition level; the merged manifest must
+  contain non-empty `kinds`.
 - **Readiness probe:** `id`, `argv`, and optionally `expect_regex` or `json_expect` (dotted
   JSON paths to scalar expected values).
 - **GPU profile:** `label`, non-empty `devices` (non-negative integers), optional `flags`,
@@ -208,14 +241,15 @@ The validator accepts these shapes:
 - **Kind:** `label`, `description`, `subcommand`, `scan.argv`, `prompt_binding` (`flag`,
   `label`, `max_length`), `bindings` (required `model` + `output`; optional `lora`,
   `references`), `parameters`, `stages` and optional `progress.rules`, and non-empty
-  `presets`.
+  `presets`. Catalog `task_kinds` hold everything except `presets`; model entries contribute
+  their `preset_profile` to the kind's presets.
 - **Parameter:** `type` is `enum`, `integer`, `number`, `boolean` or `string`; a `default` is
   required. Enums declare `choices`; integers/numbers declare `min` and `max` and may declare
   `step`; all may declare `label`, `description` and an explicit `flag`. Without a `flag`, the
   long flag is derived from the key (`sol_vae` → `--sol-vae`).
-- **Preset:** `label`, optional `description`, server-side `model_path` (absolute or
-  `{data_dir}/...`), optional `lora_path` (same forms), `allowed_gpu_profiles`, and optional
-  `defaults` overriding kind parameter defaults.
+- **Preset (`preset_profile`):** `label`, optional `description`, server-side `model_path`
+  (absolute or `{data_dir}/...`), optional `lora_path` (same forms), `allowed_gpu_profiles`,
+  and optional `defaults` overriding kind parameter defaults.
 
 ### Capability checks
 
@@ -293,8 +327,9 @@ unavailable engine with `503` and `code: "MEDIA_ENGINE_UNAVAILABLE"`.
 | Video | `minimax_h3_ref2va_turbo8` — MiniMax H3 Ref2VA · Turbo 8 | `{data_dir}/models/MiniMax-H3-Ref2VA` | `v100_tp4`, `v100_tp2` |
 | Image | `minimax_h3_image` — MiniMax H3 Image | `{data_dir}/models/MiniMax-H3-Image` | `v100_tp4`, `v100_tp2` |
 
-- GPU profiles: `v100_tp4` = 4 GPUs `[0,1,2,3]`, no extra flag, TP4; `v100_tp2` = 2 GPUs
-  `[0,1]` with `--compact`, TP2. Both use a 1024 MiB safety floor.
+- GPU profiles (engine YAML; referenced by catalog `preset_profile`): `v100_tp4` = 4 GPUs
+  `[0,1,2,3]`, no extra flag, TP4; `v100_tp2` = 2 GPUs `[0,1]` with `--compact`, TP2. Both
+  use a 1024 MiB safety floor.
 - Video parameters: `aspect_ratio` ∈ `21:9 | 16:9 | 4:3 | 1:1 | 3:4 | 9:16 | 9:21` (default
   `16:9`), `megapixels` 0.2–1.5 step 0.05 (default 0.5), `duration` 3–15 (default 5), `steps`
   1–50 (default 8), `sol_vae` boolean (default true). Prompt max 4000 characters; up to 9
@@ -306,10 +341,10 @@ unavailable engine with `503` and `code: "MEDIA_ENGINE_UNAVAILABLE"`.
 - `1catrt` timeout is 3600 s. The timer starts when the CLI is spawned, after lease acquire
   and VRAM drain; waiting to acquire a lease is not counted.
 
-The 1CatRT manifest exposes all seven upstream video aspect ratios, reference **images** only
-(upstream also has `--ref-video`/`--ref-audio`), and one prompt per job. The preset model
-paths and the LoRA auto-load are the manifest's declared defaults — changing them, or adding
-other upstream options, is definition data rather than code. See the
+The 1CatRT catalog profile exposes all seven upstream video aspect ratios, reference
+**images** only (upstream also has `--ref-video`/`--ref-audio`), and one prompt per job. The
+preset model paths and the LoRA auto-load are catalog profile defaults — changing them, or
+adding other upstream options, is catalog/manifest data rather than code. See the
 [validation boundary](media-job-runner-validation.md#studio-manifest-surface) for the
 upstream evidence and the real-host observations.
 

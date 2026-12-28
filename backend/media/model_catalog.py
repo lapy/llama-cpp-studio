@@ -1,9 +1,10 @@
 """Data-only media model catalog, independent of engine definitions.
 
-An engine definition declares its CLI surface (``one_shot_jobs`` kinds and
-presets).  It does not carry per-model download recipes.  Media model recipes
-(pinned Hugging Face files, SHA-256, task and preset link) live in versioned
-catalog data:
+An engine definition declares only the generic one-shot runner mechanics
+(executable, readiness probes, GPU profiles). Task kinds, CLI bindings,
+parameter schemas, stage/progress grammar and model presets live in the same
+catalog data as the download recipes (pinned files, SHA-256 and component
+links):
 
 * ``backend/media/model_catalogs/<engine>.json`` is the bundled seed;
 * ``<data>/media/model_catalogs/<engine>.json`` can add or override entries
@@ -11,9 +12,10 @@ catalog data:
 * a media engine install may ship ``media-models.json`` under its install,
   source or binary directory; those files are discovered on scan/activation.
 
-Entries are only exposed when the active engine definition really declares the
-preset they name.  Adding a model never requires editing the engine definition, and a
-new engine scan automatically re-evaluates which catalog models are supported.
+Profiles are merged into the active engine's manifest at load time, so adding
+a task model never requires editing the engine definition. A new engine scan
+refreshes catalog discovery and re-evaluates which profiles and models are
+available.
 """
 
 from __future__ import annotations
@@ -43,6 +45,22 @@ _SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
 _TOKEN_RE = re.compile(r"^[a-z0-9][a-z0-9_.-]*$")
 _ENGINE_ID_RE = re.compile(r"^[a-z0-9][a-z0-9_.-]*$")
 _HOMEPAGE_PREFIXES = ("https://", "http://")
+_TASK_KIND_KEYS = frozenset(
+    {
+        "label",
+        "description",
+        "subcommand",
+        "scan",
+        "prompt_binding",
+        "bindings",
+        "parameters",
+        "stages",
+        "progress",
+    }
+)
+_PRESET_PROFILE_KEYS = frozenset(
+    {"label", "description", "model_path", "lora_path", "allowed_gpu_profiles", "defaults"}
+)
 
 
 class MediaModelCatalogError(ValueError):
@@ -145,7 +163,16 @@ def validate_catalog_model(
     where = f"media model {entry_id!r}"
     _require(bool(_TOKEN_RE.match(str(entry_id or ""))), f"{where}: invalid id")
     _require(isinstance(raw, Mapping), f"{where} must be an object")
-    allowed = {"label", "description", "preset", "task", "homepage", "components"}
+    allowed = {
+        "label",
+        "description",
+        "preset",
+        "task",
+        "homepage",
+        "components",
+        "kind",
+        "preset_profile",
+    }
     unknown = set(raw) - allowed
     _require(not unknown, f"{where} has unknown keys {sorted(unknown, key=str)}")
     entry: dict[str, Any] = {
@@ -156,6 +183,45 @@ def validate_catalog_model(
         "task": _text(raw.get("task"), f"{where}.task"),
     }
     _require(bool(_TOKEN_RE.match(entry["task"])), f"{where}.task must be a lower-case token")
+    has_kind = "kind" in raw
+    has_profile = "preset_profile" in raw
+    _require(
+        has_kind == has_profile,
+        f"{where}: kind and preset_profile must be declared together",
+    )
+    if has_kind:
+        kind_id = _text(raw.get("kind"), f"{where}.kind")
+        _require(bool(_TOKEN_RE.match(kind_id)), f"{where}.kind must be a lower-case token")
+        profile = raw.get("preset_profile")
+        _require(isinstance(profile, Mapping), f"{where}.preset_profile must be an object")
+        unknown_profile = set(profile) - _PRESET_PROFILE_KEYS
+        _require(
+            not unknown_profile,
+            f"{where}.preset_profile has unknown keys {sorted(unknown_profile, key=str)}",
+        )
+        _text(profile.get("label"), f"{where}.preset_profile.label")
+        _text(profile.get("model_path"), f"{where}.preset_profile.model_path")
+        if "description" in profile:
+            _require(
+                isinstance(profile["description"], str),
+                f"{where}.preset_profile.description must be a string",
+            )
+        if "lora_path" in profile:
+            _text(profile.get("lora_path"), f"{where}.preset_profile.lora_path")
+        allowed_profiles = profile.get("allowed_gpu_profiles")
+        _require(
+            isinstance(allowed_profiles, (list, tuple))
+            and bool(allowed_profiles)
+            and all(isinstance(item, str) and item for item in allowed_profiles),
+            f"{where}.preset_profile.allowed_gpu_profiles must be a non-empty string list",
+        )
+        if "defaults" in profile:
+            _require(
+                isinstance(profile["defaults"], Mapping),
+                f"{where}.preset_profile.defaults must be an object",
+            )
+        entry["kind"] = kind_id
+        entry["preset_profile"] = copy.deepcopy(dict(profile))
     homepage = raw.get("homepage")
     if homepage is not None:
         homepage_text = _text(homepage, f"{where}.homepage")
@@ -200,7 +266,7 @@ def validate_catalog_model(
     return entry
 
 
-def _read_catalog_document(path: str, *, source: str) -> dict[str, dict[str, Any]]:
+def _read_catalog_document(path: str, *, source: str) -> dict[str, Any]:
     import json
 
     try:
@@ -220,10 +286,26 @@ def _read_catalog_document(path: str, *, source: str) -> dict[str, dict[str, Any
         components[str(component_id)] = validate_catalog_component(str(component_id), raw_component)
     raw_models = document.get("models")
     _require(isinstance(raw_models, Mapping), f"{source}: models must be an object")
+    raw_task_kinds = document.get("task_kinds", {})
+    _require(isinstance(raw_task_kinds, Mapping), f"{source}: task_kinds must be an object")
+    task_kinds: dict[str, dict[str, Any]] = {}
+    for kind_id, raw_kind in raw_task_kinds.items():
+        kind_key = str(kind_id)
+        _require(bool(_TOKEN_RE.match(kind_key)), f"{source}: invalid task kind id {kind_id!r}")
+        _require(
+            isinstance(raw_kind, Mapping),
+            f"{source}: task_kinds.{kind_key} must be an object",
+        )
+        unknown_kind = set(raw_kind) - _TASK_KIND_KEYS
+        _require(
+            not unknown_kind,
+            f"{source}: task_kinds.{kind_key} has unknown keys {sorted(unknown_kind, key=str)}",
+        )
+        task_kinds[kind_key] = copy.deepcopy(dict(raw_kind))
     entries: dict[str, dict[str, Any]] = {}
     for entry_id, raw in raw_models.items():
         entries[str(entry_id)] = validate_catalog_model(str(entry_id), raw, components)
-    return entries
+    return {"task_kinds": task_kinds, "models": entries}
 
 
 def _safe_engine_key(engine_id: str) -> str:
@@ -312,6 +394,16 @@ def _enrich_entry(
             entry.get("preset"),
         )
         return None
+    entry_kind = str(entry.get("kind") or selection.kind_id)
+    if entry_kind != selection.kind_id:
+        logger.info(
+            "Media model catalog %s entry %s skipped: kind %r does not match preset kind %r",
+            source,
+            entry.get("id"),
+            entry_kind,
+            selection.kind_id,
+        )
+        return None
     if selection.engine.engine_id != engine_id:
         logger.info(
             "Media model catalog %s entry %s skipped: preset belongs to %s",
@@ -348,12 +440,12 @@ def load_media_model_catalog(engine_id: str) -> list[dict[str, Any]]:
     errors: list[str] = []
     for source, path in catalog_source_paths(key):
         try:
-            entries = _read_catalog_document(path, source=f"{source}:{os.path.basename(path)}")
+            document = _read_catalog_document(path, source=f"{source}:{os.path.basename(path)}")
         except MediaModelCatalogError as exc:
             errors.append(str(exc))
             logger.warning("Media model catalog ignored: %s", exc)
             continue
-        for entry_id, entry in entries.items():
+        for entry_id, entry in document["models"].items():
             merged[entry_id] = (entry, source)
     enriched: list[dict[str, Any]] = []
     for _entry_id, (entry, source) in merged.items():
@@ -362,6 +454,50 @@ def load_media_model_catalog(engine_id: str) -> list[dict[str, Any]]:
             enriched.append(item)
     enriched.sort(key=lambda item: (item["kind"], item["label"].lower(), item["id"]))
     return enriched
+
+
+def load_media_task_kinds(engine_id: str) -> dict[str, dict[str, Any]]:
+    """Return catalog-defined task kinds with model presets merged in.
+
+    This is the profile half of the catalog. It deliberately does not consult
+    the manifest registry: the manifest loader calls it to build the engine's
+    effective ``one_shot_jobs.kinds`` before Search/Media project the result.
+    Later catalog sources override task kinds and model profiles by id; a
+    later model override that omits ``preset_profile`` keeps the prior profile.
+    """
+    key = _safe_engine_key(engine_id)
+    task_kinds: dict[str, dict[str, Any]] = {}
+    profiles: dict[str, tuple[str, str, dict[str, Any]]] = {}
+    for source, path in catalog_source_paths(key):
+        try:
+            document = _read_catalog_document(path, source=f"{source}:{os.path.basename(path)}")
+        except MediaModelCatalogError as exc:
+            logger.warning("Media model catalog profiles ignored: %s", exc)
+            continue
+        for kind_id, kind in document["task_kinds"].items():
+            task_kinds[kind_id] = copy.deepcopy(kind)
+        for entry_id, entry in document["models"].items():
+            profile = entry.get("preset_profile")
+            if isinstance(profile, Mapping) and entry.get("kind") and entry.get("preset"):
+                profiles[entry_id] = (
+                    str(entry["kind"]),
+                    str(entry["preset"]),
+                    copy.deepcopy(dict(profile)),
+                )
+    kinds: dict[str, dict[str, Any]] = {}
+    for kind_id, kind in task_kinds.items():
+        kinds[kind_id] = {**copy.deepcopy(kind), "presets": {}}
+    for entry_id, (kind_id, preset_id, profile) in profiles.items():
+        kind = kinds.get(kind_id)
+        if kind is None:
+            logger.warning(
+                "Media model catalog profile %s skipped: unknown task kind %r",
+                entry_id,
+                kind_id,
+            )
+            continue
+        kind["presets"][preset_id] = profile
+    return {kind_id: kind for kind_id, kind in kinds.items() if kind["presets"]}
 
 
 def get_media_model_entry(engine_id: str, entry_id: str) -> Optional[dict[str, Any]]:
@@ -416,6 +552,21 @@ def media_model_file_status(entry: Mapping[str, Any]) -> dict[str, Any]:
 def invalidate_media_model_catalog_cache() -> None:
     """Drop Search's catalog payload cache after an engine scan/activation."""
     try:
+        from backend.media.manifest import refresh_manifest_registry
+
+        refresh_manifest_registry()
+    except Exception:  # noqa: BLE001 - catalog refresh is best-effort
+        logger.debug("Media manifest registry refresh failed", exc_info=True)
+    try:
+        from backend.media import service as media_service
+
+        existing_service = getattr(media_service, "_SERVICE", None)
+        capabilities = getattr(existing_service, "capabilities", None)
+        if capabilities is not None:
+            capabilities.invalidate()
+    except Exception:  # noqa: BLE001 - capability cache clear is best-effort
+        logger.debug("Media capability cache invalidation failed", exc_info=True)
+    try:
         from backend.model_catalog.service import ModelCatalogService
 
         ModelCatalogService._cache.clear()
@@ -433,6 +584,7 @@ __all__ = [
     "get_media_model_entry",
     "invalidate_media_model_catalog_cache",
     "load_media_model_catalog",
+    "load_media_task_kinds",
     "media_model_file_status",
     "validate_catalog_component",
     "validate_catalog_model",

@@ -1,18 +1,22 @@
-"""Projection of engine-owned ``one_shot_jobs`` declarations into media surfaces.
+"""Projection of generic one_shot_jobs mechanics + catalog profiles into media surfaces.
 
 This module never names an engine. It reads validated engine definitions, finds
-the optional ``one_shot_jobs`` section, and turns its declarative presets, GPU
-profiles, parameter schemas and output contracts into data the generic runner
-and UI can consume.
+the optional generic ``one_shot_jobs`` section, merges task kinds/presets from
+the data-only media model catalog, and turns the result into presets, GPU
+profiles, parameter schemas and output contracts for the generic runner and UI.
 """
 
 from __future__ import annotations
 
+import copy
 import os
 from dataclasses import dataclass
 from typing import Any, Iterable, Mapping, Optional
 
+from backend.logging_config import get_logger
 from backend.media.ffprobe import MediaProbeError
+
+logger = get_logger(__name__)
 
 _MIME_BY_SUFFIX = {
     ".mp4": "video/mp4",
@@ -334,6 +338,41 @@ class JobManifestRegistry:
 _REGISTRY: Optional[JobManifestRegistry] = None
 
 
+def _merge_catalog_task_profiles(engine_id: str, config: dict[str, Any]) -> dict[str, Any]:
+    """Merge catalog task kinds/presets into the engine's generic runner config."""
+    from backend.media.model_catalog import load_media_task_kinds
+
+    try:
+        catalog_kinds = load_media_task_kinds(engine_id)
+    except Exception as exc:  # noqa: BLE001 - one bad catalog must not break startup
+        logger.warning("Media task profiles for %s could not be loaded: %s", engine_id, exc)
+        return config
+    if not catalog_kinds:
+        return config
+    merged = copy.deepcopy(config)
+    base_kinds = dict(merged.get("kinds") or {})
+    for kind_id, catalog_kind in catalog_kinds.items():
+        existing = base_kinds.get(kind_id)
+        if isinstance(existing, Mapping):
+            combined = copy.deepcopy(dict(existing))
+            combined.update({key: value for key, value in catalog_kind.items() if key != "presets"})
+            combined["presets"] = {
+                **copy.deepcopy(dict(existing.get("presets") or {})),
+                **copy.deepcopy(dict(catalog_kind.get("presets") or {})),
+            }
+            base_kinds[kind_id] = combined
+        else:
+            base_kinds[kind_id] = copy.deepcopy(catalog_kind)
+    merged["kinds"] = base_kinds
+    try:
+        from backend.engines.definitions.schema_jobs import validate_one_shot_jobs
+
+        return dict(validate_one_shot_jobs(merged, f"{engine_id}.yaml"))
+    except Exception as exc:  # noqa: BLE001 - invalid catalog profiles are skipped, not fatal
+        logger.warning("Media task profiles for %s ignored: %s", engine_id, exc)
+        return config
+
+
 def load_manifest_registry(definitions: Any = None) -> JobManifestRegistry:
     """Build the job-manifest view from validated definitions, or the shipped set."""
     if definitions is None:
@@ -356,6 +395,10 @@ def load_manifest_registry(definitions: Any = None) -> JobManifestRegistry:
         engine_id = str(getattr(definition, "id", "") or config.get("engine_id") or "")
         if not engine_id:
             continue
+        config = _merge_catalog_task_profiles(engine_id, config)
+        if not config.get("kinds"):
+            logger.info("Media task runner %s has no task profiles; skipping", engine_id)
+            continue
         engines.append(
             MediaEngineManifest(
                 engine_id=engine_id,
@@ -377,6 +420,17 @@ def default_manifest_registry() -> JobManifestRegistry:
 def reset_manifest_registry() -> None:
     global _REGISTRY
     _REGISTRY = None
+
+
+def refresh_manifest_registry() -> JobManifestRegistry:
+    """Reload definitions + catalog profiles in place so existing registry holders see them."""
+    global _REGISTRY
+    fresh = load_manifest_registry()
+    if _REGISTRY is None:
+        _REGISTRY = fresh
+    else:
+        object.__setattr__(_REGISTRY, "engines", fresh.engines)
+    return _REGISTRY
 
 
 def parameter_descriptors(selection: PresetSelection) -> list[dict[str, Any]]:
@@ -496,6 +550,7 @@ __all__ = [
     "normalize_params_for_storage",
     "parameter_descriptors",
     "preset_descriptor",
+    "refresh_manifest_registry",
     "reset_manifest_registry",
     "resolve_media_manifest_path",
 ]

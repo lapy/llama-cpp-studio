@@ -155,14 +155,16 @@ v2.0.0 `onecat serve --help` output.
 
 ## One-shot media jobs
 
-The definition also declares `one_shot_jobs` for MiniMax H3 on V100 GPUs: `onecat video`
-(Ref2VA, 3–15 s, 24 fps MP4 with 32 kHz stereo audio) and `onecat image` (PNG). They run
+The definition declares generic `one_shot_jobs` runner mechanics (binary, readiness probes,
+V100 GPU profiles), while data-only media model catalog profiles define the MiniMax H3 tasks:
+`onecat video` (Ref2VA, 3–15 s, 24 fps MP4 with 32 kHz stereo audio) and `onecat image`
+(PNG). They run
 through the **Media → Generate** tab and `/api/media/*` job runner, or can be selected as a
 model's `media_task_handler` so `POST /v1/images/generations` and
 `POST /v1/videos/generations` enqueue the matching preset (`minimax_h3_image`,
 `minimax_h3_ref2va_turbo8`). The serving `onecat serve` process is not used for these jobs;
 with no handler selected those endpoints plain-forward to the model's serving engine.
-These 1CatRT names and values are manifest data; the generic Media runner, OpenAI task path,
+These 1CatRT values are catalog/manifest data; the generic Media runner, OpenAI task path,
 gallery and workspace code contain no 1CatRT-specific branch, preset or flag.
 
 The manifest requires 1CatRT 2.1.0 (`onecat --version` matches `2.1.x`) and
@@ -176,7 +178,7 @@ directory's `loras/` (no `--lora` is passed). The image preset (`minimax_h3_imag
 `{data_dir}/models/MiniMax-H3-Image`. `{data_dir}` is resolved at runtime to Studio's
 writable data root (`/app/data` in the container); the manifest keeps the token, and an
 explicit absolute path such as `/models/...` remains valid. These defaults are editable in
-the definition. The manifest exposes all seven upstream video
+the catalog `preset_profile`. The manifest exposes all seven upstream video
 aspect ratios (`21:9`, `16:9`, `4:3`, `1:1`, `3:4`, `9:16`, `9:21`), reference images only and
 one prompt per job. See
 [Generic one-shot media job runner](media-job-runner.md) and its
@@ -199,10 +201,11 @@ opens the normal Model Config page, where the Task generation section edits task
 GPU profile, reference limit, OpenAI endpoint routing and default generation parameters; the
 OpenAI image/video endpoints and **Open in Media** use those saved defaults.
 
-These recipes are data in the media model catalog, not entries in `1catrt.yaml`: the
-definition only declares the CLI surface, presets and that the engine supports the
-`media_weights` catalog provider. New weights are catalog data; engine install/scan
-revalidates compatible recipes and discovers engine-provided `media-models.json` manifests.
+Task profiles and recipes are data in the media model catalog, not entries in
+`1catrt.yaml`: the definition only declares generic runner mechanics and that the engine
+supports the `media_weights` catalog provider. Task kinds, CLI bindings, parameters,
+stage/progress grammar, presets and weights are catalog data; engine install/scan reloads
+the manifest registry and discovers engine-provided `media-models.json` manifests.
 See [Media model catalog and task-generation models](media-job-runner.md#media-model-catalog-and-task-generation-models).
 
 **Real-hardware check (2026-12-28).** On an isolated Unraid dev container with a 1CatRT 2.1.0

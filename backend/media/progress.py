@@ -1,9 +1,10 @@
 """Manifest-driven parsing of one-shot job output into structured progress.
 
-The engine owns the log grammar (``one_shot_jobs.kinds.<kind>.progress.rules``);
-this module only applies regular expressions and maps named groups onto the
-shared progress fields. Raw logs always remain available, so a shifted upstream
-format degrades to text-only feedback rather than breaking the job.
+The task profile owns the log grammar
+(``one_shot_jobs.kinds.<kind>.progress.rules``, supplied by the media model
+catalog); this module only applies regular expressions and maps named groups
+onto the shared progress fields. Raw logs always remain available, so a shifted
+upstream format degrades to text-only feedback rather than breaking the job.
 """
 
 from __future__ import annotations

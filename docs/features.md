@@ -105,7 +105,7 @@ ReVolta is a release-first V100/SM70 vLLM fork distributed as the `revolta` whee
 
 NInfer-All is a native CUDA engine for NVIDIA GPUs with its own `.ninfer` artifact format. Its definition declares a GitHub release-archive install (Linux x64 dual-CUDA 12.9/13.4 package, split zstd archive with SHA-256 verification) and a bundled manifest catalog provider. Catalog installs fetch the pinned `.ninfer` file plus any required n-gram/Engram table, base model, loop adapter and recommended launch config, verify size and digest, and record the model with `ninfer_all` configuration. Required companion files are passed through the profile's declared `companion_args`. When a model's `vision` setting is enabled, its compatibility capability metadata includes image input (Ollama `vision`, LM Studio `vlm`); otherwise it stays text-only. The upstream model/config snapshot is pinned in the repository; refreshing upstream additions is a deliberate catalog snapshot update. See [NInfer-All engine](ninfer-all-engine.md) for the contract and validation limits.
 
-1CatRT is the Rust 2024 / AOT CUDA SM70 rewrite of 1Cat-vLLM. The `1catrt` definition installs upstream's prebuilt `onecat` release archive (full bundle with bundled CUDA 12 runtime libraries, verified against the release `.sha256`) or builds it from source through the declared CMake SM70 + Cargo recipe under the shared native host and managed CUDA 12.8/Rust toolchain. It launches `onecat serve` with a local model path and the stable Studio proxy model id as `--served-name`, owns the loopback host and GPU-selected `--devices` arguments, and scans the clap-generated `serve --help` catalog. The definition also declares `one_shot_jobs` for `onecat video` and `onecat image` (MiniMax H3); those run through the Media workspace and GPU lease runner described in [Media generation](#media-generation), and 1CatRT can be selected as a model's **Media task handler** for the OpenAI-style image/video endpoints. The v1 Python engine remains available as `1cat_vllm`; its source default is the archived `release/v1.6` branch and its release lookups are filtered to `v1.` tags, so the v2 Rust release is never selected by the Python installer. See [1CatRT engine](1catrt-engine.md) for the install/launch/usage contract and validation limits.
+1CatRT is the Rust 2024 / AOT CUDA SM70 rewrite of 1Cat-vLLM. The `1catrt` definition installs upstream's prebuilt `onecat` release archive (full bundle with bundled CUDA 12 runtime libraries, verified against the release `.sha256`) or builds it from source through the declared CMake SM70 + Cargo recipe under the shared native host and managed CUDA 12.8/Rust toolchain. It launches `onecat serve` with a local model path and the stable Studio proxy model id as `--served-name`, owns the loopback host and GPU-selected `--devices` arguments, and scans the clap-generated `serve --help` catalog. The definition also declares `one_shot_jobs` runner mechanics, with data-only media catalog profiles for `onecat video` and `onecat image` (MiniMax H3); those run through the Media workspace and GPU lease runner described in [Media generation](#media-generation), and 1CatRT can be selected as a model's **Media task handler** for the OpenAI-style image/video endpoints. The v1 Python engine remains available as `1cat_vllm`; its source default is the archived `release/v1.6` branch and its release lookups are filtered to `v1.` tags, so the v2 Rust release is never selected by the Python installer. See [1CatRT engine](1catrt-engine.md) for the install/launch/usage contract and validation limits.
 Project Maya is a source-built suite of native engines behind its own Python HTTP
 server. Studio creates a managed Python environment, runs Maya's noninteractive
 `maya.py --setup --yes --plain --no-start` with the operator's
@@ -156,13 +156,13 @@ Search integrates Hugging Face discovery with a normalized model/package catalog
 
 GGUF repositories expose quantizations and relevant companion choices. safetensors repositories use logical bundles with model metadata and weight shards. Audio package discovery uses the active engine's package declarations, loader metadata, and model specs. Gated downloads use the configured Hugging Face credential and remain subject to provider access permissions.
 
-**Media weights.** Search also exposes media task-generation recipes through the `Media weights` provider, with the same filters (engine, task, input/output modality, feature, provider, install method, artifact format). For 1CatRT these are **MiniMax H3 Ref2VA · Turbo 8** (video, `text-to-video`) and **MiniMax H3 Image** (`text-to-image`). A recipe is a data-only media model catalog entry (components + preset reference), separate from the engine definition; engine install/scan refreshes compatibility and discovers engine-provided `media-models.json` manifests. **Download** fetches only the pinned components, verifies size/SHA-256, reuses shared components (the H3 text encoder and tokenizer are downloaded once), and registers a task-generation model. **Configure** opens the normal Model Config page. Search is the only acquisition surface; Media does not download weights.
+**Media weights.** Search also exposes media task-generation recipes through the `Media weights` provider, with the same filters (engine, task, input/output modality, feature, provider, install method, artifact format). For 1CatRT these are **MiniMax H3 Ref2VA · Turbo 8** (video, `text-to-video`) and **MiniMax H3 Image** (`text-to-image`). A task model is a data-only media model catalog profile (task kind, parameters, preset + components + pinned recipe), separate from the engine definition; engine install/scan reloads profiles, refreshes compatibility and discovers engine-provided `media-models.json` manifests. **Download** fetches only the pinned components, verifies size/SHA-256, reuses shared components (the H3 text encoder and tokenizer are downloaded once), and registers a task-generation model. **Configure** opens the normal Model Config page. Search is the only acquisition surface; Media does not download weights.
 
 ![Media weights in Model Search](screenshots/search-media-weights.png)
 
 ### Downloads and installation
 
-Supported acquisition flows include single-file GGUF downloads, sharded/bundled weights, safetensors snapshots, audio package installation, local prepared-audio directory import, and pinned **Media weights** task-model recipes (components + presets in a data-only media catalog; download through Search registers a configurable task-generation model). Background task IDs connect progress, cancellation, and completion state to the initiating workflow.
+Supported acquisition flows include single-file GGUF downloads, sharded/bundled weights, safetensors snapshots, audio package installation, local prepared-audio directory import, and pinned **Media weights** task-model recipes (task profiles + components + presets in a data-only media catalog; download through Search registers a configurable task-generation model). Background task IDs connect progress, cancellation, and completion state to the initiating workflow.
 
 Models keep file ledgers containing artifact roles, sizes when available, remote identities, and companion selections. Update checks compare recorded artifacts with provider metadata. Refresh downloads changed files and reports remote removals. Companion changes use dedicated actions so a projector or draft can change independently of the main weights.
 
@@ -505,9 +505,10 @@ exclusive GPU leases, runs one CLI subcommand to completion, verifies its artifa
 releases the GPUs. They can be started from Generate (or `/api/media/jobs`), or
 routed from OpenAI-style `/v1/images/generations` and `/v1/videos/generations` requests when
 a model selects a one-shot media task handler; with no handler those endpoints simply
-forward to the serving engine. Presets, GPU profiles, parameters, readiness probes, progress
-stages and output rules come from the `1catrt` definition's `one_shot_jobs` section, so the
-workspace is engine-neutral. No Python or frontend code for Media (including the OpenAI task
+forward to the serving engine. Generic runner mechanics (executable, readiness probes, GPU profiles) come from the
+`1catrt` definition's `one_shot_jobs` section; task kinds, presets, parameters, flag
+bindings, progress stages and output rules come from data-only media model catalog profiles
+merged into that manifest, so the workspace is engine-neutral. No Python or frontend code for Media (including the OpenAI task
 path, gallery and task-handler selectors) names an engine, model, preset or flag; those
 details come only from definitions, CLI help scans and API descriptors. See
 [Media job runner](media-job-runner.md).
@@ -520,8 +521,8 @@ GPUs**: 4× V100 TP4 (`v100_tp4`) or 2× V100 TP2 with `--compact` (`v100_tp2`).
 cards are the upstream-tested configuration. The 1CatRT manifest's declared default preset
 paths resolve `{data_dir}/models/MiniMax-H3-Ref2VA` and `{data_dir}/models/MiniMax-H3-Image`
 under Studio's writable data root (`/app/data/models/...` in the container); an absolute
-override such as `/models/...` can be set in the definition, not in code; the video preset's Turbo 8-step LoRA is auto-loaded from the model
-directory's `loras/`. Video muxing and verification also need `ffmpeg`/`ffprobe` (included in
+override such as `/models/...` can be set in the catalog `preset_profile`, not in code; the
+video preset's Turbo 8-step LoRA is auto-loaded from the model directory's `loras/`. Video muxing and verification also need `ffmpeg`/`ffprobe` (included in
 the container image). Media weights are acquired from the **Media weights** entries in Model Search: pinned components are downloaded into the preset paths, SHA-256 verified, and registered as a task-generation model. The Media workspace itself does not download weights.
 
 Before offering a preset, Studio probes the active executable, the declared version/ABI
@@ -535,7 +536,7 @@ results are cached; refresh them after changing the active install.
 The 1CatRT manifest exposes all seven upstream video aspect ratios (`21:9`, `16:9`, `4:3`,
 `1:1`, `3:4`, `9:16`, `9:21`), reference **images** only (up to 9) and one prompt per job;
 the Turbo LoRA auto-loads from the model directory, so no `--lora` is passed. Adding another
-upstream option is a manifest change, not a code change. See the
+upstream option is catalog/manifest data, not a code change. See the
 [validation boundary](media-job-runner-validation.md).
 
 ### Composing, running, and outputs

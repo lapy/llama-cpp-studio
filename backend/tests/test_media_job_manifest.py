@@ -1,10 +1,9 @@
 """Manifest, clap-scan and readiness contracts for generic one-shot media jobs.
 
-Covers the schema-v2 ``one_shot_jobs`` validator, the 1catrt declaration
-(video/image presets, GPU profiles, typed bounds, stages/progress and
-readiness probes), the generic clap long-help parser, and the flag-coverage
-helper capability probes use.  Engine specifics live only in the YAML and
-fixtures asserted here; the shared validator and parser stay engine-neutral.
+Covers the schema-v2 ``one_shot_jobs`` validator, the 1catrt engine declaration
+(generic runner mechanics plus catalog-loaded video/image profiles, presets,
+typed bounds, stages/progress and readiness probes), the generic clap long-help
+parser, and the flag-coverage helper capability probes use.
 """
 
 from __future__ import annotations
@@ -31,6 +30,7 @@ from backend.engines.scan.clap_help import (
     missing_advertised_flags,
     parse_clap_help_to_sections,
 )
+from backend.media.manifest import default_manifest_registry
 
 FIXTURES = Path(__file__).resolve().parent / "fixtures" / "param_scans"
 ENGINE_ID = "1catrt"
@@ -104,8 +104,15 @@ def definition():
 
 
 @pytest.fixture(scope="module")
-def jobs(definition):
-    return dict(definition.one_shot_jobs)
+def engine():
+    found = default_manifest_registry().engine(ENGINE_ID)
+    assert found is not None
+    return found
+
+
+@pytest.fixture(scope="module")
+def jobs(engine):
+    return dict(engine.config)
 
 
 # ---------------------------------------------------------------------------
@@ -115,16 +122,23 @@ def jobs(definition):
 
 def test_one_shot_jobs_is_schema_v2_definition_data(definition, jobs):
     assert definition.schema_version == 2
-    assert [key for key, _value in definition.one_shot_jobs] == [
+    base_jobs = dict(definition.one_shot_jobs)
+    assert [key for key, _value in base_jobs.items()] == [
         "executable",
         "gpu_profiles",
         "kinds",
         "readiness",
         "timeout_seconds",
     ]
+    # The engine YAML keeps only generic runner mechanics. Task kinds and
+    # presets come from the media model catalog profiles.
+    assert base_jobs["kinds"] == {}
+    assert set(jobs["kinds"]) == {"video", "image"}
+    assert set(jobs["kinds"]["video"]["presets"]) == {VIDEO_PRESET}
+    assert set(jobs["kinds"]["image"]["presets"]) == {IMAGE_PRESET}
     assert "one_shot_jobs" not in definition.to_api_dict()
     # The validator is idempotent: normalized output validates as-is.
-    assert validate_one_shot_jobs(copy.deepcopy(jobs), "test.yaml") == definition.one_shot_jobs
+    assert validate_one_shot_jobs(copy.deepcopy(jobs), "test.yaml") == tuple(jobs.items())
 
 
 def test_one_shot_jobs_is_v2_only_and_wired_into_validate_definition(jobs):
@@ -160,6 +174,7 @@ def test_startup_definitions_still_load_with_manifest_section():
     assert startup_check.verify_engine_definitions() == len(ENGINE_REGISTRY)
     loaded = load_default_engine_definitions().get(ENGINE_ID)
     assert loaded is not None and loaded.one_shot_jobs
+    assert default_manifest_registry().engine(ENGINE_ID) is not None
 
 
 def test_1catrt_gpu_profiles_and_executable(jobs):

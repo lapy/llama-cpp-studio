@@ -35,10 +35,12 @@ Studio runs a modular Python management service, Vue workspace, native inference
 | Shared API contracts and generated schema                | `frontend/src/api/`                                                       |
 | Isolated agent development control                       | `devcontrol/`, `scripts/agent-dev/` (not in production images)            |
 
-Media stays engine-neutral: engine names, presets, GPU profiles, flags, model paths and
-readiness/progress rules come only from validated `one_shot_jobs` definitions, scanned CLI
-help and the resulting API descriptors. The generic runner, OpenAI task routing, gallery and
-Media workspace code contain no engine-specific branches or hardcoded presets/flags.
+Media stays engine-neutral: generic runner mechanics (executable, readiness probes, GPU
+profiles) come from validated `one_shot_jobs` definitions, while task kinds, CLI bindings,
+presets, model paths and progress rules come from data-only media model catalog profiles
+merged into that manifest; scanned CLI help and API descriptors remain derived views. The
+generic runner, OpenAI task routing, gallery and Media workspace code contain no
+engine-specific branches or hardcoded presets/flags.
 
 ## Configuration persistence
 
