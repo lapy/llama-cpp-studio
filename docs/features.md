@@ -518,8 +518,9 @@ Media requires an active **1CatRT 2.1.0** install whose `onecat --version` match
 whose `onecat doctor --json` reports C ABI **20401** and `healthy: true`, plus **V100 (SM70)
 GPUs**: 4× V100 TP4 (`v100_tp4`) or 2× V100 TP2 with `--compact` (`v100_tp2`). V100 32 GB
 cards are the upstream-tested configuration. The 1CatRT manifest's declared default preset
-paths are `/models/MiniMax-H3-Ref2VA` and `/models/MiniMax-H3-Image` (change them in the
-definition, not in code); the video preset's Turbo 8-step LoRA is auto-loaded from the model
+paths resolve `{data_dir}/models/MiniMax-H3-Ref2VA` and `{data_dir}/models/MiniMax-H3-Image`
+under Studio's writable data root (`/app/data/models/...` in the container); an absolute
+override such as `/models/...` can be set in the definition, not in code; the video preset's Turbo 8-step LoRA is auto-loaded from the model
 directory's `loras/`. Video muxing and verification also need `ffmpeg`/`ffprobe` (included in
 the container image). Media weights are acquired from the **Media weights** entries in Model Search: pinned components are downloaded into the preset paths, SHA-256 verified, and registered as a task-generation model. The Media workspace itself does not download weights.
 

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import base64
 import json
+import os
 from pathlib import Path
 
 import pytest
@@ -262,7 +263,11 @@ def test_build_command_video_tp4_matches_declared_flags_and_preset(tmp_path):
     )
     argv = cmd.argv
     assert argv[:2] == ["/opt/onecat", "video"]
-    assert argv[argv.index("--model") + 1] == "/models/MiniMax-H3-Ref2VA"
+    from backend.paths import studio_data_dir
+
+    assert argv[argv.index("--model") + 1] == os.path.join(
+        studio_data_dir(), "models", "MiniMax-H3-Ref2VA"
+    )
     assert argv[argv.index("--prompt") + 1] == "A train at dusk"
     assert argv[argv.index("--aspect-ratio") + 1] == "16:9"
     assert argv[argv.index("--megapixels") + 1] == "0.5"

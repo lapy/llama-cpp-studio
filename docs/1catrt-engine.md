@@ -171,10 +171,12 @@ The manifest requires 1CatRT 2.1.0 (`onecat --version` matches `2.1.x`) and
 `video --help` and `image --help` for every bound flag. GPU profiles are `4× V100 TP4`
 (devices 0–3) and `2× V100 TP2` with `--compact` (devices 0–1); both use a 1024 MiB
 free-VRAM floor. The video preset (`minimax_h3_ref2va_turbo8`) reads
-`/models/MiniMax-H3-Ref2VA`; its Turbo 8-step LoRA
-auto-loads from the model directory's `loras/` (no `--lora` is passed). The image preset
-(`minimax_h3_image`) reads `/models/MiniMax-H3-Image`. These are the manifest's declared
-default paths, editable in the definition. The manifest exposes all seven upstream video
+`{data_dir}/models/MiniMax-H3-Ref2VA`; its Turbo 8-step LoRA auto-loads from the model
+directory's `loras/` (no `--lora` is passed). The image preset (`minimax_h3_image`) reads
+`{data_dir}/models/MiniMax-H3-Image`. `{data_dir}` is resolved at runtime to Studio's
+writable data root (`/app/data` in the container); the manifest keeps the token, and an
+explicit absolute path such as `/models/...` remains valid. These defaults are editable in
+the definition. The manifest exposes all seven upstream video
 aspect ratios (`21:9`, `16:9`, `4:3`, `1:1`, `3:4`, `9:16`, `9:21`), reference images only and
 one prompt per job. See
 [Generic one-shot media job runner](media-job-runner.md) and its
@@ -190,7 +192,8 @@ only if you have confirmed the binary is compatible.
 **Weights and task models.** Do not hand-stage H3 files. In Model Search, the `Media weights`
 provider lists **MiniMax H3 Ref2VA · Turbo 8** (video) and **MiniMax H3 Image**; Download
 fetches only the pinned components for the recipe (sharing the tokenizer and Qwen3-VL text
-encoder), verifies SHA-256 and installs them into the preset `model_path` directories above.
+encoder), verifies SHA-256 and installs them into the preset `model_path` directories above
+(by default `/app/data/models/MiniMax-H3-*` in the container).
 The completion registers one task-generation model per recipe in the Model Library. Configure
 opens the normal Model Config page, where the Task generation section edits task kind/preset,
 GPU profile, reference limit, OpenAI endpoint routing and default generation parameters; the

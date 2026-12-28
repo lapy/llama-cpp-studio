@@ -83,8 +83,10 @@ def test_media_catalog_components_are_shared_and_recipes_reference_them():
     assert shared_shas <= video_files and shared_shas <= image_files
     assert video["size_bytes"] == sum(file["size"] for file in video["files"])
     assert image["size_bytes"] == sum(file["size"] for file in image["files"])
-    assert image["model_path"] == "/models/MiniMax-H3-Image"
-    assert video["model_path"] == "/models/MiniMax-H3-Ref2VA"
+    from backend.paths import studio_data_dir
+
+    assert image["model_path"] == os.path.join(studio_data_dir(), "models", "MiniMax-H3-Image")
+    assert video["model_path"] == os.path.join(studio_data_dir(), "models", "MiniMax-H3-Ref2VA")
     # Every file is pinned and addressable by SHA-256.
     for entry in (video, image):
         assert entry["components"] == list(entry["component_files"])
@@ -165,6 +167,20 @@ def test_user_and_engine_catalog_sources_are_discovered_and_filtered(tmp_path, m
 def test_media_catalog_uses_standard_task_modalities():
     assert TASK_MODALITIES["text-to-image"] == (["text"], ["image"])
     assert TASK_MODALITIES["text-to-video"] == (["text", "image"], ["video", "audio"])
+
+
+def test_media_model_path_token_resolves_to_writable_data_root(monkeypatch):
+    from backend.media.manifest import resolve_media_manifest_path
+    from backend.paths import studio_data_dir
+
+    root = studio_data_dir()
+    assert resolve_media_manifest_path("{data_dir}/models/MiniMax-H3-Ref2VA") == os.path.join(
+        root, "models", "MiniMax-H3-Ref2VA"
+    )
+    # Existing absolute overrides remain untouched.
+    assert resolve_media_manifest_path("/models/MiniMax-H3-Ref2VA") == ("/models/MiniMax-H3-Ref2VA")
+    assert resolve_media_manifest_path("{data_dir}") == root
+    assert resolve_media_manifest_path("") == ""
 
 
 @pytest.mark.asyncio
@@ -530,6 +546,35 @@ def test_installer_refuses_to_overwrite_a_mismatched_existing_target(tmp_path, m
     with pytest.raises(RuntimeError, match="does not match the pinned SHA-256"):
         asyncio.run(install_media_model_weights("task-3", entry))
     assert target.read_bytes() == b"evil!"
+
+
+def test_installer_checks_target_writability_before_downloading(tmp_path, monkeypatch):
+    import backend.media.weight_install as install_module
+
+    entry = _tiny_entry(
+        tmp_path,
+        entry_id="blocked_image",
+        model_dir="blocked",
+        files=[_file("a.bin", b"abcd")],
+    )
+    entered = []
+    real_makedirs = os.makedirs
+
+    def deny_blocked(path, *args, **kwargs):
+        entered.append(str(path))
+        if str(path).startswith(str(tmp_path / "blocked")):
+            raise PermissionError(13, "Permission denied", str(path))
+        return real_makedirs(path, *args, **kwargs)
+
+    async def no_download(*args, **kwargs):
+        raise AssertionError("download must not start when the target is not writable")
+
+    monkeypatch.setattr(install_module.os, "makedirs", deny_blocked)
+    monkeypatch.setattr(install_module, "_download_to_file", no_download)
+    monkeypatch.setattr(install_module, "get_progress_manager", lambda: _FakeProgress())
+    with pytest.raises(RuntimeError, match="cannot be created"):
+        asyncio.run(install_media_model_weights("task-blocked", entry))
+    assert entered == [str(tmp_path / "blocked")]
 
 
 def test_model_catalog_install_route_dispatches_media_weights(client, monkeypatch):

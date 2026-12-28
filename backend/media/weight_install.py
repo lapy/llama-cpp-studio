@@ -17,6 +17,7 @@ from typing import Any, Callable, Mapping, Optional
 from fastapi import HTTPException
 
 from backend.logging_config import get_logger, log_failure
+from backend.media.manifest import resolve_media_manifest_path
 from backend.media.model_catalog import (
     find_media_model_entry,
     load_media_model_catalog,
@@ -183,7 +184,7 @@ async def install_media_model_weights(task_id: str, entry: Mapping[str, Any]) ->
     total = sum(int(file["size"]) for file in files)
     completed = 0
     last_percent = -1
-    model_root = str(entry["model_path"])
+    model_root = resolve_media_manifest_path(entry["model_path"])
     label = str(entry["label"])
 
     def report() -> None:
@@ -213,6 +214,23 @@ async def install_media_model_weights(task_id: str, entry: Mapping[str, Any]) ->
         message=f"Preparing {label} weights",
         metadata_update={"stage": "preparing"},
     )
+    # Fail before transferring anything when the target is not writable by the
+    # Studio process (for example a container without /models mounted).
+    try:
+        os.makedirs(model_root, exist_ok=True)
+        writable = os.path.isdir(model_root) and os.access(model_root, os.W_OK | os.X_OK)
+    except OSError as exc:
+        raise RuntimeError(
+            f"Media model directory {model_root} cannot be created: {exc}. "
+            "Set the preset model_path to a directory this deployment can write "
+            "(the default uses {data_dir}/models/...)."
+        ) from exc
+    if not writable:
+        raise RuntimeError(
+            f"Media model directory {model_root} is not writable by the Studio process. "
+            "Set the preset model_path to a directory this deployment can write "
+            "(the default uses {data_dir}/models/...)."
+        )
     pending: list[tuple[Mapping[str, Any], str]] = []
     for file in files:
         if is_task_cancel_requested(task_id):
