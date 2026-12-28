@@ -9,12 +9,14 @@ import {
   mediaActiveJob,
   mediaActiveLogs,
   mediaCompletedJobs,
+  mediaAudioResults,
   MEDIA_COMPLETED_VIDEO_ID,
   MEDIA_REF_ONE,
   MEDIA_REF_TWO,
 } from './fixtures/media.mjs'
 
 const REVIEW_DIR = fileURLToPath(new URL('../../docs/ui-review', import.meta.url))
+const HUB_SECTIONS = '[aria-label="Media sections"]'
 
 async function capture(page, filename, { fullPage = true } = {}) {
   await page.evaluate(() => document.fonts?.ready)
@@ -64,15 +66,30 @@ async function auditMedia(page, state) {
     .toEqual([])
 }
 
-test('desktop media workspace shows live run, eviction badge and gallery', async ({ page }) => {
+function hubTab(page, name) {
+  return page.locator(HUB_SECTIONS).getByRole('tab', { name, exact: true })
+}
+
+async function installEmptyEvents(page) {
+  await page.route('**/api/events', (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: 'text/event-stream',
+      body: 'event: task_snapshot\ndata: {"tasks":[]}\n\n',
+    }),
+  )
+}
+
+test('Generate subtab shows the live run and composer, with Gallery moved to its own subtab', async ({
+  page,
+}) => {
   test.setTimeout(120_000)
   await page.setViewportSize({ width: 1440, height: 1050 })
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.addInitScript(() => localStorage.setItem('theme', 'dark'))
   await installWorkspaceApi(page)
   const active = mediaActiveJob()
-  const completed = mediaCompletedJobs()
-  await installMediaApi(page, { active, completed })
+  await installMediaApi(page, { active, completed: mediaCompletedJobs() })
   await installMediaEventSource(page, {
     job: active,
     progress: active.progress,
@@ -82,8 +99,10 @@ test('desktop media workspace shows live run, eviction badge and gallery', async
   await page.goto('/media')
   await hideDevLicenseBanner(page)
   await expect(page.locator('main h1').first()).toContainText('Media')
-  await expect(page.getByRole('tab', { name: 'Video', exact: true })).toBeVisible()
-  await expect(page.getByRole('tab', { name: 'Image', exact: true })).toBeVisible()
+  await expect(hubTab(page, 'Audio')).toBeVisible()
+  await expect(hubTab(page, 'Generate')).toHaveAttribute('aria-selected', 'true')
+  await expect(hubTab(page, 'Gallery')).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Generate', level: 2 })).toBeVisible()
   await expect(page.locator('#media-preset')).toBeVisible()
   await expect(page.locator('#media-gpu-profile')).toBeVisible()
   await expect(page.locator('[data-testid="gpu-eviction-badge"]')).toContainText(
@@ -102,32 +121,29 @@ test('desktop media workspace shows live run, eviction badge and gallery', async
   await expect(activeCard.locator('[data-testid="cancel-run"]')).toBeVisible()
   await expect(activeCard.locator('[data-testid="run-logs"]')).toHaveAttribute('open', '')
 
-  const cards = page.locator('.media-card')
-  await expect(cards).toHaveCount(4)
-  await expect(cards.nth(0).locator('video')).toHaveAttribute('controls', '')
-  await expect(cards.nth(0).locator('video')).toHaveAttribute('playsinline', '')
-  await expect(cards.nth(1).locator('img')).toBeVisible()
-  await expect(cards.nth(0)).toContainText('5.17s')
-  await expect(cards.nth(0)).toContainText('32kHz')
-  await expect(cards.nth(0)).toContainText('4× V100 TP4')
-  await expect(cards.nth(0)).toContainText('18.2s')
-  await expect(cards.nth(1)).toContainText('1024×1024')
-  await expect(cards.nth(0).getByTestId('gallery-download')).toBeVisible()
-  await expect(cards.nth(0).getByTestId('gallery-reuse')).toBeVisible()
-  await expect(cards.nth(0).getByTestId('gallery-delete')).toBeVisible()
-  // Four fixture jobs exist and all are loaded, so no "Load more" control appears.
-  await expect(page.locator('[data-testid="gallery-load-more"]')).toHaveCount(0)
+  // The inline gallery is gone from Generate: completed outputs live in the
+  // Gallery subtab only.
+  await expect(page.getByTestId('media-gallery')).toHaveCount(0)
+  await expect(page.locator('.media-card')).toHaveCount(0)
+  await hubTab(page, 'Gallery').click()
+  await expect(page).toHaveURL(/view=gallery/)
+  await expect(page.getByTestId('media-gallery')).toBeVisible()
+  await expect(page.locator('.media-card:not(.media-card--audio)')).toHaveCount(4)
+  await expect(page.locator('.media-card--audio')).toHaveCount(2)
+  await hubTab(page, 'Generate').click()
+  await expect(page).toHaveURL(/view=generate/)
+  await expect(activeCard).toBeVisible()
 
   const horizontalOverflow = await page.evaluate(
     () => document.documentElement.scrollWidth > window.innerWidth + 1,
   )
   expect(horizontalOverflow).toBe(false)
   await primeFullPage(page)
-  await capture(page, 'media-active-dark-1440.png')
-  await auditMedia(page, 'media-active-dark-1440')
+  await capture(page, 'media-generate-active-dark-1440.png')
+  await auditMedia(page, 'media-generate-active-dark-1440')
 })
 
-test('reuse params hydrates references and advanced settings, then submits the exact job', async ({
+test('Gallery Reuse Params lands on Generate, hydrates references and advanced settings, then submits the exact job', async ({
   page,
 }) => {
   test.setTimeout(120_000)
@@ -141,15 +157,18 @@ test('reuse params hydrates references and advanced settings, then submits the e
   })
   await installMediaEventSource(page, { job: null, logs: [] })
 
-  await page.goto('/media')
+  await page.goto('/media?view=gallery')
   await hideDevLicenseBanner(page)
   await expect(page.locator('main h1').first()).toContainText('Media')
-  await expect(page.getByText('No active run')).toBeVisible()
-  const cards = page.locator('.media-card')
+  await expect(hubTab(page, 'Gallery')).toHaveAttribute('aria-selected', 'true')
+  await expect(page.locator('.media-card--audio')).toHaveCount(2)
+  const cards = page.locator('.media-card:not(.media-card--audio)')
   await expect(cards).toHaveCount(4)
 
   const first = cards.nth(0)
   await first.getByTestId('gallery-reuse').click()
+  await expect(page).toHaveURL(/view=generate/)
+  await expect(hubTab(page, 'Generate')).toHaveAttribute('aria-selected', 'true')
   const prompt = page.locator('#media-prompt')
   await expect(prompt).toHaveValue(/A red ceramic teapot/)
   await expect(page.locator('#media-gpu-profile')).toContainText('4× V100 TP4')
@@ -170,7 +189,7 @@ test('reuse params hydrates references and advanced settings, then submits the e
   await page.getByRole('button', { name: 'Picture 1 insert at prompt cursor' }).click()
   await expect(prompt).toHaveValue(/<Picture 1>/)
   await primeFullPage(page)
-  await capture(page, 'media-reuse-light-1440.png')
+  await capture(page, 'media-generate-reuse-light-1440.png')
 
   // Restore the original prompt for a clean submission assertion.
   await prompt.fill('A red ceramic teapot on a sunlit wooden table.')
@@ -193,29 +212,156 @@ test('reuse params hydrates references and advanced settings, then submits the e
     sol_vae: false,
   })
 
-  await auditMedia(page, 'media-reuse-light-1440')
+  await auditMedia(page, 'media-generate-reuse-light-1440')
 })
 
-test('gallery-only desktop view remains readable in light theme', async ({ page }) => {
+test('Gallery subtab combines audio results and visual jobs with filters and playback', async ({
+  page,
+}) => {
+  test.setTimeout(120_000)
   await page.setViewportSize({ width: 1440, height: 1050 })
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.addInitScript(() => localStorage.setItem('theme', 'light'))
   await installWorkspaceApi(page)
-  await installMediaApi(page, { active: null, completed: mediaCompletedJobs() })
+  const audioResults = mediaAudioResults()
+  await installMediaApi(page, {
+    active: null,
+    completed: mediaCompletedJobs(),
+    audioResults,
+  })
   await installMediaEventSource(page, { job: null, logs: [] })
 
-  await page.goto('/media')
+  await page.goto('/media?view=gallery')
   await hideDevLicenseBanner(page)
   await expect(page.locator('main h1').first()).toContainText('Media')
-  await expect(page.getByText('No active run')).toBeVisible()
-  await expect(page.locator('.media-card')).toHaveCount(4)
-  await expect(page.locator('[data-testid="gpu-eviction-badge"]')).toContainText('Evicts 1')
-  await primeFullPage(page)
-  await capture(page, 'media-gallery-light-1440.png')
+  await expect(hubTab(page, 'Gallery')).toHaveAttribute('aria-selected', 'true')
+  await expect(page.getByTestId('gallery-total')).toContainText('6 completed')
+  await expect(page.locator('.media-card--audio')).toHaveCount(2)
+  await expect(page.locator('.media-card:not(.media-card--audio)')).toHaveCount(4)
+  await expect(page.getByRole('heading', { name: 'Audio', exact: true, level: 3 })).toBeVisible()
+  await expect(
+    page.getByRole('heading', { name: 'Images & video', exact: true, level: 3 }),
+  ).toBeVisible()
+
+  const audioCards = page.locator('.media-card--audio')
+  const player = audioCards.nth(0).getByTestId('audio-gallery-player')
+  await expect(player).toBeVisible()
+  await expect(player).toHaveAttribute('controls', '')
+  await expect(player).toHaveAttribute('preload', 'metadata')
+  await expect(player).toHaveAttribute(
+    'src',
+    `/api/media/audio-results/${audioResults[0].id}/audio`,
+  )
+  await expect(audioCards.nth(0)).toContainText('Speech · Demo Voice')
+  await expect(audioCards.nth(0)).toContainText('Demo Voice')
+  await expect(audioCards.nth(0)).toContainText('Speech')
+  await expect(audioCards.nth(0)).toContainText('The quick brown fox')
+  await expect(audioCards.nth(0).getByTestId('audio-gallery-download')).toHaveAttribute(
+    'download',
+    'speech.wav',
+  )
+  await expect(audioCards.nth(1)).toContainText('Music · Lo-fi sketch')
+  await expect(audioCards.nth(1)).toContainText('Music')
+
+  // Visual cards keep their native previews and actions.
+  const visualCards = page.locator('.media-card:not(.media-card--audio)')
+  await expect(visualCards.nth(0).locator('video')).toHaveAttribute('controls', '')
+  await expect(visualCards.nth(0).locator('video')).toHaveAttribute('playsinline', '')
+  await expect(visualCards.nth(1).locator('img')).toBeVisible()
+  await expect(visualCards.nth(0)).toContainText('5.17s')
+  await expect(visualCards.nth(0)).toContainText('32kHz')
+  await expect(visualCards.nth(0)).toContainText('4× V100 TP4')
+  await expect(visualCards.nth(0)).toContainText('18.2s')
+  await expect(visualCards.nth(1)).toContainText('1024×1024')
+  await expect(visualCards.nth(0).getByTestId('gallery-download')).toBeVisible()
+  await expect(visualCards.nth(0).getByTestId('gallery-reuse')).toBeVisible()
+  await expect(visualCards.nth(0).getByTestId('gallery-delete')).toBeVisible()
+  await expect(page.locator('[data-testid="gallery-load-more"]')).toHaveCount(0)
+
+  // Filters narrow each media family without losing the other.
+  const filters = page.locator('[aria-label="Gallery media types"]')
+  await filters.getByRole('tab', { name: /^Audio/ }).click()
+  await expect(page.getByTestId('gallery-audio-section')).toBeVisible()
+  await expect(page.getByTestId('gallery-visual-section')).toHaveCount(0)
+  await expect(page.locator('.media-card--audio')).toHaveCount(2)
+  await filters.getByRole('tab', { name: /^Images & video/ }).click()
+  await expect(page.getByTestId('gallery-visual-section')).toBeVisible()
+  await expect(page.getByTestId('gallery-audio-section')).toHaveCount(0)
+  await expect(page.locator('.media-card:not(.media-card--audio)')).toHaveCount(4)
+  await filters.getByRole('tab', { name: /^All/ }).click()
+  await expect(page.locator('.media-card--audio')).toHaveCount(2)
+  await expect(page.locator('.media-card:not(.media-card--audio)')).toHaveCount(4)
+
   const overflow = await page.evaluate(
     () => document.documentElement.scrollWidth > window.innerWidth + 1,
   )
   expect(overflow).toBe(false)
+  await primeFullPage(page)
+  await capture(page, 'media-gallery-light-1440.png')
+  await auditMedia(page, 'media-gallery-light-1440')
+
+  // Audio results are persisted records and can be removed from the library.
+  await audioCards.nth(0).getByTestId('audio-gallery-delete').click()
+  const confirm = page.getByRole('button', { name: 'Delete audio', exact: true })
+  await expect(confirm).toBeVisible()
+  await confirm.click()
+  await expect(page.locator('.media-card--audio')).toHaveCount(1)
+  await expect(page.getByTestId('gallery-total')).toContainText('5 completed')
+})
+
+test('Audio subtab keeps the Audio workspace and /audio deep links redirect into the Media hub', async ({
+  page,
+}) => {
+  test.setTimeout(120_000)
+  await page.setViewportSize({ width: 1440, height: 1050 })
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.addInitScript(() => localStorage.setItem('theme', 'dark'))
+  await installWorkspaceApi(page, { audio: true })
+  await installEmptyEvents(page)
+  await page.route('**/api/models/param-registry*', (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        request_defaults_key: 'speech_defaults',
+        workspace_request_fields: [
+          {
+            key: 'text',
+            label: 'Text',
+            type: 'textarea',
+            nested: false,
+            required: true,
+            default: 'The quick brown fox jumps over the lazy dog.',
+          },
+          {
+            key: 'language',
+            label: 'Language',
+            type: 'string',
+            nested: false,
+            default: 'en',
+          },
+        ],
+      }),
+    }),
+  )
+
+  await page.goto('/audio?model=speech-model&tab=task')
+  await hideDevLicenseBanner(page)
+  await expect(page).toHaveURL(/\/media\?.*view=audio/)
+  await expect(page).toHaveURL(/model=speech-model/)
+  await expect(page.locator('main h1').first()).toContainText('Media')
+  await expect(hubTab(page, 'Audio')).toHaveAttribute('aria-selected', 'true')
+  await expect(page.getByRole('heading', { name: 'Audio', exact: true, level: 2 })).toBeVisible()
+  await expect(page.getByRole('combobox', { name: 'Audio model', exact: true })).toBeVisible()
+  await expect(page.getByRole('tab', { name: 'Run task', exact: true })).toBeVisible()
+  await expect(page.getByRole('region', { name: 'Run task' })).toBeVisible()
+  await expect(page.locator('#audio-task-text')).toHaveValue(/quick brown fox/)
+  await expect(page.getByRole('button', { name: 'Run task', exact: true })).toBeEnabled()
+  await expect(page.getByText(/schema mismatch/i)).toHaveCount(0)
+
+  await primeFullPage(page)
+  await capture(page, 'media-audio-tab-dark-1440.png')
+  await auditMedia(page, 'media-audio-tab-dark-1440')
 })
 
 test('mobile 390px layout stacks composer, active run and gallery without overflow', async ({
@@ -237,8 +383,9 @@ test('mobile 390px layout stacks composer, active run and gallery without overfl
   await page.goto('/media')
   await hideDevLicenseBanner(page)
   await expect(page.locator('main h1').first()).toContainText('Media')
+  await expect(hubTab(page, 'Audio')).toBeVisible()
+  await expect(hubTab(page, 'Generate')).toHaveAttribute('aria-selected', 'true')
   await expect(page.locator('[data-testid="active-job-card"]')).toBeVisible()
-  await expect(page.locator('.media-card').first()).toBeVisible()
   const layout = await page.evaluate(() => {
     const composer = document
       .querySelector('[data-testid="media-composer"]')
@@ -257,10 +404,18 @@ test('mobile 390px layout stacks composer, active run and gallery without overfl
   await page.evaluate(() => window.scrollBy(0, -84))
   await expect(page.locator('[data-testid="active-job-card"]')).toBeVisible()
   await capture(page, 'media-active-run-dark-390.png', { fullPage: false })
-  await page.locator('[data-testid="media-gallery"]').scrollIntoViewIfNeeded()
+
+  await hubTab(page, 'Gallery').click()
+  await expect(page).toHaveURL(/view=gallery/)
+  await expect(page.locator('.media-card--audio')).toHaveCount(2)
+  await expect(page.locator('.media-card:not(.media-card--audio)').first()).toBeVisible()
+  const galleryOverflow = await page.evaluate(
+    () => document.documentElement.scrollWidth > window.innerWidth + 1,
+  )
+  expect(galleryOverflow).toBe(false)
+  await page.locator('[data-testid="media-gallery-view"]').scrollIntoViewIfNeeded()
   await page.evaluate(() => window.scrollBy(0, -84))
   await capture(page, 'media-gallery-dark-390.png', { fullPage: false })
-  await expect(page.locator('.media-card').first()).toBeVisible()
 })
 
 test('manifest-driven image mode hides the reference dropzone and swaps advanced fields', async ({
@@ -284,8 +439,8 @@ test('manifest-driven image mode hides the reference dropzone and swaps advanced
   await expect(page.locator('#media-param-seed')).toHaveValue('42')
   await expect(page.locator('#media-param-steps')).toHaveCount(0)
   await expect(page.getByText('1024x1024').first()).toBeVisible()
-  const jobCount = await page.locator('.media-card').count()
-  expect(jobCount).toBe(4)
+  // Gallery is a separate subtab, so the Generate view never duplicates cards.
+  await expect(page.locator('.media-card')).toHaveCount(0)
 })
 
 test('eviction badge and stage progress update after changing GPU profile', async ({ page }) => {

@@ -11,6 +11,7 @@ const IMAGE_BYTES = readFileSync(new URL('gallery-image.png', HERE))
 const VIDEO_BYTES = readFileSync(new URL('gallery-video.mp4', HERE))
 const REF_ONE_BYTES = readFileSync(new URL('reference-one.png', HERE))
 const REF_TWO_BYTES = readFileSync(new URL('reference-two.png', HERE))
+const AUDIO_BYTES = readFileSync(new URL('gallery-audio.wav', HERE))
 
 export const MEDIA_VIDEO_ID = 'a1'.repeat(16)
 export const MEDIA_COMPLETED_VIDEO_ID = 'b2'.repeat(16)
@@ -19,6 +20,8 @@ export const MEDIA_SECOND_VIDEO_ID = 'b4'.repeat(16)
 export const MEDIA_SECOND_IMAGE_ID = 'c5'.repeat(16)
 export const MEDIA_REF_ONE = 'e5'.repeat(16)
 export const MEDIA_REF_TWO = 'f6'.repeat(16)
+export const MEDIA_AUDIO_SPEECH_ID = 'a7'.repeat(16)
+export const MEDIA_AUDIO_MUSIC_ID = 'b8'.repeat(16)
 
 const VIDEO_STAGES = [
   { id: 'loading', label: 'Loading model' },
@@ -520,6 +523,52 @@ export function mediaCompletedJobs() {
   ]
 }
 
+/** Persisted audio results returned by `/api/media/audio-results`. */
+export function mediaAudioResults() {
+  const speech = 'The quick brown fox jumps over the lazy dog.'
+  const music = 'A warm lo-fi piano loop with soft rain and vinyl crackle.'
+  return [
+    {
+      id: MEDIA_AUDIO_SPEECH_ID,
+      kind: 'audio',
+      label: 'Speech · Demo Voice',
+      filename: 'speech.wav',
+      mime_type: 'audio/wav',
+      size: AUDIO_BYTES.length,
+      duration_s: 1.2,
+      model_id: 'audio-demo',
+      model_label: 'Demo Voice',
+      task: 'tts',
+      task_label: 'Speech',
+      prompt: speech,
+      input: { text: speech },
+      sample_rate: 16000,
+      channels: 1,
+      created_at: '2026-12-28T13:31:00.000Z',
+      url: `/api/media/audio-results/${MEDIA_AUDIO_SPEECH_ID}/audio`,
+    },
+    {
+      id: MEDIA_AUDIO_MUSIC_ID,
+      kind: 'audio',
+      label: 'Music · Lo-fi sketch',
+      filename: 'music-loop.wav',
+      mime_type: 'audio/wav',
+      size: AUDIO_BYTES.length,
+      duration_s: 1.2,
+      model_id: 'audio-music-demo',
+      model_label: 'Demo Music',
+      task: 'music',
+      task_label: 'Music',
+      prompt: music,
+      input: { prompt: music },
+      sample_rate: 16000,
+      channels: 1,
+      created_at: '2026-12-28T13:30:00.000Z',
+      url: `/api/media/audio-results/${MEDIA_AUDIO_MUSIC_ID}/audio`,
+    },
+  ]
+}
+
 export function mediaActiveLogs() {
   return [
     {
@@ -551,12 +600,14 @@ export function mediaSnapshot(job, progress = null, logs = null) {
  */
 export async function installMediaApi(
   page,
-  { active = null, completed = mediaCompletedJobs() } = {},
+  { active = null, completed = mediaCompletedJobs(), audioResults = mediaAudioResults() } = {},
 ) {
   const state = {
     active: active ? globalThis.structuredClone(active) : null,
     completed: globalThis.structuredClone(completed),
+    audioResults: globalThis.structuredClone(audioResults),
     submitted: null,
+    audioSubmitted: null,
     assets: {
       [MEDIA_REF_ONE]: { filename: 'reference-one.png', bytes: REF_ONE_BYTES, mime: 'image/png' },
       [MEDIA_REF_TWO]: { filename: 'reference-two.png', bytes: REF_TWO_BYTES, mime: 'image/png' },
@@ -618,6 +669,90 @@ export async function installMediaApi(
         window.__mediaEventJob = created
       }, job)
       return json(job, 202)
+    }
+    if (path === '/api/media/audio-results' && method === 'GET') {
+      const limit = Number(url.searchParams.get('limit') || 50)
+      const offset = Number(url.searchParams.get('offset') || 0)
+      const rows = state.audioResults
+      return json({
+        items: rows.slice(offset, offset + limit),
+        total: rows.length,
+        limit,
+        offset,
+      })
+    }
+    if (path === '/api/media/audio-results' && method === 'POST') {
+      const text = (request.postDataBuffer() || Buffer.from('')).toString('latin1')
+      const field = (name) => {
+        const match = new RegExp(`name="${name}"\\r\\n\\r\\n([^\\r\\n]*)`).exec(text)
+        return match ? match[1] : ''
+      }
+      const id = '99'.repeat(16)
+      const item = {
+        ...mediaAudioResults()[0],
+        id,
+        label: field('label') || 'Saved audio',
+        filename: field('filename') || 'audio.wav',
+        prompt: field('prompt') || null,
+        model_id: field('model_id') || null,
+        model_label: field('model_label') || null,
+        task: field('task') || null,
+        task_label: field('task_label') || null,
+        input: null,
+        created_at: new Date().toISOString(),
+        url: `/api/media/audio-results/${id}/audio`,
+      }
+      state.audioResults.unshift(item)
+      state.audioSubmitted = item
+      return json(item, 201)
+    }
+    if (path.startsWith('/api/media/audio-results/') && path.endsWith('/audio')) {
+      const id = path.split('/').slice(-2)[0]
+      const item = state.audioResults.find((row) => row.id === id)
+      if (!item) return json({ detail: 'Audio result not found' }, 404)
+      const range = request.headers()['range'] || ''
+      const match = /^bytes=(\d+)-(\d*)$/.exec(range)
+      if (match) {
+        const start = Number(match[1])
+        const end = match[2]
+          ? Math.min(Number(match[2]), AUDIO_BYTES.length - 1)
+          : AUDIO_BYTES.length - 1
+        if (start > end || start >= AUDIO_BYTES.length) {
+          return route.fulfill({
+            status: 416,
+            headers: { 'content-range': `bytes */${AUDIO_BYTES.length}` },
+          })
+        }
+        return route.fulfill({
+          status: 206,
+          headers: {
+            'content-type': 'audio/wav',
+            'accept-ranges': 'bytes',
+            'content-range': `bytes ${start}-${end}/${AUDIO_BYTES.length}`,
+            'content-length': String(end - start + 1),
+          },
+          body: AUDIO_BYTES.subarray(start, end + 1),
+        })
+      }
+      return route.fulfill({
+        status: 200,
+        headers: {
+          'content-type': 'audio/wav',
+          'accept-ranges': 'bytes',
+          'content-length': String(AUDIO_BYTES.length),
+        },
+        body: AUDIO_BYTES,
+      })
+    }
+    if (path.startsWith('/api/media/audio-results/') && method === 'DELETE') {
+      const id = path.split('/').pop()
+      state.audioResults = state.audioResults.filter((row) => row.id !== id)
+      return route.fulfill({ status: 204, body: '' })
+    }
+    if (path.startsWith('/api/media/audio-results/') && method === 'GET') {
+      const id = path.split('/').pop()
+      const item = state.audioResults.find((row) => row.id === id)
+      return item ? json(item) : json({ detail: 'Audio result not found' }, 404)
     }
     if (path === '/api/media/assets' && method === 'POST') {
       const assetId = MEDIA_REF_ONE
