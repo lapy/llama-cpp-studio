@@ -1,5 +1,5 @@
 # Python 3.12. Transitive pins live in requirements.lock.
-fastapi==0.168.3
+fastapi==0.168.5
 uvicorn[standard]==0.58.0
 huggingface-hub==2.8.0
 hf-transfer==0.1.9
